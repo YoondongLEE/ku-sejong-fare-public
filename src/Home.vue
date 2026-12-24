@@ -72,12 +72,15 @@ defineEmits(["go"]);
       후원 마감 · {{ koreanTime(m.deadline) }} (한국 시간)
     </p>
     <p v-if="m.registration && !m.intake && !m.ended">
-      사전등록은 회원가입과 학적 인증까지예요. 교통비는 행사 시작 후 신청할 수
-      있어요.
+      지금은 회원가입과 학적 인증을 할 수 있어요.
     </p>
     <p v-if="m.cap">1인당 왕복 합산 최대 {{ m.cap.toLocaleString() }}원</p>
     <p v-if="!demo && m.contact">문의 {{ m.contact }}</p>
   </details>
+  <p class="note" v-if="!demo && m.registration && !m.intake && m.starts">
+    현장 인증·교통비 신청·후원 예약은 {{ koreanTime(m.starts) }}(한국 시간)부터
+    시작해요. 행사는 13시에 시작해요.
+  </p>
   <p class="note">
     동문 후원으로 운영되어 지급이 보장되지 않아요. 후원 마감까지 매칭되지 않은
     신청은 종료됩니다.

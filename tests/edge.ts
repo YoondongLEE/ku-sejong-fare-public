@@ -56,3 +56,50 @@ Deno.test("JPEG 재인코딩과 수동 심사 전환", async () => {
   assert.deepEqual(await hints(image, provider, async () => false), []);
   assert.deepEqual(await hints(image, provider, async () => true), []);
 });
+
+import { cleanAuth } from "../supabase/functions/fare/retention.ts";
+Deno.test(
+  "마감 전 차단, 프로젝트·관리자 보호, 페이지별 집계와 삭제 재확인",
+  async () => {
+    Deno.env.set("FIREBASE_PROJECT_ID", "ku-sejong-fare");
+    Deno.env.set("ADMIN_UIDS", "admin,second");
+    const ids = new Set(["admin", "second", "owner", "student", "unverified"]);
+    const counts: number[] = [];
+    let done = false;
+    const system = async (op: string, b: any) => {
+      if (op === "authBegin") counts.push(b.count);
+      if (op === "authDone") done = true;
+      return { keep: ["admin", "owner"] };
+    };
+    const fake = async (url: any, opts: any) => {
+      const x = new URL(url);
+      if (x.pathname.endsWith("batchGet")) {
+        const offset = x.searchParams.has("nextPageToken") ? 2 : 0;
+        return Response.json({
+          users: [...ids]
+            .slice(offset, offset ? undefined : 2)
+            .map((localId) => ({ localId })),
+          nextPageToken: offset ? "" : "next",
+        });
+      }
+      assert.equal(x.pathname, "/v1/projects/ku-sejong-fare/accounts:delete");
+      ids.delete(JSON.parse(opts.body).localId);
+      return Response.json({});
+    };
+    await cleanAuth(
+      async () => ({}),
+      async () => {
+        throw Error("too early");
+      },
+      fake as any,
+    );
+    await cleanAuth(system, async () => "test", fake as any);
+    assert.deepEqual([...ids], ["admin", "second", "owner"]);
+    assert(!done);
+    await cleanAuth(system, async () => "test", fake as any);
+    assert.deepEqual(counts, [2, 0]);
+    assert(done);
+    Deno.env.set("FIREBASE_PROJECT_ID", "different");
+    await assert.rejects(cleanAuth(system, async () => "test", fake as any));
+  },
+);

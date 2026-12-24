@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ReceiptGuide from "./ReceiptGuide.vue";
 import { koreanTime } from "./deadlines";
 import { ref } from "vue";
 import { demo } from "./api";
@@ -25,6 +26,10 @@ const student = ref(true);
           : "후원 마감일은 별도 공지합니다."
       }}
       지급은 보장되지 않으며, 마감 시 미매칭 신청은 종료됩니다.
+    </p>
+    <p v-if="!demo && m.starts">
+      현장 인증·교통비 신청·후원 예약 시작 · {{ koreanTime(m.starts) }} (한국
+      시간). 행사는 13시에 시작합니다.
     </p>
     <h2>1. 이메일과 학적 인증</h2>
     <p>
@@ -55,6 +60,7 @@ const student = ref(true);
         }}{{ demo ? " (예시)" : "" }}입니다. 같은 택시는 결제자만 신청하세요.
         예약·취소·환불 건은 제외됩니다.
       </p>
+      <ReceiptGuide />
       <h2>3. 계좌 제공 동의와 수령 확인</h2>
       <p>
         내 요청에서 동문 예약을 확인하고 15분 안에 계좌 제공에 동의하세요. 은행
@@ -118,7 +124,15 @@ const student = ref(true);
     <p v-if="m.purge">
       증빙·계좌 최종 파기 시작 예정 · {{ koreanTime(m.purge) }} (한국 시간)
     </p>
-    <p v-if="!demo && !m.policy">
+    <p v-if="m.screenVersion === 2">
+      후원 마감 30일 후 관리자 외 회원 계정과 개인별 신청·심사·매칭 기록을
+      삭제합니다. 이때 개인을 식별할 수 없는 인원·건수·금액 통계만 확정하여 기간
+      제한 없이 보관합니다. 삭제 실패 건은 재시도합니다.
+    </p>
+    <p v-if="m.screenVersion === 2 && m.deadline">
+      회원 정보 정리 시작 예정 · {{ koreanTime(m.deadline, 30) }} (한국 시간)
+    </p>
+    <p v-if="!demo && !m.policy && m.screenVersion !== 2">
       회원 계정과 신청·매칭·심사 기록의 보유 기간은 아직 정해지지 않았습니다.
       증빙·계좌 삭제 후에도 이 기록은 남습니다.
     </p>

@@ -62,6 +62,13 @@ try {
   await refresh(s);
   await click(s, "수령 확인");
   await s.getByText("수령 완료").waitFor();
+  await refresh(a);
+  await a.getByText("운영 통계", { exact: true }).waitFor();
+  const save = a.waitForEvent("download");
+  await click(a, "엑셀 다운로드");
+  const report = await save;
+  assert(report.suggestedFilename().endsWith(".xlsx"));
+  await report.saveAs("/tmp/ku-operating-test.xlsx");
   await wide.reload();
   await wide.getByText("85건").waitFor();
   console.log("three sessions, mobile & desktop OK");

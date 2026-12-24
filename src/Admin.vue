@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Report from "./Report.vue";
 import { koreanTime } from "./deadlines";
 import AutoReview from "./AutoReview.vue";
 const issues = ref(new Map<string, string>());
@@ -110,6 +111,7 @@ function resolve(q: any) {
         </button>
       </div>
     </section>
+    <Report v-if="m.stats" :m="m" />
     <AutoReview :m="m" :issues="issues" @refresh="emit('refresh')" />
     <div class="between">
       <h2>검토 목록 {{ queue.length }}건</h2>
@@ -147,7 +149,13 @@ function resolve(q: any) {
         {{ q.details.direction }} · {{ q.details.amount.toLocaleString() }}원
       </p>
       <p v-for="l in q.details?.legs">
-        {{ l.method }} · {{ l.route }} · {{ l.won.toLocaleString() }}원
+        {{ l.method }} · {{ l.paidAt?.slice(0, 10) }}
+        {{ l.paidAt?.startsWith("2026-12-23") ? l.paidAt.slice(11) : "" }} ·
+        {{ l.route }} · {{ l.won.toLocaleString() }}원
+      </p>
+      <p v-if="q.kind === 'request' && q.details.status === 'REVIEW'">
+        택시·시내버스·지하철은 12월 26~28일 영수증, 기차·고속버스·비행기는 12월
+        23일 20시 이후 결제인지 확인하세요.
       </p>
       <p v-if="issue(q)" class="note">{{ issue(q) }}</p>
       <strong v-if="q.duplicate || q.details?.conflict"

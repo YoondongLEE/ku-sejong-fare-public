@@ -1,3 +1,4 @@
+import { cleanAuth } from "./retention.ts";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@6.1.3";
 import { AwsClient } from "npm:aws4fetch@1.0.20";
 import jpeg from "npm:jpeg-js@0.4.4";
@@ -285,6 +286,8 @@ export async function handle(req: Request) {
     ) {
       await system("expire");
       await clean();
+      phase = "authCleanup";
+      await cleanAuth(system);
       return reply({});
     }
     if (req.headers.get("origin") !== origin) throw Error("403");
@@ -294,7 +297,7 @@ export async function handle(req: Request) {
           until: Date.now() + 15000,
           value: await rpc(null, null, "summary", {}),
         };
-      return reply(cache.value);
+      return reply({ ...(cache.value as Body), receiptVersion: 2 });
     }
     if (
       ![
@@ -335,7 +338,10 @@ export async function handle(req: Request) {
       );
     if (["me", "offers"].includes(op) && req.method === "GET") {
       await system("expire");
-      return reply(await call(op, {}));
+      const data = await call(op, {});
+      if (op === "me" && admin && data.role === "admin")
+        data.cleanerConfigured = Boolean(Deno.env.get("FARE_AUTH_CLEANER"));
+      return reply(data);
     }
     if (
       req.method !== "POST" ||
@@ -451,6 +457,7 @@ export async function handle(req: Request) {
           route: field(l.route, 80),
           won: l.won,
           method: field(l.method),
+          paidAt: field(l.paidAt),
         }));
       }
       phase = "jpeg";

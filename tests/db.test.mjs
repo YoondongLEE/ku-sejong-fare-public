@@ -91,7 +91,12 @@ test("서버 금액 계산, 순서 무관, 방향별 중복 차단, 멱등성", 
       direction,
       key,
       cipher: "fake",
-      legs: won.map((won) => ({ route: "서울 → 세종", method: "버스", won })),
+      legs: won.map((won) => ({
+        route: "서울 → 세종",
+        method: "기차",
+        paidAt: "2026-12-23T20:00",
+        won,
+      })),
       files: await Promise.all(won.map(() => file("s1"))),
     });
   const k = uuid();
@@ -330,14 +335,14 @@ test("후원 마감 미정, 중복 자동 승인 방지, 마감과 7일 후 파�
       rpc("op", "review", {
         ...first,
         approve: true,
-        reason: "AUTO_OCR_V1",
+        reason: "AUTO_OCR_V2",
         check_member: "bad",
       }),
     );
     await rpc("op", "review", {
       ...first,
       approve: true,
-      reason: "AUTO_OCR_V1",
+      reason: "AUTO_OCR_V2",
       check_member: "a",
     });
     await rpc(null, "deleted", { obj: first.files[0], ok: true });
@@ -347,7 +352,7 @@ test("후원 마감 미정, 중복 자동 승인 방지, 마감과 7일 후 파�
       rpc("op", "review", {
         ...second,
         approve: true,
-        reason: "AUTO_OCR_V1",
+        reason: "AUTO_OCR_V2",
         check_member: "b",
       }),
     );
@@ -382,5 +387,90 @@ test("API 경로에서 조건 없는 UPDATE와 DELETE 방지", async () => {
     assert.ok(writes?.length);
     for (const sql of writes)
       assert.match(sql, /\bwhere\b/i, proname + " " + sql);
+  }
+});
+
+test("관리자 전용 중복 제거 통계, 마감 30일 보존 및 계정 파기 재실행", async () => {
+  const x = new PGlite();
+  const rpc = async (who, op, b = {}, extra = who === "op" || !who) =>
+    (
+      await x.query("select public.fare_guard($1,$2,$3,$4,$5) as v", [
+        who,
+        who,
+        op,
+        JSON.stringify(b),
+        extra,
+      ])
+    ).rows[0].v;
+  try {
+    await x.exec(setup);
+    await x.exec(`
+ update fare.events set starts=now()-interval '40 days', closes=null, deadline=now()-interval '29 days' where id=1;
+ update fare.fare_requests set owner='test1',direction='귀가' where id=2;
+ insert into fare.reservations(req,sponsor,expires,seen,active) values(1,'d1',now(),now(),false),(2,'d1',now(),now(),false);
+ insert into fare.reservations(req,sponsor,expires,seen,active) values(1,'d2',now(),now(),false);
+ insert into fare.disputes(rid,resolved) select id,'unpaid' from fare.reservations where sponsor='d2';
+ insert into fare.audit_log(actor,k,action,target) values('op',gen_random_uuid(),'review','test1');
+ `);
+    assert.equal(await rpc("s1", "me").catch(() => null), null);
+    await rpc(null, "expire");
+    await rpc(null, "clean");
+    assert.deepEqual(await rpc(null, "authPlan"), {});
+    const admin = await rpc("op", "me");
+    assert.equal(admin.stats.recipients, 83);
+    assert.equal(admin.stats.donors, 1);
+    assert.equal(admin.stats.completed, 84);
+    assert.equal(admin.stats.unmatched, 14);
+    assert.equal(admin.stats.average, Math.round(admin.stats.won / 83));
+    assert.equal(admin.frozenAt, null);
+    assert.equal((await rpc(null, "summary")).stats, undefined);
+    await assert.rejects(rpc("op", "me", {}, false));
+    // Move the clock fixture past day 30 without changing the production trigger.
+    await x.exec(
+      "alter table fare.events disable trigger close_schedule; update fare.events set deadline=now()-interval '31 days',purge=now()-interval '24 days' where id=1; alter table fare.events enable trigger close_schedule",
+    );
+    const jobs = await rpc(null, "clean");
+    const archived = await rpc("op", "me");
+    assert(archived.frozenAt);
+    assert.deepEqual(archived.stats, admin.stats);
+    assert.deepEqual(await rpc(null, "authPlan"), { keep: ["op"] });
+    assert.equal(
+      (await x.query("select count(*)::int n from fare.profiles")).rows[0].n,
+      1,
+    );
+    for (const table of [
+      "verifications",
+      "reservations",
+      "consents",
+      "disputes",
+      "audit_log",
+      "fare_requests",
+      "payout_accounts",
+      "attendance",
+      "notifications",
+    ])
+      assert.equal(
+        (await x.query("select count(*)::int n from fare." + table)).rows[0].n,
+        0,
+      );
+    assert.equal(
+      (
+        await x.query(
+          "select count(*)::int n from fare.evidence where owner is not null",
+        )
+      ).rows[0].n,
+      0,
+    );
+    for (const obj of jobs) await rpc(null, "deleted", { obj, ok: true });
+    await rpc(null, "clean");
+    await rpc(null, "authBegin", { count: 112 });
+    await rpc(null, "authBegin", { count: 0 });
+    await rpc(null, "authDone");
+    assert.equal((await rpc("op", "me")).authUsers, 112);
+    assert.deepEqual(await rpc(null, "authPlan"), {});
+    assert.equal((await rpc(null, "summary")).total, admin.stats.won);
+    assert.equal((await rpc("op", "me")).frozenAt, archived.frozenAt);
+  } finally {
+    await x.close();
   }
 });

@@ -1,0 +1,73 @@
+<script setup lang="ts">
+import { computed } from "vue";
+import { koreanTime } from "./deadlines";
+import { columns, reportFile } from "./report";
+const props = defineProps<{ m: any }>();
+const data = computed(() => ({
+  ...props.m.stats,
+  authUsers: props.m.authUsers,
+}));
+function download() {
+  const file = reportFile(data.value, !!props.m.frozenAt);
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(
+    new Blob([new Uint8Array(file)], {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    }),
+  );
+  link.download =
+    "교통비지원_" + (props.m.frozenAt ? "최종통계" : "중간집계") + ".xlsx";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+}
+</script>
+<template>
+  <section>
+    <div class="between">
+      <h2>운영 통계</h2>
+      <strong>{{ m.frozenAt ? "최종" : "중간 집계" }}</strong>
+    </div>
+    <p>
+      신청·지원·후원 인원은 계정별로 한 번만 계산해요. 지원금과 후원 인원은
+      학생의 수령 확인 기준이에요.
+    </p>
+    <dl>
+      <div v-for="[key, label, unit] in columns" :key="key" class="between">
+        <dt>{{ label }}</dt>
+        <dd>
+          {{
+            data[key] == null ? "집계 전" : data[key].toLocaleString() + unit
+          }}
+        </dd>
+      </div>
+    </dl>
+    <p v-if="!m.frozenAt">
+      후원 마감 30일 후 통계 확정 · {{ koreanTime(m.deadline, 30) }}. Firebase
+      일반 계정 수는 삭제 시작 전에 집계해요.
+    </p>
+    <p v-else>
+      통계 확정 · {{ koreanTime(m.frozenAt) }}<br />Firebase 계정 정리 ·
+      {{
+        m.authFinished
+          ? koreanTime(m.authFinished) + " 완료"
+          : "미완료 · 예약 작업과 권한 확인"
+      }}
+    </p>
+    <p v-if="m.cleanerConfigured === false && !m.authFinished" class="note">
+      Firebase 계정 자동 삭제 권한이 설정되지 않았어요. 계정 정리일 전에 운영
+      설정을 확인해 주세요.
+    </p>
+    <button @click="download">엑셀 다운로드</button>
+  </section>
+</template>
+<style scoped>
+dl > div {
+  padding: 9px 0;
+  border-bottom: 1px solid #eee;
+}
+dd {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+</style>

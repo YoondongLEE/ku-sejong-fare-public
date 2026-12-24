@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { koreanTime } from "./deadlines";
 import { computed, ref, watch, onMounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {
@@ -590,6 +591,31 @@ onMounted(async () => {
         양방향 신청이 완료되었습니다.<RouterLink class="btn" to="/my"
           >내 요청</RouterLink
         >
+      </section>
+      <section
+        v-else-if="
+          ['attendance', 'request'].includes(page) && !demo && !m.intake
+        "
+        role="status"
+      >
+        <h2>
+          {{
+            m.ended
+              ? "교통비 접수가 마감됐어요"
+              : "지금은 현장 인증과 교통비 신청을 받지 않아요"
+          }}
+        </h2>
+        <p
+          v-if="
+            !m.ended &&
+            m.registration &&
+            m.starts &&
+            Date.parse(m.starts) > Date.now()
+          "
+        >
+          접수 시작 · {{ koreanTime(m.starts) }} (한국 시간)
+        </p>
+        <RouterLink class="btn" to="/my">내 요청</RouterLink>
       </section>
       <section v-else-if="m.quotaLocked" role="status">
         <h2>증빙 접수가 일시 중지되었습니다</h2>

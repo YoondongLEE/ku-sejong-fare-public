@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
+import ReceiptGuide from "./ReceiptGuide.vue";
 import Upload from "./Upload.vue";
 import { demo } from "./api";
 const props = defineProps<{ view: string; m: any }>();
@@ -22,11 +23,16 @@ const dir = ref(
   ) || "오는 길",
 );
 const leg = (i = 0) => ({
-  method: i ? "버스" : "기차",
+  method: i ? (demo ? "고속버스" : "시내버스") : "기차",
+  date: demo ? "2026-12-23" : "",
+  time: demo ? "20:05" : "",
   route: demo ? (i ? "조치원역 → 학교" : "서울 → 조치원역") : "",
   won: demo ? (i ? 1500 : 13800) : (null as null | number),
   photo: "",
 });
+const localRide = (method: string) =>
+  ["택시", "시내버스", "지하철"].includes(method);
+const today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
 const legs = ref(demo ? [leg(), leg(1)] : [leg()]);
 const remaining = computed(() =>
   Math.max(
@@ -69,7 +75,8 @@ function submit() {
       "request",
       {
         direction: dir.value,
-        legs: legs.value.map(({ method, route, won }) => ({
+        legs: legs.value.map(({ method, route, won, date, time }) => ({
+          paidAt: date + "T" + (date === "2026-12-23" ? time : "00:00"),
           method,
           route,
           won,
@@ -123,6 +130,7 @@ function submit() {
           </button>
         </div>
         <p>방향별 1회 · 귀가부터 신청할 수 있어요.</p>
+        <ReceiptGuide />
         <p>
           왕복 합산 1인 최대 {{ m.cap.toLocaleString() }}원 · 남은 한도
           {{ remaining.toLocaleString() }}원
@@ -142,11 +150,38 @@ function submit() {
         </div>
         <label
           >교통수단<select v-model="l.method">
-            <option v-for="t in ['기차', '버스', '지하철', '택시']">
+            <option
+              v-for="t in [
+                '기차',
+                '고속버스',
+                '비행기',
+                '시내버스',
+                '지하철',
+                '택시',
+              ]"
+            >
               {{ t }}
             </option>
           </select></label
         >
+        <label
+          >{{
+            localRide(l.method) ? "이용 영수증 날짜" : "승차권·항공권 결제일"
+          }}
+          <input
+            type="date"
+            v-model="l.date"
+            required
+            :min="localRide(l.method) ? '2026-12-26' : '2026-12-23'"
+            :max="
+              localRide(l.method) && today > '2026-12-28' ? '2026-12-28' : today
+            "
+          />
+        </label>
+        <label v-if="!localRide(l.method) && l.date === '2026-12-23'"
+          >결제 시각 (한국 시간 20시부터)
+          <input type="time" required v-model="l.time" min="20:00" />
+        </label>
         <label
           >이용 구간<input
             v-model.trim="l.route"
@@ -164,7 +199,7 @@ function submit() {
             min="1"
             max="99999999"
         /></label>
-        <b>이용일과 구간이 보이는 결제 영수증</b><Upload v-model="l.photo" />
+        <b>날짜·구간·실결제액이 보이는 영수증</b><Upload v-model="l.photo" />
       </section>
       <button
         v-if="legs.length < 3"

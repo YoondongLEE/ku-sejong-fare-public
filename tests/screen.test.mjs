@@ -34,9 +34,15 @@ test("증명서 대조 및 수동 분기", () => {
   assert.ok(screen({ ...q, duplicate: true }, [photo]).issue);
 });
 test("영수증 구간별 일대일 매칭, 취소 및 불일치 보류", () => {
-  const leg = { route: "서울 → 조치원", method: "기차", won: 13000 };
+  const leg = {
+    route: "서울 → 조치원",
+    method: "기차",
+    paidAt: "2026-12-27T00:00",
+    won: 13000,
+  };
   const q = { kind: "request", details: { status: "REVIEW", legs: [leg] } };
-  const t = "2026.12.27 열차 서울 조치원 결제금액 13,000원 승인번호 12345678";
+  const t =
+    "결제일 2026.12.27 열차 서울 조치원 결제금액 13,000원 승인번호 12345678";
   assert.equal(screen(q, [scan(t)]).issue, "");
   for (const s of [
     t + " 취소",
@@ -69,4 +75,43 @@ test("한국 시간 행사 인증 경계 및 모호한 정보는 직접 검토",
     "2026.12.29 04:40",
   ])
     assert.ok(review(t));
+});
+
+test("23일 결제 시각과 탑승일 구분 및 26~28일 시내 교통", () => {
+  const check = (method, paidAt, when) =>
+    screen(
+      {
+        kind: "request",
+        details: {
+          status: "REVIEW",
+          legs: [{ method, paidAt, route: "서울 → 세종", won: 3000 }],
+        },
+      },
+      [
+        scan(
+          when + " " + method + " 서울 세종 결제금액 3000원 승인번호 123456",
+        ),
+      ],
+    ).issue;
+  for (const method of ["기차", "비행기", "고속버스"]) {
+    const at = "2026-12-23T20:00";
+    assert.equal(
+      check(method, at, "결제일시 2026-12-23 20:00 탑승일 2026-12-27"),
+      "",
+    );
+    for (const t of [
+      "탑승일 2026-12-23 20:00",
+      "결제일시 2026-12-23 19:59",
+      "결제일 2026-12-23",
+      "결제일 2026-12-22 탑승일 2026-12-27",
+    ])
+      assert.ok(check(method, at, t));
+    assert.equal(check(method, "2026-12-29T00:00", "승인일 2026-12-29"), "");
+  }
+  for (const method of ["택시", "시내버스", "지하철"])
+    for (const d of [25, 26, 27, 28, 29])
+      assert.equal(
+        !check(method, "2026-12-" + d + "T00:00", "이용일 2026-12-" + d),
+        d >= 26 && d <= 28,
+      );
 });

@@ -24,6 +24,47 @@ export function inWindow(text: string) {
   const t = hour * 3600 + Number(m) * 60 + Number(sec || 0);
   return (day === 27 && t >= 9 * 3600) || (day === 28 && t <= 6 * 3600);
 }
+function receiptDate(leg: any, text: string) {
+  const local = ["시내버스", "지하철", "택시"].includes(leg.method);
+  if (!local && !["기차", "고속버스", "비행기"].includes(leg.method))
+    return false;
+  const expected = leg.paidAt;
+  if (
+    typeof expected !== "string" ||
+    !/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d$/.test(expected)
+  )
+    return false;
+  const day = expected.slice(0, 10);
+  if (
+    local
+      ? day < "2026-12-26" || day > "2026-12-28"
+      : expected < "2026-12-23T20:00"
+  )
+    return false;
+  const dates = [
+    ...text.matchAll(
+      /(결제일시|결제일자|결제일|승인일시|승인일자|승인일|거래일시|거래일자|거래일|이용일시|이용일자|이용일)?[:：]?(\d{4})[년.\/-](\d{1,2})[월.\/-](\d{1,2})(?=\d{1,2}:|\D|$)일?/g,
+    ),
+  ];
+  const labeled = dates.filter(
+    (x) => x[1] && (local || !x[1].startsWith("이용")),
+  );
+  const picked =
+    local && !labeled.length && dates.length === 1 ? dates : labeled;
+  if (picked.length !== 1) return false;
+  const [full, , year, month, date] = picked[0];
+  if (day !== year + "-" + month.padStart(2, "0") + "-" + date.padStart(2, "0"))
+    return false;
+  if (day !== "2026-12-23") return true;
+  const time = text
+    .slice(picked[0].index! + full.length)
+    .match(/^(오후)?(\d{1,2}):([0-5]\d)(?!\d)/);
+  if (!time) return false;
+  const hour = Number(time[2]);
+  if (time[1] && (hour < 1 || hour > 12)) return false;
+  const h = time[1] ? (hour % 12) + 12 : hour;
+  return h >= 20 && h <= 23 && expected.slice(11) === h + ":" + time[3];
+}
 export function screen(q: any, scans: Scan[]): Verdict {
   if (q.duplicate || q.details?.conflict) return issue("중복 의심");
   if (!scans.length || scans.some((x) => !(x.confidence >= 88) || !x.text))
@@ -55,7 +96,7 @@ export function screen(q: any, scans: Scan[]): Verdict {
       return issue("학적 상태 확인 필요");
     return { issue: "", checkNumber: id[0][1] };
   }
-  const eventDate = /2026[년.\/-]12[월.\/-]27(?!\d)/;
+
   if (q.kind === "attendance" && scans.length === 1) {
     if (
       !inWindow(scans[0].text) ||
@@ -84,7 +125,7 @@ export function screen(q: any, scans: Scan[]): Verdict {
       return issue("출발지·도착지 확인 필요");
     const matches = all.flatMap((t, i) => {
       if (
-        !eventDate.test(t) ||
+        !receiptDate(leg, t) ||
         /취소|환불|미결제|예매대기|승인거절|견본/.test(t)
       )
         return [];
@@ -93,8 +134,10 @@ export function screen(q: any, scans: Scan[]): Verdict {
       ];
       const transport =
         leg.method === "기차"
-          ? /기차|열차|고속철도|무궁화/.test(t)
-          : t.includes(leg.method);
+          ? /기차|열차|고속철도|무궁화|KTX|SRT/i.test(t)
+          : leg.method === "비행기"
+            ? /비행기|항공/.test(t)
+            : t.includes(leg.method);
       return transport &&
         t.includes(ends[0]) &&
         t.indexOf(ends[1]) > t.indexOf(ends[0]) &&

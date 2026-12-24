@@ -16,7 +16,7 @@ const queue = computed(() =>
 const ready = computed(
   () =>
     !demo &&
-    props.m.screenVersion === 1 &&
+    props.m.screenVersion === 2 &&
     !props.m.quotaLocked &&
     !props.m.ended,
 );
@@ -124,7 +124,7 @@ async function start() {
         created,
         checkNumber: result.checkNumber,
         approve: true,
-        reason: "AUTO_OCR_V1",
+        reason: "AUTO_OCR_V2",
       });
       if (valid()) {
         done.add(k);
