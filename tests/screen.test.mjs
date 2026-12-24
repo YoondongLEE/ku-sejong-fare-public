@@ -235,3 +235,67 @@ test("학번이 없는 졸업증명서는 네 항목을 확인하고 재학생�
   assert.ok(check(read(input.text.replace("성 명", "담당자"))).issue);
   assert.ok(check({ ...input, scores: input.scores.map(() => 87) }).issue);
 });
+
+test("성명 줄을 재판독할 때 같은 증명서의 두 모델이 이름 전체를 확인합니다", () => {
+  const details = { role: "alumni", name: "김가상", department: "경영학과" };
+  const read = (text, score = 94) => ({
+    text,
+    confidence: score,
+    scores: (text.match(/\S+/g) ?? []).map(() => score),
+  });
+  const page = read("고려대학교 졸업증명서 경영학과\n성 명 : 김 가", 55);
+  const title = read("고려대학교 졸업증명서 경영학과");
+  const row = read("성 명 ： 김 가 상"),
+    value = read(". 김가상");
+  const focus = { row: [row, row], value: [value, value] };
+  const check = (extra, base = page, second = title) =>
+    screen({ kind: "verify", details }, [
+      { ...base, variants: [second, title], focus: extra },
+    ]);
+  assert.deepEqual(check(focus), { issue: "" });
+  assert.deepEqual(check({ row: [row, read("")], value: [read(""), value] }), {
+    issue: "",
+  });
+  assert.ok(check({ row: [row, read("김가상")] }).issue);
+  assert.ok(check({ row: [row, read("성명 김가상호")] }).issue);
+  assert.ok(
+    check({ row: [row, read("성명 김가순")], value: [value, value] }).issue,
+  );
+  assert.ok(check({ value: [value, value] }, title).issue);
+  assert.ok(check(focus, page, read("성명 김가순")).issue);
+  assert.ok(check({ row: [row] }).issue);
+  assert.ok(check({ row: [row, { ...row, scores: [NaN] }] }).issue);
+  assert.match(
+    check({ value: [read("김가상", 77), read("김가상", 81)] }).issue,
+    /81점/,
+  );
+  assert.ok(check(focus, read("견본")).issue);
+  assert.ok(check({ row: [read("성명 김"), read("성명 가상")] }).issue);
+  assert.ok(!check({ row: [row, read("성명 김가순")] }).issue.includes("김가"));
+});
+
+test("띄어 쓴 성명 표제와 짧은 이름 칸을 구분하고 잘린 이름은 보류합니다", () => {
+  const q = {
+    kind: "verify",
+    details: { name: "박가상", department: "가상학과", role: "alumni" },
+  };
+  const read = (text, score) => ({
+    ...scan(text, score),
+    scores: text.split(" ").map(() => score),
+  });
+  const page = read("고려대학교 졸업증명서 가상학과", 94);
+  const row = [read("성 명 박 가", 62), read("성 명 박 가", 62)];
+  const word = [read("박 가 상", 84), read("박가상", 90)];
+  const check = (focus) =>
+    screen(q, [{ ...page, variants: [page, page], focus }]);
+  assert.deepEqual(check({ row, word }), { issue: "" });
+  assert.ok(check({ word }).issue);
+  assert.ok(check({ row, word: [read("박가", 95), read("박가", 95)] }).issue);
+  assert.ok(
+    check({ row, word, normal: [read("박가순", 95), read("박가순", 95)] })
+      .issue,
+  );
+  assert.ok(
+    check({ row, word: [read("박가상", 81), read("박가상", 87)] }).issue,
+  );
+});

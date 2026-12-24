@@ -95,8 +95,86 @@ function used(leg: any, text: string, now: number) {
 // Token scores come only from the authenticated worker. Every reading is of
 // the same file. Never join partial strings from different readings.
 type Reading = { text: string; confidence: number; scores?: number[] };
-type Scan = Reading & { variants?: Reading[] };
+type Scan = Reading & {
+  variants?: Reading[];
+  focus?: {
+    row?: Reading[];
+    value?: Reading[];
+    word?: Reading[];
+    normal?: Reading[];
+  };
+};
 const minimum = 88;
+const nameField = /(?:성명|이름)(?:[(（]한글[)）])?[:：·.ㆍ|﹕︓∶]{0,2}/g;
+const nextField =
+  /^(?:학번|소속|학과|생년|주민|성별|전공|대학|학위|입학|졸업|국적|주소|학적|발급번호|증서번호)/u;
+
+function scoredText(pass: Reading, limit = 12000) {
+  if (
+    typeof pass?.text !== "string" ||
+    pass.text.length > limit ||
+    !Array.isArray(pass.scores) ||
+    pass.scores.length > limit ||
+    pass.scores.some((x) => !Number.isFinite(x) || x < 0 || x > 100)
+  )
+    return;
+  const words = pass.text.match(/\S+/g) ?? [];
+  if (words.length !== pass.scores.length) return;
+  let s = "";
+  const scores: number[] = [];
+  for (const [i, word] of words.entries()) {
+    const normalized = compact(word);
+    s += normalized;
+    for (let j = 0; j < normalized.length; j++) scores.push(pass.scores[i]);
+  }
+  return { s, scores };
+}
+
+// A crop can supply only a complete name. Neither the expected name nor its
+// length is sent to the worker. Require agreement across both language models.
+function focusedName(focus: NonNullable<Scan["focus"]>, name: string) {
+  const matches = [-1, -1];
+  let conflict = false,
+    label = false;
+  for (const kind of ["row", "value", "word", "normal"] as const) {
+    const readings = focus[kind];
+    if (readings === undefined) continue;
+    if (!Array.isArray(readings) || readings.length !== 2) return;
+    for (const [model, pass] of readings.entries()) {
+      const parsed = scoredText(pass, 512);
+      if (!parsed) return;
+      const { s, scores } = parsed;
+      const labels = [...s.matchAll(nameField)];
+      if (labels.length > 1) return;
+      if (kind === "row" && !labels.length) continue;
+      if (kind === "row") label = true;
+      if (kind !== "row" && labels.length) continue;
+      const start =
+        kind === "row"
+          ? labels[0].index! + labels[0][0].length
+          : s.match(/^(?:[(（]한글[)）])?[:：·.ㆍ|﹕︓∶]{0,2}/)![0].length;
+      const value = s.slice(start);
+      const rest = value.slice(name.length);
+      if (
+        value.startsWith(name) &&
+        (!rest ||
+          nextField.test(rest) ||
+          /^[(（]\p{Script=Han}+[)）]/u.test(rest))
+      ) {
+        const score =
+          scores.slice(start, start + name.length).reduce((a, b) => a + b, 0) /
+          name.length;
+        matches[model] = Math.max(matches[model], score);
+      } else if (
+        /^[가-힣]{2,6}$/.test(value) &&
+        scores.slice(start).every((x) => x >= minimum)
+      ) {
+        conflict = true;
+      }
+    }
+  }
+  return { matches, conflict, label };
+}
 
 function certificate(d: any, scan: Scan, legacy = false): Verdict {
   if (!d?.name || !d.department) return issue("이름 또는 소속 확인 필요");
@@ -118,28 +196,14 @@ function certificate(d: any, scan: Scan, legacy = false): Verdict {
   const ids = new Set<string>();
   const titles = new Set<string>();
   for (const pass of [scan, ...scan.variants]) {
-    if (
-      typeof pass?.text !== "string" ||
-      pass.text.length > 12000 ||
-      !Array.isArray(pass.scores) ||
-      pass.scores.some((x) => !Number.isFinite(x) || x < 0 || x > 100)
-    )
-      return issue("증명서 판독 정보 확인 필요");
-    const words = pass.text.match(/\S+/g) ?? [];
-    if (words.length !== pass.scores.length)
-      return issue("증명서 판독 정보 확인 필요");
-    let s = "";
+    const parsed = scoredText(pass);
+    if (!parsed) return issue("증명서 판독 정보 확인 필요");
+    const { s, scores } = parsed;
     const lineEnds = new Set<number>();
     let offset = 0;
     for (const line of pass.text.split("\n")) {
       offset += compact(line).length;
       lineEnds.add(offset);
-    }
-    const scores: number[] = [];
-    for (const [i, word] of words.entries()) {
-      const normalized = compact(word);
-      s += normalized;
-      for (let j = 0; j < normalized.length; j++) scores.push(pass.scores[i]);
     }
     if (
       /제적|수료|자퇴|견본|예시|샘플|미납|졸업예정|발급취소|사본확인용/.test(s)
@@ -177,21 +241,18 @@ function certificate(d: any, scan: Scan, legacy = false): Verdict {
         return issue("학번 판독 결과 불일치");
       record("학번", m.index! + m[0].length - m[1].length, m[1].length);
     }
-    const labels = [
-      ...s.matchAll(/(?:성명|이름)(?:[(（]한글[)）])?[:：·.ㆍ|]?/g),
-    ];
+    const labels = [...s.matchAll(nameField)];
     if (labels.length) nameLabel = true;
     if (labels.length > 1) return issue("성명 중복 확인 필요");
     for (const m of labels) {
       const start = m.index! + m[0].length;
       const rest = s.slice(start + name.length);
-      const boundary =
-        /^(?:$|[^\p{L}\p{N}]|학번|소속|학과|생년|주민|성별|전공|대학|학위|입학|졸업|국적|주소|학적|발급번호|증서번호)/u;
       if (
         s.startsWith(name, start) &&
         (lineEnds.has(start + name.length) ||
           rest.startsWith(department) ||
-          boundary.test(rest))
+          nextField.test(rest) ||
+          /^[^\p{L}\p{N}]/u.test(rest))
       )
         record("이름", start, name.length);
       else if (
@@ -201,14 +262,32 @@ function certificate(d: any, scan: Scan, legacy = false): Verdict {
         return issue("성명 불일치 확인 필요");
     }
   }
+  let nameReason = nameLabel ? "성명 대조" : "성명 항목";
+  if (scan.focus !== undefined) {
+    if (
+      !scan.focus ||
+      typeof scan.focus !== "object" ||
+      Array.isArray(scan.focus)
+    )
+      return issue("성명 판독 정보 확인 필요");
+    const result = focusedName(scan.focus, name);
+    if (!result) return issue("성명 판독 정보 확인 필요");
+    if (result.conflict) return issue("성명 불일치 확인 필요");
+    const { matches, label } = result;
+    if (nameLabel || label) {
+      const best = Math.max(...matches);
+      if (matches.every((v) => v >= 0) || fields.이름 >= 0)
+        fields.이름 = Math.max(fields.이름, best);
+      if (best >= 0) nameReason = "성명 재판독 결과 불일치";
+      else if (!scan.focus.row) nameReason = "성명 줄 위치";
+      else nameReason = "성명 전체 일치 미확인";
+    }
+  }
   const missing = [],
     weak = [];
   for (const [key, value] of Object.entries(fields)) {
     if (key === "학번" && !student) continue;
-    if (value < 0)
-      missing.push(
-        key === "이름" ? (nameLabel ? "성명 대조" : "성명 항목") : key,
-      );
+    if (value < 0) missing.push(key === "이름" ? nameReason : key);
     else if (value < minimum) weak.push(key + "(" + Math.floor(value) + "점)");
   }
   return missing.length || weak.length

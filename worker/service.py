@@ -3,12 +3,13 @@ import csv
 import io
 import json
 import os
+import re
 import subprocess
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import quote, urlsplit
 from urllib.request import Request, HTTPRedirectHandler, build_opener, ProxyHandler
-from PIL import Image, ImageOps
+from PIL import Image, ImageOps, ImageFilter
 
 ENDPOINT = "https://api.example.invalid/functions/v1/fare/scan"
 METADATA = "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/identity?audience="
@@ -27,14 +28,15 @@ def fetch(request, limit=850000):
         return data
 
 
-def recognize(data, mode=3, scored=False):
+def recognize(data, mode=3, scored=False, anchors=None, lang="kor"):
     out = subprocess.run(
-        ['tesseract', 'stdin', 'stdout', '-l', 'kor', '--psm', str(mode), 'tsv'],
+        ['tesseract', 'stdin', 'stdout', '-l', lang, '--psm', str(mode), 'tsv'],
         input=data, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-        timeout=10, check=True
+        timeout=3 if mode in (7, 13) else 10, check=True
     )
     lines = {}
     values = []
+    boxes = {}
     for row in csv.DictReader(io.StringIO(out.stdout.decode()), delimiter='\t',
                               quoting=csv.QUOTE_NONE):
         word = row['text']
@@ -43,9 +45,24 @@ def recognize(data, mode=3, scored=False):
         key = (row['block_num'], row['par_num'], row['line_num'])
         lines.setdefault(key, []).append(word)
         values.append(float(row['conf']))
+        if anchors is not None:
+            x, y, w, h = (int(row[k]) for k in ('left', 'top', 'width', 'height'))
+            boxes.setdefault(key, []).extend([(x, y, x+w, y+h)] * len(word))
     text = '\n'.join(' '.join(v) for v in lines.values())
     if len(text) > 12000 or not values:
         text, values = '', []
+    if anchors is not None and text:
+        for key, words in lines.items():
+            ends = set()
+            offset = 0
+            for word in words:
+                offset += len(word)
+                ends.add(offset)
+            for m in re.finditer('성명|이름', ''.join(words)):
+                a, b = boxes[key][m.start():m.end()]
+                # A token that includes the start of a name cannot delimit a value crop.
+                if m.end() in ends:
+                    anchors.append((a[0], min(a[1], b[1]), b[2], max(a[3], b[3])))
     result = {'text': text, 'confidence': int(sum(values) / len(values)) if values else 0}
     if scored:
         result['scores'] = [round(v, 2) for v in values]
@@ -62,19 +79,151 @@ def enhanced(data):
         size = tuple(max(1, round(n * factor)) for n in gray.size)
         gray = gray.resize(size, Image.Resampling.LANCZOS)
         gray = gray.point(lambda v: max(0, min(255, (v - 40) * 1.55)))
-        buf = io.BytesIO()
-        gray.save(buf, format='PNG')
-        return buf.getvalue()
+        return gray
+
+
+def png(im):
+    buf = io.BytesIO()
+    im.save(buf, format='PNG')
+    return buf.getvalue()
+
+
+def form_headers(gray):
+    # Recover widely spaced labels missed by page OCR. Require two square
+    # glyphs, a separate value column, and explicit label recognition.
+    scale = min(1, 800 / gray.width)
+    small = gray.resize((int(gray.width * scale), int(gray.height * scale)))
+    def runs(seq):
+        return [m.span() for m in re.finditer(rb'\x01+', bytes(seq))]
+    # Only consider page interiors. Identify white gutters to exclude viewer borders.
+    light = small.point(lambda p: 255 if p > 200 else 0)
+    x0,x1 = 0, small.width
+    if light.getbbox():
+        x0,_,x1,_ = light.getbbox()
+    if x1-x0 < 100:
+        return
+    step = max(1,(x1-x0)//100)
+    ink = small.crop((x0+step,0,x1-step,small.height)).point(lambda p:255 if p<155 else 0)
+    for y,b in runs(ink.getprojection()[1]):
+        h = b-y
+        if not (6<=h<=small.height//20):
+            continue
+        cols = runs(ink.crop((0,y,ink.width,b)).getprojection()[0])
+        chunks = []
+        for l,r in cols:
+            if chunks and l-chunks[-1][1] < h*0.7:
+                chunks[-1][1] = r
+            else:
+                chunks.append([l,r])
+        if not 3<=len(chunks)<=10:
+            continue
+        if chunks[-1][1] >= ink.width-step:
+            continue
+        (l,r),(left,right),(start,_) = chunks[:3]
+        if not (0.4*h<=r-l<=1.5*h and 0.4*h<=right-left<=1.5*h and
+                h<left-r<=7*h and start-right>=h):
+            continue
+        yield tuple(round(i/scale) for i in (x0+step+l,y,x0+step+right,b,x1-step))
+
+
+def spaced_label(gray):
+    hits = []
+    candidates = list(form_headers(gray))
+    if len(candidates) > 6:
+        return None
+    for x,y,r,b,end in candidates:
+        h = b-y
+        label = gray.crop((x-h//2,y-h//3,r+h//2,b+h//3))
+        reading = recognize(png(label), 7, True)
+        if (''.join(reading['text'].split()) in ('성명', '이름')
+                and reading['confidence'] >= 88):
+            hits.append(((x,y,r,b),end))
+    return hits[0] if len(hits) == 1 else None
+
+
+def name_crops(gray, anchors):
+    # Locate a single physical row. Do not guess a location from page size or
+    # applicant input. Keep the entire right side, including possible suffixes.
+    candidates = []
+    for x, y, right, bottom in anchors:
+        h = bottom-y
+        if 8 <= h <= gray.height/8 and 1.05*h <= right-x <= 9*h:
+            candidates.append((x, y, right, bottom))
+    if not candidates:
+        return
+    x, y, right, bottom = min(candidates, key=lambda b: b[2]-b[0])
+    h = bottom-y
+    if any(abs((t+b)-(y+bottom)) > h or abs(l-x) > 2*h for l,t,r,b in candidates):
+        return
+    top, end = max(0, y-h//3), min(gray.height, bottom+h//3)
+    row = gray.crop((max(0,x-h//2), top, gray.width, end))
+    # Shrink only wide horizontal whitespace, never remove printed strokes.
+    def packed(im, threshold):
+        ink = im.point(lambda v: 255 if v < threshold else 0)
+        columns = ink.getprojection()[0]
+        groups = list(re.finditer(rb'\x01+', bytes(columns)))
+        if not groups or len(groups) > 200:
+            return None
+        out = Image.new('L', im.size, 255)
+        dest = prev = 0
+        for group in groups:
+            left, last = group.span()
+            if prev:
+                dest += min(left-prev, h//4)
+            out.paste(im.crop((left, 0, last, im.height)), (dest,0))
+            dest += last-left
+            prev = last
+        return out.crop((0,0,dest,im.height))
+    for kind, im in [('row',row), ('value',gray.crop((right,top,gray.width,end)))]:
+        if im.width < h:
+            continue
+        crop = packed(im, 160)
+        if crop is None or crop.width < h or crop.width > h*48:
+            continue
+        if kind == 'value':
+            # Tesseract's line layout sometimes drops a short name entirely.
+            # Normalize the ink height and thicken fine strokes for raw-line OCR.
+            ink_box = im.point(lambda v: 255 if v < 155 else 0).getbbox()
+            if ink_box:
+                ink = im.crop(ink_box)
+                if h*0.6 <= ink.height <= 1.4*h and 1.3 <= ink.width/ink.height <= 9:
+                    w = round(ink.width * 40 * 0.88 / ink.height)
+                    raw = ink.resize((w,40),Image.Resampling.LANCZOS)
+                    bold = raw.filter(ImageFilter.MinFilter(3))
+                    yield 'word', png(ImageOps.expand(bold,border=(7,16),fill=255))
+                    # Also retain a thin-stroke version for heavier typefaces.
+                    normal = ink.resize((round(ink.width*32*0.9/ink.height),32),Image.Resampling.LANCZOS)
+                    yield 'normal', png(ImageOps.expand(normal,border=(6,13),fill=255))
+        w = round(crop.width * 68 / crop.height)
+        scaled = crop.resize((w,68),Image.Resampling.LANCZOS)
+        yield kind, png(ImageOps.expand(scaled,border=12,fill=255))
 
 
 def read_jpeg(data, certificate=False):
     if not data.startswith(b'\xff\xd8\xff') or len(data) > 850000:
         raise ValueError()
-    result = recognize(data, scored=certificate)
+    anchors = [] if certificate else None
+    result = recognize(data, scored=certificate, anchors=anchors)
     if certificate:
         # Only one evidence image. Never combine applicants or independent files.
-        corrected = enhanced(data)
-        result['variants'] = [recognize(corrected, mode, True) for mode in (6, 11)]
+        gray = enhanced(data)
+        with Image.open(io.BytesIO(data)) as source:
+            ratio = gray.height / source.height
+        anchors = [tuple(round(n * ratio) for n in box) for box in anchors]
+        corrected = png(gray)
+        result['variants'] = [recognize(corrected, mode, True, anchors) for mode in (6, 11)]
+        focused = {}
+        if not anchors:
+            hit = spaced_label(gray)
+            if hit:
+                box, end = hit
+                anchors = [box]
+                gray = gray.crop((0,0,end,gray.height))
+        for kind, crop in name_crops(gray, anchors):
+            mode = 13 if kind in ("word", "normal") else 7
+            focused[kind] = [recognize(crop, mode, True, lang=lang)
+                             for lang in ('kor', 'kor_best')]
+        result['focus'] = focused
     return result
 
 
