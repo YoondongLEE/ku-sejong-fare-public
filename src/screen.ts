@@ -194,6 +194,17 @@ function departmentPart(value: string, department: string) {
   const parts = value.match(/^([^()（）]+)[(（]([^()（）]+)[)）]$/u);
   const faculty = parts?.[1] ?? value;
   if (value === department) return value;
+  // Accept the faculty and major entered together without parentheses.
+  // Do not use substring matching for a short or unrelated department.
+  const typed = department.replace(/[()（）]/gu, "");
+  if (
+    parts &&
+    (typed === faculty + parts[2] ||
+      (parts[2].endsWith("과학") && typed === faculty + parts[2] + "과"))
+  )
+    return value;
+  const college = department.match(/^[가-힣]{2,12}대학(.{2,}(?:학부|학과))$/u);
+  if (college && college[1] === faculty) return faculty;
   if (subject(faculty) === subject(department)) return faculty;
   if (
     parts &&
@@ -251,6 +262,7 @@ function gradeRecord(
     school = -1,
     title = -1,
     change = false;
+  const majors: { value: string; scores: number[] }[] = [];
   const score = (
     v: NonNullable<ReturnType<typeof scoredText>>,
     start: number,
@@ -280,12 +292,45 @@ function gradeRecord(
     if (!m) continue;
     const offset = m.index! + m[0].length - m[2].length;
     degreeScore = Math.max(degreeScore, score(v, offset, m[2].length));
+    const valueStart = m.index! + m[0].indexOf(m[1], 4);
+    majors.push({
+      value: m[1],
+      scores: v.scores.slice(valueStart, valueStart + m[1].length),
+    });
     const part = departmentPart(m[1], department);
     if (part) {
-      const start = m.index! + m[0].indexOf(m[1], 4) + m[1].indexOf(part);
+      const start = valueStart + m[1].indexOf(part);
       deptScore = Math.max(deptScore, score(v, start, part.length));
     }
   }
+  // Require an exact full department in one pass. A single uncertain
+  // syllable may lower its mean only if the other passes agree everywhere
+  // else. Never substitute a character or accept a high-confidence conflict.
+  const corroborated =
+    !p.desktop &&
+    department.length >= 5 &&
+    majors.some(({ value, scores }) => {
+      if (
+        value !== department ||
+        scores.reduce((a, b) => a + b, 0) / scores.length < 80
+      )
+        return false;
+      const weak = scores.findIndex((v) => v < 80);
+      if (weak < 0 || scores.filter((v) => v < 80).length !== 1) return false;
+      const others = majors.filter(
+        (m) => m.value.length === value.length && m.scores !== scores,
+      );
+      return (
+        others.length >= 2 &&
+        others.every((m) =>
+          m.scores.every((confidence, i) =>
+            i === weak
+              ? confidence < 80 || m.value[i] === value[i]
+              : confidence >= 80 && m.value[i] === value[i],
+          ),
+        )
+      );
+    });
   const missing = [];
   if (!change) missing.push("기본정보 배치");
   if (!p.desktop && (school < minimum || title < minimum))
@@ -293,7 +338,10 @@ function gradeRecord(
   if (!number) missing.push("학번");
   if (minimumScore(person) < minimum) missing.push("이름");
   if (minimumScore(status) < minimum) missing.push("학적상태");
-  if (deptScore < minimum) missing.push("학과");
+  if (deptScore < minimum && !corroborated)
+    missing.push(
+      deptScore < 0 ? "학과 표기" : "학과(" + Math.floor(deptScore) + "점)",
+    );
   if (degreeScore < minimum) missing.push("학사과정");
   return missing.length
     ? issue("KUPID 확인 필요 · " + missing.join(", "))
@@ -327,20 +375,23 @@ function academicRecord(name: string, department: string, scan: Scan): Verdict {
       portal.grade.endsWith("학년") ||
       portal.desktop ||
       !readings.some((r) => compact(r.text).includes("기본정보")));
-  // Some sparse passes omit the dashes in an otherwise blank footer.
+  // The desktop history table contains graduation labels even for first
+  // years. Ignore empty headings only, never a filled year/date or status.
+  const emptyHistory =
+    /졸업(?:년|연)도?[\/／]?학기[-–—ㅡ_]*졸업일자[-–—ㅡ_]*$/u;
   const blankGraduation =
     byGrade &&
     portal.desktop &&
-    readings.some((r) =>
-      /졸업년도[\/／]학기[-–—]졸업일자[-–—]$/.test(compact(r.text)),
-    );
+    readings.some((r) => emptyHistory.test(compact(r.text)));
   let nameConflict = false;
   for (const [passIndex, pass] of readings.entries()) {
     const parsed = scoredText(pass);
     if (!parsed) return issue("학적정보 판독 정보 확인 필요");
     const { s, scores } = parsed;
     const checked = blankGraduation
-      ? s.replace(/졸업년도[\/／]학기[^0-9]{0,1}졸업일자[^0-9]{0,1}$/u, "")
+      ? s
+          .replace(/졸업(?:년|연)도?[\/／]?학기(?=[^0-9]{0,8}$)/u, "")
+          .replace(/졸업일자[^0-9]{0,2}$/u, "")
       : s;
     if (/대학원|석사|박사|석[·ㆍ.]?박|수료후연구/.test(s))
       return issue("대학원 과정 · 학부생만 신청 가능");
@@ -351,8 +402,14 @@ function academicRecord(name: string, department: string, scan: Scan): Verdict {
     )
       return issue("학부 학적 상태 확인 필요");
     if (byGrade) {
-      if (s.split("기본정보").length > 2 || s.split("학과/전공").length > 2)
-        return issue("학적정보 중복 확인 필요");
+      // Spatial OCR requires exactly one badge, name, number and department
+      // block. A second rendering of the same heading is not a second user.
+      const ids = new Set(
+        [...s.matchAll(/(?:^|\D)((?:19|20)\d{8})(?=\d{1,2}학[년기])/g)].map(
+          (m) => m[1],
+        ),
+      );
+      if (ids.size > 1) return issue("학번 판독 결과 불일치");
       continue;
     }
     const score = (index: number, length: number) =>

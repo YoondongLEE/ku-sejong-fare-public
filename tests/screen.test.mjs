@@ -492,6 +492,16 @@ test("학년 옆 상태를 확인하고 PC 좌우 배치와 모바일 제목 생
   const blank = pc + "\n입학사항 졸업년도/학기 - 졸업일자 -";
   assert.deepEqual(check(), ok);
   assert.deepEqual(check({}, blank, blank.replaceAll("-", "")), ok);
+  assert.deepEqual(check({}, blank, blank.replaceAll("-", "ㅡ")), ok);
+  assert.deepEqual(check({}, blank, pc + " 입학사항 졸업일자 -"), ok);
+  assert.ok(check({}, blank, pc + " 졸업일자 2025-03-01").issue);
+  assert.deepEqual(
+    check({}, pc, pc.replace("학과/전공", "학과/전공 학과/전공")),
+    ok,
+  );
+  assert.ok(
+    check({}, pc, pc + " 2016123456 1학년 재학 2016123457 1학년 재학").issue,
+  );
   assert.deepEqual(check({ desktop: false, program: undefined }, mobile), ok);
   assert.ok(check({ desktop: false }, pc).issue);
   assert.ok(check({}, blank, blank + " 2025-03-01").issue);
@@ -512,4 +522,50 @@ test("학년 옆 상태를 확인하고 PC 좌우 배치와 모바일 제목 생
     { grade: "" },
   ])
     assert.ok(check(invalid).issue);
+});
+
+test("모바일에서 긴 학과명을 한 번은 정확히 읽고 같은 한 글자만 불확실한 경우", () => {
+  const department = "가상대학경영학부";
+  const read = (word, confidence) =>
+    portalRead(
+      portal
+        .replace("기본정보\n", "")
+        .replace("4학기", "1학년")
+        .replace("경영학과(경영)", "가상대학 " + word + " 영학부"),
+      word,
+      confidence,
+    );
+  const layout = {
+    desktop: false,
+    grade: "1학년",
+    name: portalRead("홍길동"),
+    status: portalRead("재학"),
+    digits: portalRead("2016123456"),
+    original: portalRead("2016123456"),
+  };
+  const check = (a, b, c) =>
+    screen({ ...student, details: { ...student.details, department } }, [
+      { ...a, variants: [b, c], portal: layout },
+    ]);
+  const correct = read("경", 32),
+    uncertain = read("겅", 39);
+  assert.equal(check(correct, uncertain, uncertain).issue, "");
+  assert.match(check(uncertain, uncertain, uncertain).issue, /학과/);
+  assert.match(check(correct, uncertain, read("겅", 94)).issue, /학과/);
+  assert.match(check(correct, uncertain, read("경영", 35)).issue, /학과/);
+});
+
+test("학부와 전공을 함께 입력하거나 단과대학이 포함된 학과명은 전체 단위로 비교합니다", () => {
+  const check = (value, department) => {
+    const r = portalRead(portal.replace("경영학과(경영)", value));
+    return verifyPortal(r, r, r, undefined, {
+      ...student,
+      details: { ...student.details, department },
+    }).issue;
+  };
+  assert.equal(check("예술학부(시각디자인)", "예술학부 시각디자인"), "");
+  assert.equal(check("예술학부", "가상예술대학 예술학부"), "");
+  assert.equal(check("미래융합학부(가상과학)", "미래융합학부 가상과학과"), "");
+  assert.match(check("예술학부(시각디자인)", "예술학부 산업디자인"), /학과/);
+  assert.match(check("예술학부", "가상예술대학 체육학부"), /학과/);
 });
