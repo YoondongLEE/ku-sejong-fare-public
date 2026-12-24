@@ -8,12 +8,35 @@ const reviewedFiles = (q: any) =>
   q.files?.length && q.files.every((obj: string) => viewed.value.has(obj));
 const issues = ref(new Map<string, string>());
 const issue = (q: any) =>
+  q.files
+    ?.map((obj: string) => props.m.serverOCR?.issues?.[obj])
+    .find(Boolean) ||
   issues.value.get([q.kind, q.ref, q.created, q.id].join("/"));
 import Quota from "./Quota.vue";
 import { ref, computed } from "vue";
 import { demo, api } from "./api";
 const props = defineProps<{ m: any }>();
 const emit = defineEmits(["send", "refresh"]);
+const server = computed(() => props.m.serverOCR);
+const limitReached = computed(
+  () =>
+    server.value?.attempts >= server.value?.limit ||
+    Date.now() >= Date.parse(server.value?.stop_at),
+);
+const offline = computed(
+  () =>
+    !server.value?.last_seen ||
+    Date.now() - Date.parse(server.value.last_seen) > 180000,
+);
+function toggleReview() {
+  if (
+    server.value.enabled ||
+    confirm(
+      "대기 중인 건과 새 신청을 자동 심사합니다. 조건을 충족하면 즉시 승인되며 되돌리기 어렵습니다. 시작하시겠습니까?",
+    )
+  )
+    emit("send", "scanSwitch", { enabled: !server.value.enabled });
+}
 const labels: Record<string, string> = {
   verify: "학적·졸업",
   attendance: "현장",
@@ -125,7 +148,59 @@ function resolve(q: any) {
       </div>
     </section>
     <Report v-if="m.stats" :m="m" />
-    <AutoReview :m="m" :issues="issues" @refresh="emit('refresh')" />
+    <section v-if="server" class="stack">
+      <h2>서버 자동 심사</h2>
+      <p v-if="server.unavailable" class="note">
+        서버 상태를 확인할 수 없습니다. 검토 목록에서 직접 심사할 수 있습니다.
+      </p>
+      <template v-else>
+        <p aria-live="polite">
+          {{
+            limitReached
+              ? "자동 심사 한도 도달"
+              : m.ended
+                ? "후원 마감"
+                : !server.enabled
+                  ? "자동 심사 꺼짐"
+                  : !m.flags[0] || m.quotaLocked
+                    ? "자동 심사 일시 정지"
+                    : offline
+                      ? "서버 연결 확인 필요"
+                      : "자동 심사 중"
+          }}
+          · 누적 자동 승인 {{ server.approved }}건 · 직접 검토
+          {{ m.queue.filter((q: any) => issue(q)).length }}건
+        </p>
+        <p>
+          관리자 화면을 닫아도 서버가 1분마다 대기 건을 확인합니다. 조건을
+          충족하면 바로 승인합니다. 사진의 진위와 사후 환불 여부는 판별할 수
+          없습니다.
+        </p>
+        <p>
+          판독 시도 {{ server.attempts.toLocaleString() }} /
+          {{ server.limit.toLocaleString() }}장 (재시도 포함) · 자동 심사 종료
+          예정 {{ koreanTime(server.stop_at) }}
+        </p>
+        <p>
+          최근 서버 연결 ·
+          {{ server.last_seen ? koreanTime(server.last_seen) : "연결 대기 중" }}
+        </p>
+        <p class="note" v-if="limitReached || offline">
+          판독이 지연되거나 중지된 경우 직접 검토할 수 있습니다. 자동 심사 중지
+          자체는 접수에 영향을 주지 않습니다.
+        </p>
+        <button
+          :disabled="
+            !server.enabled &&
+            (m.ended || limitReached || offline || m.quotaLocked || !m.flags[0])
+          "
+          @click="toggleReview"
+        >
+          {{ server.enabled ? "서버 자동 심사 중지" : "서버 자동 심사 시작" }}
+        </button>
+      </template>
+    </section>
+    <AutoReview v-else :m="m" :issues="issues" @refresh="emit('refresh')" />
     <div class="between">
       <h2>검토 목록 {{ queue.length }}건</h2>
       <select style="width: auto" v-model="filter">
@@ -173,8 +248,22 @@ function resolve(q: any) {
         요청합니다.
       </p>
       <p v-if="issue(q)" class="note">직접 검토 · {{ issue(q) }}</p>
-      <p v-else-if="!demo && q.details?.status !== 'DISPUTED'">
-        자동 심사 결과 대기 중
+      <p
+        v-else-if="
+          !demo && (!q.details?.status || q.details.status === 'REVIEW')
+        "
+      >
+        {{
+          server &&
+          (!server.enabled ||
+            limitReached ||
+            offline ||
+            !m.flags[0] ||
+            m.quotaLocked ||
+            m.ended)
+            ? "심사 대기 중"
+            : "자동 심사 결과 대기 중"
+        }}
       </p>
       <strong v-if="q.duplicate || q.details?.conflict"
         >중복 의심 · 원본 확인 필요</strong

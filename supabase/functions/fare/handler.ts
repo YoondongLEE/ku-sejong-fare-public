@@ -3,6 +3,7 @@ import { createRemoteJWKSet, jwtVerify } from "npm:jose@6.1.3";
 import { AwsClient } from "npm:aws4fetch@1.0.20";
 import jpeg from "npm:jpeg-js@0.4.4";
 import { hints } from "./ocr.ts";
+import { screen } from "../../../src/screen.ts";
 const env = (name: string) => {
   const v = Deno.env.get(name);
   if (!v) throw Error("503");
@@ -105,15 +106,25 @@ async function rpc(
   extra = false,
 ) {
   const key = env("SUPABASE_SERVICE_ROLE_KEY");
-  const r = await fetch(env("SUPABASE_URL") + "/rest/v1/rpc/fare_guard", {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      apikey: key,
-      authorization: "Bearer " + key,
+  const worker = op === "worker";
+  const r = await fetch(
+    env("SUPABASE_URL") +
+      "/rest/v1/rpc/" +
+      (worker ? "fare_ocr" : "fare_guard"),
+    {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        apikey: key,
+        authorization: "Bearer " + key,
+      },
+      body: JSON.stringify(
+        worker
+          ? { actor_uid: who, action_name: b.action, payload: b.payload }
+          : { who, mail, op, b, extra },
+      ),
     },
-    body: JSON.stringify({ who, mail, op, b, extra }),
-  });
+  );
   if (!r.ok) {
     const err = await r.json();
     if (op === "batch" && !["403", "409", "422", "429"].includes(err.message))
@@ -136,32 +147,36 @@ async function rpc(
   if (result?.blocked === true) throw Error("R2_LOCKED");
   return result;
 }
-async function storage(obj: string, method: string, data?: Uint8Array) {
-  const client = new AwsClient({
+function r2Client() {
+  return new AwsClient({
     accessKeyId: env("R2_ACCESS_KEY_ID"),
     secretAccessKey: env("R2_SECRET_ACCESS_KEY"),
     region: "auto",
     service: "s3",
     retries: 0,
   });
-  const r = await client.fetch(
+}
+function objectUrl(obj: string) {
+  return (
     "https://" +
-      env("R2_ACCOUNT_ID") +
-      ".r2.cloudflarestorage.com/" +
-      env("R2_BUCKET") +
-      "/" +
-      obj,
-    {
-      redirect: "error",
-      method,
-      ...(data
-        ? {
-            body: new Uint8Array(data),
-            headers: { "content-type": "image/jpeg" },
-          }
-        : {}),
-    },
+    env("R2_ACCOUNT_ID") +
+    ".r2.cloudflarestorage.com/" +
+    env("R2_BUCKET") +
+    "/" +
+    obj
   );
+}
+async function storage(obj: string, method: string, data?: Uint8Array) {
+  const r = await r2Client().fetch(objectUrl(obj), {
+    redirect: "error",
+    method,
+    ...(data
+      ? {
+          body: new Uint8Array(data),
+          headers: { "content-type": "image/jpeg" },
+        }
+      : {}),
+  });
   if (!r.ok) {
     console.error("fare.storage", method, r.status);
     throw Error("503");
@@ -290,6 +305,8 @@ export async function handle(req: Request) {
       await cleanAuth(system);
       return reply({});
     }
+    if (op === "scan" && req.method === "POST")
+      return reply(await runScan(req));
     if (req.headers.get("origin") !== origin) throw Error("403");
     if (op === "summary" && req.method === "GET") {
       if (!cache || cache.until < Date.now())
@@ -297,7 +314,11 @@ export async function handle(req: Request) {
           until: Date.now() + 15000,
           value: await rpc(null, null, "summary", {}),
         };
-      return reply({ ...(cache.value as Body), receiptVersion: 2, refundVersion: 1 });
+      return reply({
+        ...(cache.value as Body),
+        receiptVersion: 2,
+        refundVersion: 1,
+      });
     }
     if (
       ![
@@ -310,6 +331,7 @@ export async function handle(req: Request) {
         "request",
         "approveQuota",
         "pause",
+        "scanSwitch",
         "review",
         "file",
         "retry",
@@ -341,8 +363,12 @@ export async function handle(req: Request) {
     if (["me", "offers"].includes(op) && req.method === "GET") {
       await system("expire");
       const data = await call(op, {});
-      if (op === "me" && admin && data.role === "admin")
+      if (op === "me" && admin && data.role === "admin") {
         data.cleanerConfigured = Boolean(Deno.env.get("FARE_AUTH_CLEANER"));
+        data.serverOCR = await scanRPC("status").catch(() => ({
+          unavailable: true,
+        }));
+      }
       return reply(data);
     }
     if (
@@ -358,6 +384,13 @@ export async function handle(req: Request) {
       !/^[0-9a-f-]{36}$/i.test(input.key)
     )
       throw Error("422");
+    if (op === "scanSwitch") {
+      if (!admin || who !== scanOwner() || typeof input.enabled !== "boolean")
+        throw Error("403");
+      // Require the live DB admin role and matching email in addition to the allowlist and factor.
+      if ((await call("me", {})).role !== "admin") throw Error("403");
+      return reply(await scanRPC("switch", { enabled: input.enabled }));
+    }
     if (op === "approveQuota") {
       if (!admin || who !== Deno.env.get("R2_OWNER_UID")) throw Error("403");
       return reply(
@@ -514,4 +547,85 @@ export async function handle(req: Request) {
     if (status === 503) console.error("fare.failure", phase);
     return reply({ error: status }, status);
   }
+}
+
+const scanKeys = createRemoteJWKSet(
+  new URL("https://www.googleapis.com/oauth2/v3/certs"),
+);
+function scanOwner() {
+  const owners = env("ADMIN_UIDS").split(",");
+  const uid = Deno.env.get("R2_OWNER_UID") || owners[0];
+  if (!uid || !owners.includes(uid)) throw Error("403");
+  return uid;
+}
+function scanRPC(action: string, payload: Body = {}) {
+  return rpc(scanOwner(), null, "worker", { action, payload }, true);
+}
+async function runScan(req: Request) {
+  const bearer = req.headers.get("authorization")?.match(/^Bearer (\S+)$/)?.[1];
+  if (!bearer) throw Error("401");
+  const token = await jwtVerify(bearer, scanKeys, {
+    algorithms: ["RS256"],
+    issuer: "https://accounts.google.com",
+    audience: env("SUPABASE_URL") + "/functions/v1/fare/scan",
+    requiredClaims: ["exp", "iat", "sub", "email"],
+  }).catch(() => {
+    throw Error("401");
+  });
+  if (
+    token.payload.sub !== env("SCAN_SERVICE_SUB") ||
+    token.payload.email !== env("SCAN_SERVICE_EMAIL") ||
+    token.payload.email_verified !== true
+  )
+    throw Error("403");
+  const input = await read(req);
+  if (input.lease) {
+    const lease = input.lease;
+    const task = await scanRPC("context", { lease });
+    if (task.obj) {
+      const scans = input.scans;
+      if (
+        input.failed ||
+        !Array.isArray(scans) ||
+        scans.length !== task.ids.length ||
+        scans.some(
+          (s: any) =>
+            typeof s?.text !== "string" ||
+            s.text.length > 12000 ||
+            !Number.isFinite(s.confidence) ||
+            s.confidence > 100,
+        )
+      ) {
+        await scanRPC("finish", { lease, failed: true });
+      } else {
+        const result = screen(task, scans);
+        await scanRPC("finish", {
+          lease,
+          issue: result.issue,
+          matched: !result.issue,
+          check_member: result.checkNumber
+            ? await mac("event1:" + result.checkNumber)
+            : undefined,
+        });
+      }
+    }
+  }
+  if (input.stop === true) return {};
+  for (let i = 0; i < 5; i++) {
+    const job = await scanRPC("take");
+    if (job.skip) continue;
+    if (!job.lease) return {};
+    const client = r2Client();
+    const urls = await Promise.all(
+      job.files.map(async (obj: string) => {
+        const signed = await client.sign(objectUrl(obj) + "?X-Amz-Expires=90", {
+          method: "GET",
+          aws: { signQuery: true },
+        });
+        return signed.url;
+      }),
+    );
+    return { lease: job.lease, urls };
+  }
+  return {};
 }

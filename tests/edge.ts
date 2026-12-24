@@ -27,6 +27,11 @@ Deno.test("운영 비활성, 잘못된 출처와 미인증 요청 차단", async
   assert.equal((await get("me", "https://other.invalid")).status, 403);
   assert.equal((await get("me")).status, 401);
   assert.equal((await get("stage")).status, 403);
+  assert.equal((await get("worker")).status, 403);
+  assert.equal(
+    (await handle(new Request(domain + "/scan", { method: "POST" }))).status,
+    401,
+  );
 });
 Deno.test("계좌 암호화 왕복 · 임의 nonce", async () => {
   Deno.env.set(

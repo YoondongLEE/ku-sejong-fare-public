@@ -70,7 +70,8 @@ try {
     await menu.locator("form button.primary").click();
   };
   let challenge = true;
-  await menu.route("**/api", (route) => {
+  let enabled = true;
+  await menu.route("**/api", async (route) => {
     const { who, op } = route.request().postDataJSON();
     if (op === "me" && (who === "denied" || (who === "op" && challenge)))
       return route.fulfill({
@@ -80,6 +81,24 @@ try {
             who === "op" && challenge === true ? "ADMIN_FACTOR_REQUIRED" : 403,
         },
       });
+    if (who === "op" && op === "scanSwitch") {
+      enabled = route.request().postDataJSON().b.enabled;
+      return route.fulfill({ json: {} });
+    }
+    if (who === "op" && op === "me") {
+      const response = await route.fetch();
+      const data = await response.json();
+      data.serverOCR = {
+        enabled,
+        attempts: 2,
+        limit: 6000,
+        approved: 1,
+        last_seen: new Date().toISOString(),
+        stop_at: new Date(Date.now() + 86400000).toISOString(),
+        issues: {},
+      };
+      return route.fulfill({ json: data });
+    }
     return route.continue();
   });
   for (const entry of ["/login", "/admin"]) {
@@ -100,6 +119,12 @@ try {
     challenge = false;
     await click(menu, "인증");
     await menu.locator('nav a[href="/admin"]').waitFor();
+    await menu.getByText("서버 자동 심사 중지", { exact: true }).click();
+    await menu.getByText("서버 자동 심사 시작", { exact: true }).waitFor();
+    assert.equal(enabled, false);
+    menu.once("dialog", (d) => d.accept());
+    await menu.getByText("서버 자동 심사 시작", { exact: true }).click();
+    await menu.getByText("서버 자동 심사 중지", { exact: true }).waitFor();
     challenge = true;
     await menu.reload();
     await menu.getByLabel("관리자 추가 인증").waitFor();
