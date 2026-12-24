@@ -2,7 +2,7 @@
 import { computed, ref } from "vue";
 import { ArrowRight, ChevronDown, ZoomIn, X } from "lucide-vue-next";
 import { demo } from "./api";
-import { koreanTime } from "./deadlines";
+import { displayTime } from "./deadlines";
 const props = defineProps<{ m: any }>();
 defineEmits(["go"]);
 const poster = ref<HTMLDialogElement>();
@@ -22,18 +22,6 @@ const event = computed(() => {
   const [date, ...place] = (venue || "").split(" · ");
   return { date, place: place.join(" · ") };
 });
-const opens = computed(() =>
-  props.m.starts
-    ? new Intl.DateTimeFormat("ko-KR", {
-        timeZone: "Asia/Seoul",
-        month: "long",
-        day: "numeric",
-        hour: "numeric",
-        minute: "2-digit",
-        hour12: true,
-      }).format(new Date(props.m.starts))
-    : "미정",
-);
 const posterText =
   "民族高大. 고대의 기개로 세종의 정신으로. 이 탁류의 역사를 정화시키지 못한다면 우리는 후세의 영원한 저주를 면치 못하리라. 고려대학교 세종캠퍼스 학생총회";
 </script>
@@ -77,12 +65,12 @@ const posterText =
         </div>
         <div v-if="!demo && m.starts && !m.ended">
           <dt>신청·후원</dt>
-          <dd>{{ opens }}부터</dd>
+          <dd>{{ displayTime(m.starts) }}부터</dd>
         </div>
         <div v-if="m.cap">
           <dt>지원 한도</dt>
           <dd>
-            1인당 왕복 합산 최대 <b>{{ m.cap.toLocaleString("ko-KR") }}원</b>
+            1인당 왕복 최대 <b>{{ m.cap.toLocaleString("ko-KR") }}원</b>
           </dd>
         </div>
         <div v-if="m.verifiedCounts">
@@ -110,10 +98,11 @@ const posterText =
             >{{
               m.intake
                 ? "교통비 신청하기"
-                : m.registration
-                  ? "사전 인증하기"
-                  : m.ended
-                    ? "내 요청 보기"
+                : m.ended ||
+                    (m.role === "student" && m.verification === "APPROVED")
+                  ? "내 요청 보기"
+                  : m.registration
+                    ? "사전 인증하기"
                     : "신청 안내 보기"
             }}
             <ArrowRight
@@ -134,8 +123,8 @@ const posterText =
         </button>
       </div>
       <small
-        >학부생만 신청할 수 있습니다. 휴학생·수료생·초과학기생·졸업유예생도
-        ‘재학생’을 선택합니다.</small
+        >학부생만 교통비를 신청할 수 있습니다.<br />휴학생, 수료생, 초과학기생,
+        졸업유예생도 <span class="keep">‘재학생’을 선택합니다.</span></small
       >
     </div>
   </div>
@@ -162,18 +151,18 @@ const posterText =
   </div>
   <div class="help-lines">
     <details>
-      <summary>신청 기간과 지급 기준 <ChevronDown :size="18" /></summary>
+      <summary>신청 및 후원 기간 <ChevronDown :size="18" /></summary>
       <p v-if="m.registration && !m.intake">
-        지금은 회원가입과 학적 인증을 할 수 있습니다.
+        지금은 회원가입과 사전 인증이 가능합니다.
         <template v-if="m.starts"
-          >현장 인증과 교통비 신청, 후원 예약은 {{ opens }}부터
+          >현장 인증과 교통비 신청, 후원 예약은 {{ displayTime(m.starts) }}부터
           가능합니다.</template
         >
       </p>
-      <p v-if="m.closes">신청 마감 · {{ koreanTime(m.closes) }} (한국 시간)</p>
+      <p v-if="m.closes">신청 마감 · {{ displayTime(m.closes) }}</p>
       <p v-if="m.ended">후원이 마감되었습니다.</p>
-      <p v-else-if="!m.deadline">후원 마감일은 아직 정해지지 않았습니다.</p>
-      <p v-else>후원 마감 · {{ koreanTime(m.deadline) }} (한국 시간)</p>
+      <p v-else-if="!m.deadline">후원 마감일은 추후 공지합니다.</p>
+      <p v-else>후원 마감 · {{ displayTime(m.deadline) }}</p>
       <p v-if="!m.closes">후원이 마감되면 신규 신청도 종료됩니다.</p>
     </details>
     <RouterLink to="/guide"
@@ -181,8 +170,7 @@ const posterText =
     /></RouterLink>
   </div>
   <p class="terms">
-    동문 후원으로 운영되어 지급이 보장되지 않습니다. 마감까지 매칭되지 않은
-    신청은 자동으로 종료됩니다.
+    후원 마감까지 동문과 연결되지 않으면 교통비를 지원받을 수 없습니다.
   </p>
   <dialog
     ref="poster"

@@ -2,6 +2,7 @@
 import RefundTerms from "./RefundTerms.vue";
 import ContactLink from "./ContactLink.vue";
 import { computed, ref, onUnmounted } from "vue";
+import { displayTime } from "./deadlines";
 import { demo } from "./api";
 const props = defineProps<{ m: any; view: string; opened: any }>();
 const emit = defineEmits(["send"]);
@@ -62,8 +63,15 @@ function act(op: string, r: any, msg?: string) {
   <div class="stack">
     <template v-if="view === 'fare'">
       <p class="note">
-        증빙 심사를 마친 신청입니다. 한 번에 한 건만 예약할 수 있습니다. 예약 후
-        학생이 동의하면 계좌를 확인할 수 있습니다.
+        <template v-if="m.booking"
+          >한 번에 한 건만 예약할 수 있습니다. 학생이 동의하면 예약 시점부터
+          15분 안에 계좌를 확인합니다.</template
+        >
+        <template v-else-if="m.ended">후원 예약이 마감되었습니다.</template>
+        <template v-else-if="m.starts && Date.parse(m.starts) > Date.now()"
+          >후원 예약은 {{ displayTime(m.starts) }}부터 가능합니다.</template
+        >
+        <template v-else>현재 후원 예약을 받지 않습니다.</template>
       </p>
       <RouterLink class="btn primary" to="/sponsorships">{{
         active ? "진행 중인 후원 확인" : "내 후원 내역"
@@ -80,7 +88,9 @@ function act(op: string, r: any, msg?: string) {
     <RouterLink v-else class="btn primary" to="/fare"
       >후원 목록 보기</RouterLink
     >
-    <p v-if="!m.rows.length" class="note">아직 표시할 내역이 없습니다.</p>
+    <p v-if="!m.rows.length && (view !== 'fare' || m.booking)" class="note">
+      아직 표시할 내역이 없습니다.
+    </p>
     <section v-for="r in m.rows" :key="r.id">
       <div class="between">
         <b>#{{ String(r.id).padStart(3, "0") }} · {{ r.direction }}</b
@@ -131,9 +141,12 @@ function act(op: string, r: any, msg?: string) {
       <template v-if="r.status === 'RESERVED'">
         <b>예약 {{ r.alias }} · {{ remaining(r.expires) }}</b>
         <p v-if="student">
-          예약 {{ r.alias }}의 동문 1인에게 직접 이체를 위해
-          예금주·은행·계좌번호를 제공합니다. 이체 후 즉시 폐기 조건이며 거절하면
-          이 매칭이 해제됩니다. 열람 전까지 철회할 수 있습니다.
+          이 후원자 한 명에게 송금에 필요한 예금주, 은행, 계좌번호를 제공합니다.
+          후원자는 이체 후 정보를 즉시 삭제해야 합니다.
+        </p>
+        <p v-if="student">
+          거절하면 예약이 취소됩니다. 후원자가 계좌를 열기 전까지 동의를 철회할
+          수 있습니다.
         </p>
         <button
           class="primary"

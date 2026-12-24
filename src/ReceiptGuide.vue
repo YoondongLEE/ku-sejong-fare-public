@@ -1,18 +1,59 @@
 <template>
-  <h3>영수증 인정 기준 · 한국 시간</h3>
-  <p>
-    택시·시내버스·지하철은 2026년 12월 26일부터 28일까지 발급된 이용 영수증을
-    제출합니다.
-  </p>
-  <p>
-    기차·고속버스·비행기는 2026년 12월 23일 20시부터 결제한 표를 인정합니다.
-    탑승일과 결제일이 다르면 결제일을 입력하고, 23일 결제 건은 시각도 보여야
-    합니다.
-  </p>
-  <p>
-    오는 길과 귀가편은 각각 실제 이용을 마친 뒤 신청합니다. 결제 내역만으로는
-    승인되지 않습니다. 탑승·이용 완료 내역과 구간, 실결제액이 함께 보여야
-    합니다. 자료가 두 장이면 한 이미지로 합쳐 제출합니다. 예약만 한 표와
-    취소·환불된 금액은 제외됩니다.
-  </p>
+  <div class="receipt-guide">
+    <h3>영수증 인정 기준 <small>한국 시간</small></h3>
+    <dl>
+      <div>
+        <dt>택시 · 시내버스 · 지하철</dt>
+        <dd>영수증 발급일 <b>12월 26일~28일</b></dd>
+      </div>
+      <div>
+        <dt>기차 · 고속버스 · 비행기</dt>
+        <dd>결제 시각 <b>12월 23일 오후 8시</b>부터</dd>
+      </div>
+    </dl>
+    <p>
+      승차권과 항공권은 결제일을 입력합니다. 23일에 결제한 표는 결제 시각도
+      보여야 합니다.
+    </p>
+    <p>
+      <b>이용 완료 내역, 날짜, 구간, 실결제액</b>이 보이도록 교통편별로 한 장씩
+      제출합니다. 자료가 여러 장이면 한 장으로 합칩니다. 편도당 최대 3장까지
+      가능합니다.
+    </p>
+    <p>
+      택시는 결제자만 신청할 수 있습니다. 예약만 한 표와 취소·환불된 금액은
+      제외합니다.
+    </p>
+  </div>
 </template>
+
+<style scoped>
+.receipt-guide {
+  display: grid;
+  gap: 10px;
+}
+h3 small {
+  font-weight: 500;
+  margin-left: 4px;
+  font-size: 13px;
+}
+dl {
+  background: var(--paper);
+  padding: 0 15px;
+}
+dl div {
+  padding: 12px 0;
+  font-size: 15px;
+  line-height: 1.6;
+}
+dl div + div {
+  border-top: 1px solid var(--line);
+}
+dt {
+  font-weight: 650;
+}
+dd b {
+  color: var(--ku);
+  white-space: nowrap;
+}
+</style>

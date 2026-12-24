@@ -7,31 +7,28 @@ const example = ref<HTMLDialogElement>();
 <template>
   <template v-if="alumni">
     <p>
-      고려대학교 졸업증명서 한 장을 제출합니다. 발급일 제한은 없습니다.
-      졸업장이나 포털 화면으로는 인증할 수 없습니다. 학번은 입력하지 않습니다.
+      고려대학교 졸업증명서 한 장을 제출합니다.<br />발급일 제한은 없습니다.
+      졸업장과 포털 화면은 인정되지 않습니다.
     </p>
     <p>
-      학교명, 졸업증명서 제목, 성명, 소속이 선명하게 보이도록 문서 전체를
-      촬영하거나 캡처합니다.
-      생년월일·주민등록번호·주소·얼굴·문서확인번호·바코드는 가려야 합니다.
+      <b>학교명, 증명서 제목, 성명, 소속</b>이 보이도록 문서 전체를 캡처하거나
+      촬영합니다.
+    </p>
+    <p>
+      생년월일, 주민등록번호, 주소, 얼굴 사진, 문서확인번호와 바코드는 가립니다.
     </p>
   </template>
   <template v-else>
     <p>
-      고려대학교 학부생만 신청할 수 있습니다. 재학·휴학·수료·초과학기·졸업유예
-      상태를 인정합니다.
+      고려대학교 학부생만 신청할 수 있습니다.<br />
+      휴학생, 수료생, 초과학기생, 졸업유예생도
+      <span class="keep">‘재학생’을 선택합니다.</span>
     </p>
-    <ol>
-      <li><b>KUPID → 학사행정 → 학적 → 학적정보</b>에서 기본정보를 엽니다.</li>
-      <li>
-        학사행정과 학적정보 제목부터 <b>과정</b>까지 한 장에 담습니다.
-        주민등록번호 뒷자리가 가려져 있으면 화면을 자르지 않아도 됩니다.
-        번호가 모두 보이면 뒷자리를 가린 뒤 제출합니다.
-      </li>
-      <li>
-        얼굴 사진은 가리셔도 무방합니다. 영문 이름과 성별도 가릴 수 있습니다.
-      </li>
-    </ol>
+    <p>
+      <b class="path">KUPID → 학사행정 → 학적 → 학적정보</b>
+      화면 상단부터 ‘과정’까지 한 장에 담습니다. 재학증명서와 ‘사용자 정보’
+      화면은 인정되지 않습니다.
+    </p>
     <div class="example">
       <button
         type="button"
@@ -40,15 +37,20 @@ const example = ref<HTMLDialogElement>();
         aria-haspopup="dialog"
         @click="example?.showModal()"
       >
-        <img src="/kupid-example-masked.png" width="1044" height="1434" alt="" />
+        <img
+          src="/kupid-example-masked.png"
+          width="1044"
+          height="1434"
+          alt=""
+        />
         <span><ZoomIn :size="16" /> 크게 보기</span>
       </button>
       <div>
         <h3>학적정보 캡처 예시</h3>
-        <p>예시에서는 개인정보를 가렸습니다.</p>
+        <p>개인정보를 가린 예시입니다.</p>
         <p>
-          제출할 때는 <b>한글 이름, 학번, 학적 상태, 학과/전공, 학사과정</b>이
-          모두 보여야 합니다. 학과 입력란에는 괄호 안 전공명만 적어도 됩니다.
+          제출할 때는 <b>한글 이름, 학번, 학적 상태, 학과·전공, 학사과정</b>이
+          모두 보여야 합니다.
         </p>
       </div>
     </div>
@@ -68,24 +70,17 @@ const example = ref<HTMLDialogElement>();
       />
     </dialog>
     <p>
-      학적정보 화면만 인정합니다. 재학증명서나 일반 ‘사용자 정보’ 화면으로는
-      신청할 수 없습니다.
+      주민등록번호 뒷자리가 가려져 있으면 그대로 제출합니다. 번호가 모두 보이면
+      뒷자리를 가립니다.
     </p>
+    <p>얼굴 사진은 가리셔도 무방합니다. 영문 이름과 성별도 가릴 수 있습니다.</p>
   </template>
 </template>
 <style scoped>
-ol {
-  padding-left: 1.3rem;
-  list-style: decimal;
-  line-height: 1.65;
-  word-break: keep-all;
-}
-li + li {
-  margin-top: 0.55rem;
-}
-li::marker {
-  color: var(--ku);
-  font-weight: 700;
+.path {
+  display: block;
+  margin-bottom: 4px;
+  font-size: clamp(14px, 3.8vw, 16px);
 }
 .example {
   display: grid;

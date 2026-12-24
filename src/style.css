@@ -96,6 +96,43 @@ small {
   font-size: 14px;
   line-height: 1.7;
 }
+/* Keep short Korean labels together and avoid a single word on the last line. */
+h1,
+h2,
+h3,
+.note,
+.agree span,
+.intro,
+.terms,
+.actions + small {
+  text-wrap: balance;
+}
+p,
+small,
+dd,
+li {
+  text-wrap: pretty;
+}
+.keep,
+.agree a,
+.schedule b {
+  white-space: nowrap;
+}
+.note,
+.agree span {
+  line-height: 1.7;
+}
+.note.between,
+.agree span,
+.between > * {
+  min-width: 0;
+}
+.agree input,
+.between button,
+.actions svg,
+summary svg {
+  flex-shrink: 0;
+}
 strong,
 p a,
 .agree a {
@@ -341,8 +378,6 @@ body:has(dialog[open]) {
 .actions + small {
   display: block;
   margin-top: 12px;
-  text-wrap: balance;
-  word-break: keep-all;
 }
 .actions button {
   flex-direction: column;
@@ -547,6 +582,10 @@ select {
 .agree {
   justify-content: start;
   min-height: 44px;
+  align-items: flex-start;
+}
+.agree input {
+  margin-top: 3px;
 }
 input[type="checkbox"] {
   accent-color: var(--ku);
@@ -767,6 +806,17 @@ input[type="checkbox"] {
   }
 }
 @media (max-width: 480px) {
+  section p,
+  section small,
+  .help-lines p {
+    text-wrap: balance;
+  }
+  section p {
+    line-height: 1.65;
+  }
+  footer a {
+    padding-inline: 3px;
+  }
   .stats.large {
     grid-template-columns: 1fr 1fr;
     row-gap: 18px;

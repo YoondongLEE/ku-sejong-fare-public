@@ -147,11 +147,16 @@ function submit() {
             {{ d }}
           </button>
         </div>
-        <p>방향별 1회 · 귀가부터 신청할 수 있습니다.</p>
+        <p>
+          실제로 이용한 뒤 방향별로 한 번씩 신청합니다. 귀가편부터 신청해도
+          됩니다.
+        </p>
         <ReceiptGuide />
         <p>
-          왕복 합산 1인 최대 {{ m.cap.toLocaleString() }}원 · 남은 한도
-          {{ remaining.toLocaleString() }}원
+          왕복 최대 <b>{{ m.cap.toLocaleString() }}원</b> ·
+          <span class="keep"
+            >남은 한도 <b>{{ remaining.toLocaleString() }}원</b></span
+          >
         </p>
         <p v-if="!remaining">지원 한도를 모두 사용했습니다.</p>
       </section>
@@ -251,8 +256,8 @@ function submit() {
             placeholder="숫자만 입력"
         /></label>
         <p>
-          예약 후 동의한 동문 한 명에게만 공개됩니다. 내 요청에서 알림을 확인할
-          수 있습니다.
+          후원 예약이 들어오면 ‘내 요청’에서 계좌 제공에 동의합니다. 동의한
+          후원자 한 명만 계좌를 볼 수 있습니다.
         </p>
       </section>
       <div class="between">
@@ -267,9 +272,8 @@ function submit() {
         이름과 학과 또는 전공은 졸업증명서에 적힌 대로 입력합니다.
       </p>
       <p v-else>
-        한글 이름은 학적정보에 표시된 대로 입력합니다. 학과는 괄호 앞 학과명과
-        괄호 안 전공명 중 하나만 입력해도 됩니다. 끝의 ‘학과’나 ‘전공’은
-        생략할 수 있습니다.
+        한글 이름은 학적정보와 같게 입력합니다. 학과는 괄호 앞 학과명 또는 괄호
+        안 전공명만 적어도 됩니다.
       </p>
       <label>이름<input required maxlength="30" v-model="info.name" /></label
       ><label
@@ -284,27 +288,31 @@ function submit() {
           placeholder="학번 10자리"
           v-model="info.number"
       /></label>
-      <small v-if="!alumni"
-        >학적정보에 표시된 학번 10자리와 대조하고 중복 신청을 확인합니다.</small
+      <small
+        >이미지 한 장을 제출합니다.
+        <span class="keep">JPG, PNG, WebP · 최대 12MB</span></small
       >
-      <small>JPG, PNG, WebP 이미지로 제출합니다.</small>
       <Upload v-model="photo" :certificate="m.certificateUploadVersion === 2" />
     </section>
     <section v-else>
       <h2>현장 사진 상세 화면 제출</h2>
       <p>
-        귀가 후에도 가능합니다. 갤러리에서 행사 표지가 나온 사진을 열고 위로
-        쓸어 올리거나 ⓘ를 누르면 상세 정보가 표시됩니다.
+        갤러리에서 행사 표지가 나온 사진을 엽니다. 위로 쓸어 올리거나 ⓘ를 눌러
+        상세 정보를 확인합니다.
       </p>
       <div class="note">
-        사진과 함께 촬영 날짜·시각 및 촬영 장소가 모두 보이도록 캡처합니다. 다른
-        사람의 얼굴과 무관한 위치 정보는 가려야 합니다.
+        사진과 촬영 날짜, 시각, 장소가 한 화면에 보이도록 캡처합니다. 다른
+        사람의 얼굴과 불필요한 위치 정보는 가립니다.
       </div>
       <Upload v-model="photo" />
       <p>
-        실시간 위치를 요청하지 않습니다. 12월 27일 오전 9시부터 28일 오전
-        6시까지(한국 시간) 촬영한 사진을 자동 심사하고, 그 외에는 운영자가
-        확인합니다.
+        <span class="keep">12월 27일 오전 9시</span>부터
+        <span class="keep">28일 오전 6시</span>까지 촬영한 사진은 자동
+        심사합니다. 그 외 시간에 찍은 사진은 운영자가 확인합니다.
+      </p>
+      <p>
+        접수 기간에는 귀가 후에도 제출할 수 있습니다. 실시간 위치는 수집하지
+        않습니다.
       </p>
     </section>
     <section v-if="view === 'request'">

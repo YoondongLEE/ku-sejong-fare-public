@@ -4,7 +4,6 @@ import { ImagePlus } from "lucide-vue-next";
 import { demo } from "./api";
 import { encodeUpload } from "./encodeUpload";
 const props = defineProps<{ certificate?: boolean }>();
-const dimensions = ref("");
 const processing = ref(false);
 let selection = 0;
 const data = defineModel<string>({ required: true });
@@ -17,12 +16,10 @@ async function load(e: Event) {
   processing.value = true;
   input.value = "";
   data.value = "";
-  dimensions.value = "";
   err.value = "";
   try {
     const image = await encodeUpload(file, props.certificate);
     if (current !== selection) return;
-    dimensions.value = `제출 이미지 · ${image.width} × ${image.height}px · ${Math.ceil(image.size / 1000)}KB`;
     data.value = image.url;
   } catch (error) {
     if (current !== selection) return;
@@ -49,8 +46,8 @@ async function load(e: Event) {
     :src="data"
     class="max-h-72 mx-auto"
     alt="제출 사진 미리보기"
-  /><small v-if="certificate && data && dimensions">{{ dimensions }}</small
-  ><small v-if="demo && !data"
+  />
+  <small v-if="demo && !data"
     >데모에서는 비워 두면 가상 증빙을 사용합니다.</small
   ><small v-if="err">{{ err }}</small>
 </template>

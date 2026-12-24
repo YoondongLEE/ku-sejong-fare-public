@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import ContactLink from "./ContactLink.vue";
-import { koreanTime } from "./deadlines";
+import { displayTime } from "./deadlines";
 import { computed, ref, watch, onMounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {
@@ -19,6 +19,7 @@ import Home from "./Home.vue";
 import Submit from "./Submit.vue";
 import Records from "./Records.vue";
 import Admin from "./Admin.vue";
+import Guide from "./Guide.vue";
 import Info from "./Info.vue";
 import {
   AdminFactorRequired,
@@ -247,7 +248,12 @@ function go(r: string) {
   const path = r === "student" ? "/request" : "/fare";
   if (!demo && !m.value.intake && r === "student") {
     router.push(
-      m.value.ended ? "/my" : m.value.registration ? "/verify" : "/guide",
+      m.value.ended ||
+        (m.value.role === "student" && m.value.verification === "APPROVED")
+        ? "/my"
+        : m.value.registration
+          ? "/verify"
+          : "/guide",
     );
     return;
   }
@@ -442,8 +448,9 @@ onMounted(async () => {
     <fieldset :disabled="busy">
       <p v-if="!ready" class="note">불러오는 중…</p>
       <Home v-else-if="!titles[view]" :m="m" @go="go" />
+      <Guide v-else-if="page === 'guide'" :m="m" @go="go" />
       <Info
-        v-else-if="['guide', 'privacy', 'help'].includes(page)"
+        v-else-if="['privacy', 'help'].includes(page)"
         :view="page"
         :m="m"
       />
@@ -458,7 +465,9 @@ onMounted(async () => {
         <p v-if="view === 'admin'">
           관리자 계정으로 로그인한 뒤 추가 인증을 진행합니다.
         </p>
-        <p v-else>교통비 신청자는 재학생, 후원자는 졸업생을 선택합니다.</p>
+        <p v-else>
+          교통비를 신청하려면 ‘재학생’을, 후원하려면 ‘졸업생’을 선택합니다.
+        </p>
         <button
           v-if="demo"
           class="primary"
@@ -486,11 +495,8 @@ onMounted(async () => {
         "
       >
         <section>
-          <h2>
-            {{
-              adminLogin ? "관리자 로그인" : "고려대학교 세종캠퍼스 교통비 지원"
-            }}
-          </h2>
+          <h2 v-if="adminLogin">관리자 로그인</h2>
+          <h2 v-else-if="page !== 'login'">참여 유형 선택</h2>
           <p v-if="demo">
             가상 시연 · 가상 이메일과 비밀번호만 사용합니다. 기존 계정은
             상단에서 역할을 선택하면 됩니다.
@@ -509,11 +515,15 @@ onMounted(async () => {
             <p>
               {{
                 role === "student"
-                  ? "고려대학교 재학생은 @korea.ac.kr 이메일로 가입합니다. 학부생만 신청할 수 있습니다. 휴학생·수료생·초과학기생·졸업유예생도 재학생을 선택합니다."
+                  ? "고려대학교 재학생은 @korea.ac.kr 이메일로 가입합니다."
                   : "졸업생은 개인 이메일로 가입할 수 있습니다. 졸업증명서가 필요합니다."
               }}
-            </p></template
-          >
+            </p>
+            <p v-if="role === 'student'">
+              학부생만 신청할 수 있습니다. 휴학생, 수료생, 초과학기생,
+              졸업유예생도 ‘재학생’을 선택합니다.
+            </p>
+          </template>
           <template v-if="page !== 'enroll'"
             ><label
               >이메일<input required type="email" v-model.trim="email" /></label
@@ -554,10 +564,10 @@ onMounted(async () => {
       </form>
       <section v-else-if="page === 'verify-email'">
         <p>
-          메일의 인증 링크를 누른 뒤 이 화면으로 돌아오면 됩니다. 메일이 보이지
-          않으면 스팸함을 확인하시기 바랍니다. 다른 기기에서는 다시 로그인해야
-          합니다.
+          메일에서 인증 링크를 누른 뒤 이 화면으로 돌아옵니다. 메일이 보이지
+          않으면 스팸함을 확인합니다.
         </p>
+        <p>다른 기기에서 인증했다면 다시 로그인합니다.</p>
         <RouterLink v-if="actor === 'guest'" class="btn primary" to="/login"
           >다시 로그인</RouterLink
         ><template v-else
@@ -602,9 +612,8 @@ onMounted(async () => {
       >
         <h2>{{ status === "APPROVED" ? "인증 완료" : "심사 대기 중" }}</h2>
         <p v-if="status === 'REVIEW'">
-          제출이 완료되었습니다. 자동 판독이 어려우면 담당자가 제출한 자료를
-          직접 확인합니다. 보완 요청이 오기 전에는 다시 제출할 필요가 없습니다.
-          심사 결과는 이 화면에서 확인할 수 있습니다.
+          심사 결과는 이 화면에서 확인할 수 있습니다. 보완 요청을 받으면 다시
+          제출합니다.
         </p>
         <RouterLink
           v-else
@@ -633,7 +642,7 @@ onMounted(async () => {
           {{
             m.ended
               ? "교통비 접수가 마감되었습니다."
-              : "지금은 현장 인증과 교통비 신청을 받지 않습니다."
+              : "지금은 신청 기간이 아닙니다."
           }}
         </h2>
         <p
@@ -644,15 +653,15 @@ onMounted(async () => {
             Date.parse(m.starts) > Date.now()
           "
         >
-          접수 시작 · {{ koreanTime(m.starts) }} (한국 시간)
+          {{ displayTime(m.starts) }}부터 현장 인증과 교통비 신청이 가능합니다.
         </p>
         <RouterLink class="btn" to="/my">내 요청</RouterLink>
       </section>
       <section v-else-if="m.quotaLocked" role="status">
         <h2>증빙 접수가 일시 중지되었습니다</h2>
         <p>
-          운영자 승인 후 다시 제출할 수 있습니다. 기존 신청 내역과 수령 확인,
-          신고는 계속 이용할 수 있습니다.
+          잠시 후 다시 시도하시기 바랍니다. 내역 조회, 수령 확인, 신고는 계속
+          이용할 수 있습니다.
         </p>
         <ContactLink :contact="m.contact" v-if="!demo" class="btn"
           >카카오톡 오픈채팅으로 문의하기</ContactLink
