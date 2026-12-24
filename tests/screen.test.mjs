@@ -356,6 +356,39 @@ test("KUPID 학사과정만 학적·성명·학과·학번을 확인합니다", 
     );
   assert.ok(screen({ ...student, duplicate: true }, [input]).issue);
 });
+test("KUPID 학번 아래 별도 학적 줄과 괄호 안 전공을 각각 대조합니다", () => {
+  const text = portal
+    .replace("4학기 재학", "4\n학키?\n재학")
+    .replace("경영학과(경영)", "예술학과(시각디자인전공)");
+  const check = (department, input = portalRead(text)) =>
+    verifyPortal(input, input, input, undefined, {
+      ...student,
+      details: { ...student.details, department },
+    });
+  for (const department of [
+    "예술학과",
+    "예술",
+    "시각디자인전공",
+    "시각디자인",
+    "예술학과(시각디자인전공)",
+  ])
+    assert.equal(check(department).issue, "");
+  for (const partial of ["시각", "디자인", "예술디자인"])
+    assert.match(check(partial).issue, /학과/);
+  assert.match(check("예술", portalRead(text, "재학", 81)).issue, /학적상태/);
+  assert.match(
+    check("예술", portalRead(text.replace("재학", "미재학"))).issue,
+    /학적/,
+  );
+  assert.match(
+    check("예술", portalRead(text.replace("재학", "개인정보변경\n재학"))).issue,
+    /학적상태/,
+  );
+  assert.match(
+    check("예술", portalRead(text.replace("재학", "휴학\n재학"))).issue,
+    /상태 불일치/,
+  );
+});
 test("KUPID 주민등록번호 항목명과 가려진 값은 허용하고 전체 번호는 보류합니다", () => {
   const clean = portalRead(portal);
   for (const suffix of [

@@ -195,6 +195,10 @@ function academicRecord(name: string, department: string, scan: Scan): Verdict {
     학과: -1,
     학사과정: -1,
   };
+  const statusLabel = /^(학사학위취득유예|졸업유예|초과학기|재학|휴학|수료)$/;
+  // Match a whole department or major, never a substring of another major.
+  const subject = (value: string) =>
+    value.replace(/^(.{2,}?)(?:학과|전공)$/u, "$1");
   let nameConflict = false;
   for (const [passIndex, pass] of readings.entries()) {
     const parsed = scoredText(pass);
@@ -248,6 +252,18 @@ function academicRecord(name: string, department: string, scan: Scan): Verdict {
         mark("학번", index, 10);
         idEnd = index + 10;
       }
+      // On mobile the semester badge can be split into several noisy lines.
+      // A separate status row must still be in the same ID's status area.
+      if (
+        idEnd >= 0 &&
+        start >= idEnd &&
+        start - idEnd <= 16 &&
+        statusLabel.test(line) &&
+        !/개인정보|학과|전공|과정/.test(s.slice(idEnd, start))
+      ) {
+        statuses.add(line);
+        mark("학적상태", start, line.length);
+      }
       if (idEnd >= 0 || start > basic + 20) continue;
       const full =
         line === name ? line : compact(row.trim().replace(/\s+[남여]$/u, ""));
@@ -283,15 +299,18 @@ function academicRecord(name: string, department: string, scan: Scan): Verdict {
     if (degree)
       mark("학사과정", idEnd + dept.index! + dept[0].length, degree[0].length);
     const value = dept[1];
+    const valueStart = idEnd + dept.index! + dept[0].indexOf(value);
+    const parts = value.match(/^([^()（）]+)[(（]([^()（）]+)[)）]$/u);
+    if (value === department) mark("학과", valueStart, value.length);
+    const faculty = parts?.[1] ?? value;
+    if (subject(faculty) === subject(department))
+      mark("학과", valueStart, faculty.length);
     if (
-      value === department ||
-      value.replace(/[(（][^()（）]+[)）]$/u, "") === department
+      parts &&
+      !department.endsWith("학과") &&
+      subject(parts[2]) === subject(department)
     )
-      mark(
-        "학과",
-        idEnd + dept.index! + dept[0].indexOf(value),
-        department.length,
-      );
+      mark("학과", valueStart + faculty.length + 1, parts[2].length);
   }
   if (numbers.size > 1) return issue("학번 판독 결과 불일치");
   if (statuses.size > 1) return issue("학적 상태 불일치");
