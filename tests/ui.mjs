@@ -320,7 +320,7 @@ try {
   await wide.getByText(/고려대학교 재학생은 @korea/).waitFor();
   await wide.getByText("KUPID → 학사행정 → 학적 → 학적정보").waitFor();
   await wide.getByText(/고려대학교 학부생만/).waitFor();
-  await wide.getByText(/주민등록번호 뒷자리가 가려져 있으면/).waitFor();
+  await wide.getByText(/주민등록번호와 계좌번호가 필요하지 않습니다/).waitFor();
   const guide = wide.locator(".guide");
   assert.equal(await guide.locator(".step").count(), 4);
   await guide.getByText("12월 26일~28일").waitFor();

@@ -98,6 +98,15 @@ type Reading = { text: string; confidence: number; scores?: number[] };
 type Scan = Reading & {
   variants?: Reading[];
   academicBest?: Reading;
+  portal?: {
+    grade: string;
+    desktop: boolean;
+    name: Reading;
+    status: Reading;
+    original: Reading;
+    digits: Reading;
+    program?: Reading;
+  };
   focus?: {
     row?: Reading[];
     value?: Reading[];
@@ -113,6 +122,7 @@ const nextField =
 
 function scoredText(pass: Reading, limit = 12000) {
   if (
+    !pass ||
     typeof pass?.text !== "string" ||
     pass.text.length > limit ||
     !Array.isArray(pass.scores) ||
@@ -178,11 +188,125 @@ function focusedName(focus: NonNullable<Scan["focus"]>, name: string) {
   return { matches, conflict, label };
 }
 
+function departmentPart(value: string, department: string) {
+  const subject = (part: string) =>
+    part.replace(/^(.{2,}?)(?:학과|전공)$/u, "$1");
+  const parts = value.match(/^([^()（）]+)[(（]([^()（）]+)[)）]$/u);
+  const faculty = parts?.[1] ?? value;
+  if (value === department) return value;
+  if (subject(faculty) === subject(department)) return faculty;
+  if (
+    parts &&
+    (parts[2] === department ||
+      (!department.endsWith("학과") &&
+        subject(parts[2]) === subject(department)))
+  )
+    return parts[2];
+}
+
+// A worker-only layout links a name, number, and the status beside the grade.
+// The PC form has its department and degree in the same horizontal band.
+function gradeRecord(
+  name: string,
+  department: string,
+  scan: Scan,
+  readings: Reading[],
+): Verdict {
+  const p = scan.portal!;
+  const pages = readings.map((r) => scoredText(r));
+  const person = scoredText(p.name, 32);
+  const status = scoredText(p.status, 32);
+  const id = scoredText(p.digits, 32);
+  const original = scoredText(p.original, 32);
+  const program =
+    p.desktop && p.program ? scoredText(p.program, 512) : undefined;
+  if (
+    typeof p.desktop !== "boolean" ||
+    !/^\d{1,2}학(년|기)$/.test(p.grade) ||
+    pages.some((v) => !v) ||
+    !person ||
+    !status ||
+    !id ||
+    !original ||
+    (p.desktop && !program)
+  )
+    return issue("학적정보 배치 판독 확인 필요");
+  if (!/^(재학|휴학|수료|초과학기|졸업유예|학사학위취득유예)$/.test(status.s))
+    return issue("학부 학적 상태 확인 필요");
+  if (person.s !== name) return issue("KUPID 확인 필요 · 성명 불일치");
+  const validNumber = /^(19|20)\d{8}$/;
+  if (
+    validNumber.test(original.s) &&
+    validNumber.test(id.s) &&
+    original.s !== id.s
+  )
+    return issue("학번 판독 결과 불일치");
+  const minimumScore = (v: NonNullable<ReturnType<typeof scoredText>>) =>
+    v.s.length ? Math.min(...v.scores) : -1;
+  const number = [id, original].find(
+    (v) => validNumber.test(v.s) && minimumScore(v) >= minimum,
+  );
+  let deptScore = -1,
+    degreeScore = -1,
+    school = -1,
+    title = -1,
+    change = false;
+  const score = (
+    v: NonNullable<ReturnType<typeof scoredText>>,
+    start: number,
+    n: number,
+  ) => v.scores.slice(start, start + n).reduce((a, b) => a + b, 0) / n;
+  for (const v of pages) {
+    if (!v) continue;
+    const s = v.s;
+    if (s.includes("개인정보변경")) change = true;
+    const heading = s.match(/학사행정|KUPID|ams\.korea\.ac\.kr/i);
+    const index = s.indexOf("학적정보");
+    if (heading && index > heading.index!) {
+      school = Math.max(school, score(v, heading.index!, heading[0].length));
+      title = Math.max(title, score(v, index, 4));
+    }
+    for (const m of s.matchAll(
+      /\d{1,2}학(?:년|기)(재학|휴학|수료|초과학기|졸업유예|학사학위취득유예)(?!연한)/g,
+    )) {
+      if (m[1] !== status.s) return issue("학적 상태 불일치");
+    }
+  }
+  for (const v of program ? [program] : pages) {
+    if (!v) continue;
+    const m = v.s.match(
+      /학과[\/／]?전공[:：]?([^:：]{1,80}?)과정[:：]?(학부학사과정|학사과정|학부과정|학부)(?=주민등록번호|지도교수|은행명|계좌번호|$|[^가-힣])/,
+    );
+    if (!m) continue;
+    const offset = m.index! + m[0].length - m[2].length;
+    degreeScore = Math.max(degreeScore, score(v, offset, m[2].length));
+    const part = departmentPart(m[1], department);
+    if (part) {
+      const start = m.index! + m[0].indexOf(m[1], 4) + m[1].indexOf(part);
+      deptScore = Math.max(deptScore, score(v, start, part.length));
+    }
+  }
+  const missing = [];
+  if (!change) missing.push("기본정보 배치");
+  if (!p.desktop && (school < minimum || title < minimum))
+    missing.push("학사행정·학적정보");
+  if (!number) missing.push("학번");
+  if (minimumScore(person) < minimum) missing.push("이름");
+  if (minimumScore(status) < minimum) missing.push("학적상태");
+  if (deptScore < minimum) missing.push("학과");
+  if (degreeScore < minimum) missing.push("학사과정");
+  return missing.length
+    ? issue("KUPID 확인 필요 · " + missing.join(", "))
+    : { issue: "", checkNumber: number!.s };
+}
+
 // The portal places an unlabelled name and student number between 기본정보
 // and the semester. Keep line boundaries to distinguish the next semester digit.
 function academicRecord(name: string, department: string, scan: Scan): Verdict {
   const readings = [scan, ...scan.variants!];
   if (scan.academicBest !== undefined) readings.push(scan.academicBest);
+  if (readings.some((r) => !r || typeof r.text !== "string"))
+    return issue("학적정보 판독 정보 확인 필요");
   const names = [-1, -1],
     numbers = new Set<string>(),
     statuses = new Set<string>();
@@ -196,26 +320,41 @@ function academicRecord(name: string, department: string, scan: Scan): Verdict {
     학사과정: -1,
   };
   const statusLabel = /^(학사학위취득유예|졸업유예|초과학기|재학|휴학|수료)$/;
-  // Match a whole department or major, never a substring of another major.
-  const subject = (value: string) =>
-    value.replace(/^(.{2,}?)(?:학과|전공)$/u, "$1");
+  const portal = scan.portal;
+  const byGrade =
+    portal &&
+    (typeof portal.grade !== "string" ||
+      portal.grade.endsWith("학년") ||
+      portal.desktop ||
+      !readings.some((r) => compact(r.text).includes("기본정보")));
+  // Some sparse passes omit the dashes in an otherwise blank footer.
+  const blankGraduation =
+    byGrade &&
+    portal.desktop &&
+    readings.some((r) =>
+      /졸업년도[\/／]학기[-–—]졸업일자[-–—]$/.test(compact(r.text)),
+    );
   let nameConflict = false;
   for (const [passIndex, pass] of readings.entries()) {
     const parsed = scoredText(pass);
     if (!parsed) return issue("학적정보 판독 정보 확인 필요");
     const { s, scores } = parsed;
+    const checked = blankGraduation
+      ? s.replace(/졸업년도[\/／]학기[^0-9]{0,1}졸업일자[^0-9]{0,1}$/u, "")
+      : s;
     if (/대학원|석사|박사|석[·ㆍ.]?박|수료후연구/.test(s))
       return issue("대학원 과정 · 학부생만 신청 가능");
     if (
       /제적|자퇴|미재학|졸업(?!유예)|학위수여|수료예정|예시|견본|샘플|증명서|사용자정보/.test(
-        s,
+        checked,
       )
     )
       return issue("학부 학적 상태 확인 필요");
-    // KUPID shows the field label even when all seven trailing digits are
-    // masked. Keep the issue prefix used by the admin UI and the DB guard.
-    if (/(?:^|\D)\d{6}[-‐‑‒–—−.]?\d{7}(?!\d)/u.test(s.normalize("NFKC")))
-      return issue("주민등록번호 항목 · 뒷자리를 가린 화면 필요");
+    if (byGrade) {
+      if (s.split("기본정보").length > 2 || s.split("학과/전공").length > 2)
+        return issue("학적정보 중복 확인 필요");
+      continue;
+    }
     const score = (index: number, length: number) =>
       scores.slice(index, index + length).reduce((a, b) => a + b, 0) / length;
     function mark(key: keyof typeof fields, index: number, length: number) {
@@ -233,7 +372,12 @@ function academicRecord(name: string, department: string, scan: Scan): Verdict {
     mark("기본정보", basic, 4);
     let offset = 0;
     let idEnd = -1;
-    for (const row of pass.text.split("\n")) {
+    // Some mobile layouts place the heading and the first value in one OCR row.
+    // Preserve character offsets for the confidence scores.
+    const rows = pass.text
+      .normalize("NFC")
+      .replace(/기\s*본\s*정\s*보/u, "$&\n");
+    for (const row of rows.split("\n")) {
       const line = compact(row);
       const start = offset;
       offset += line.length;
@@ -244,7 +388,7 @@ function academicRecord(name: string, department: string, scan: Scan): Verdict {
       )
         continue;
       const id = line.match(
-        /^(?:학번[:：]?)?((?:19|20)\d{8})(?=$|\d{1,2}학기)/,
+        /^(?:학번[:：]?)?((?:19|20)\d{8})(?=$|\d{1,2}학[기년])/,
       );
       if (id) {
         numbers.add(id[1]);
@@ -280,7 +424,7 @@ function academicRecord(name: string, department: string, scan: Scan): Verdict {
     if (idEnd < 0) continue;
     const body = s.slice(idEnd);
     const state = body.match(
-      /^(?:[^가-힣]{0,6}학기)?[^가-힣]{0,4}(학사학위취득유예|졸업유예|초과학기|재학|휴학|수료)(?=개인정보|학과|$|[^가-힣])/,
+      /^(?:[^가-힣]{0,6}학[기년])?[^가-힣]{0,4}(학사학위취득유예|졸업유예|초과학기|재학|휴학|수료)(?=개인정보|학과|$|[^가-힣])/,
     );
     if (state) {
       statuses.add(state[1]);
@@ -294,26 +438,20 @@ function academicRecord(name: string, department: string, scan: Scan): Verdict {
     if (!dept) continue;
     const program = body.slice(dept.index! + dept[0].length);
     const degree = program.match(
-      /^(?:학부학사과정|학사과정|학부과정|학부)(?=주민등록번호|$|[^가-힣])/,
+      /^(?:학부학사과정|학사과정|학부과정|학부)(?=주민등록번호|지도교수|은행명|계좌번호|$|[^가-힣])/,
     );
     if (degree)
       mark("학사과정", idEnd + dept.index! + dept[0].length, degree[0].length);
     const value = dept[1];
     const valueStart = idEnd + dept.index! + dept[0].indexOf(value);
-    const parts = value.match(/^([^()（）]+)[(（]([^()（）]+)[)）]$/u);
-    if (value === department) mark("학과", valueStart, value.length);
-    const faculty = parts?.[1] ?? value;
-    if (subject(faculty) === subject(department))
-      mark("학과", valueStart, faculty.length);
-    if (
-      parts &&
-      !department.endsWith("학과") &&
-      subject(parts[2]) === subject(department)
-    )
-      mark("학과", valueStart + faculty.length + 1, parts[2].length);
+    const part = departmentPart(value, department);
+    if (part) mark("학과", valueStart + value.indexOf(part), part.length);
   }
+  if (byGrade) return gradeRecord(name, department, scan, readings);
   if (numbers.size > 1) return issue("학번 판독 결과 불일치");
   if (statuses.size > 1) return issue("학적 상태 불일치");
+  if (fields.기본정보 < 0)
+    return issue("KUPID 확인 필요 · 기본정보 배치 판독 실패");
   const missing = Object.entries(fields)
     .filter(([, v]) => v < minimum)
     .map(([k]) => k);

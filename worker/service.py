@@ -28,7 +28,7 @@ def fetch(request, limit=850000):
         return data
 
 
-def recognize(data, mode=3, scored=False, anchors=None, lang="kor"):
+def recognize(data, mode=3, scored=False, anchors=None, lang="kor", layout=None):
     out = subprocess.run(
         ['tesseract', 'stdin', 'stdout', '-l', lang, '--psm', str(mode), 'tsv'],
         input=data, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
@@ -45,12 +45,20 @@ def recognize(data, mode=3, scored=False, anchors=None, lang="kor"):
         key = (row['block_num'], row['par_num'], row['line_num'])
         lines.setdefault(key, []).append(word)
         values.append(float(row['conf']))
-        if anchors is not None:
+        if anchors is not None or layout is not None:
             x, y, w, h = (int(row[k]) for k in ('left', 'top', 'width', 'height'))
             boxes.setdefault(key, []).extend([(x, y, x+w, y+h)] * len(word))
     text = '\n'.join(' '.join(v) for v in lines.values())
     if len(text) > 12000 or not values:
         text, values = '', []
+    if layout is not None and text:
+        offset = 0
+        for key, words in lines.items():
+            coords = boxes[key]
+            x, y, r, b = zip(*coords)
+            layout.append((''.join(words), min(x), min(y), max(r), max(b),
+                           min(values[offset:offset+len(words)])))
+            offset += len(words)
     if anchors is not None and text:
         for key, words in lines.items():
             ends = set()
@@ -216,6 +224,57 @@ def graduation_page(texts):
                         for text in texts))
 
 
+def portal_layout(gray, rows):
+    # Sparse mode keeps the columns separate. Locate the grade badge and
+    # its adjacent status, then the number and name in that same column.
+    badges = [row for row in rows if re.fullmatch(r'\d{1,2}학(?:년|기)', row[0])]
+    if len(badges) != 1:
+        return
+    grade, x, y, right, bottom, _ = badges[0]
+    h = bottom-y
+    states = [r for r in rows if right <= r[1] < right+4*h
+              and abs(r[2]+r[4]-y-bottom) <= h
+              and re.fullmatch(r'[가-힣]{2,10}', r[0])]
+    numbers = [r for r in rows if x-3*h <= r[1] <= x+h and
+               y-4*h <= r[2] and r[4] <= y and re.fullmatch(r'\d{9,11}', r[0])]
+    if len(numbers) != 1 or len(states) != 1:
+        return
+    original, left, top, end, base, confidence = numbers[0]
+    height = base-top
+    if height < 8 or not 4*height <= end-left <= 12*height:
+        return
+    names = [r for r in rows if abs(r[1]-left) <= height and
+             top-9*height <= r[2] and r[4] < top and
+             re.fullmatch(r'[가-힣]{2,6}', r[0]) and r[0] != '기본정보']
+    departments = [r for r in rows if re.fullmatch('학과[/／]?전공', r[0])]
+    if len(names) != 1 or len(departments) != 1:
+        return
+    name = names[0]
+    dept = departments[0]
+    desktop = dept[1] > end and name[2]-height < dept[2] < top
+    if desktop:
+        if not any(r[0] == '과정' and r[1] > dept[3] and
+                   abs(r[2]-dept[2]) < height for r in rows):
+            return
+    elif not (dept[2] > bottom and dept[1] < left):
+        return
+    # No application data is used as an OCR hint. Read the entire numeric
+    # cell with a Latin model to avoid Hangul OCR splitting one digit in two.
+    pad = height//3
+    cell = gray.crop((max(0,left-pad),top-pad,end+pad,base+pad))
+    digits = recognize(png(cell), 7, True, lang='eng')
+    result = dict(desktop=desktop, grade=grade, digits=digits,
+                  name=dict(text=name[0], confidence=int(name[5]), scores=[name[5]]),
+                  status=dict(text=states[0][0], confidence=int(states[0][5]), scores=[states[0][5]]),
+                  original=dict(text=original, confidence=int(confidence), scores=[confidence]))
+    if desktop:
+        # Read the department and course together, excluding the identity
+        # and banking rows beneath them.
+        band = gray.crop((dept[1]-pad,dept[2]-pad,gray.width,dept[4]+pad))
+        result['program'] = recognize(png(band), 7, True)
+    return result
+
+
 def read_jpeg(data, certificate=False):
     if not data.startswith(b'\xff\xd8\xff') or len(data) > 850000:
         raise ValueError()
@@ -229,15 +288,22 @@ def read_jpeg(data, certificate=False):
         original_anchors = [tuple(round(n * ratio) for n in box) for box in anchors]
         anchors = original_anchors.copy()
         corrected = png(gray)
-        result['variants'] = [recognize(corrected, mode, True, anchors) for mode in (6, 11)]
+        rows = []
+        result['variants'] = [recognize(corrected, 6, True, anchors),
+                              recognize(corrected, 11, True, anchors, layout=rows)]
         # KUPID has no 성명 label. Use a second language model for its
         # basic-information block without sending applicant input to OCR.
         texts = [''.join(p['text'].split()) for p in [result, *result['variants']]]
-        if any('학적정보' in text and '기본정보' in text for text in texts):
+        if any('학적정보' in text and '기본정보' in text for text in texts) or (
+                any(re.search('학과[/／]?전공', t) for t in texts)
+                and any('개인정보변경' in t for t in texts)):
             # PSM 3 reorders sparse mobile layouts into columns. Keep the
             # unscaled text and use the same row layout for the high-accuracy pass.
             result.update(recognize(data, 6, True))
             result['academicBest'] = recognize(corrected, 6, True, lang='kor_best')
+            layout = portal_layout(gray, rows)
+            if layout:
+                result['portal'] = layout
             return result
         if graduation_page(texts):
             # Clipping midtones can erase thin strokes. Use the native scale

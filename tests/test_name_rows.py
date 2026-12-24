@@ -3,7 +3,7 @@ import io
 import unittest
 from unittest.mock import patch
 from PIL import Image, ImageDraw
-from worker.service import graduation_page, name_crops, read_jpeg, recognize, spaced_label
+from worker.service import portal_layout, graduation_page, name_crops, read_jpeg, recognize, spaced_label
 
 
 class NameRows(unittest.TestCase):
@@ -12,6 +12,28 @@ class NameRows(unittest.TestCase):
         draw = ImageDraw.Draw(self.page)
         for x in (100, 175, 330, 391, 503, 590):
             draw.rectangle((x, 120, x+28, 150), fill=0)
+
+    @patch("worker.service.recognize")
+    def test_grade_and_status_must_be_in_the_same_column(self, ocr):
+        ocr.return_value = dict(text='2016123456', scores=[96], confidence=96)
+        rows = [
+            ('김가상', 40, 35, 100, 55, 94),
+            ('2016123456', 40, 145, 195, 165, 93),
+            ('1학년', 50, 190, 105, 210, 94),
+            ('재학', 135, 190, 180, 210, 93),
+            ('학과/전공', 240, 50, 330, 70, 96),
+            ('과정', 640, 50, 680, 70, 96),
+            ('2026123456', 640, 150, 795, 170, 96),
+        ]
+        result = portal_layout(self.page, rows)
+        self.assertTrue(result['desktop'])
+        self.assertEqual(result['original']['text'], '2016123456')
+        self.assertEqual(ocr.call_args_list[0].kwargs, {'lang': 'eng'})
+        self.assertIsNone(portal_layout(self.page, rows + [rows[1]]))
+        self.assertIsNone(portal_layout(self.page, rows[:3]+rows[4:]))
+        self.assertIsNone(portal_layout(self.page, rows[:5]))
+        rows[4] = ('학과/전공', 10, 260, 100, 280, 95)
+        self.assertFalse(portal_layout(self.page, rows)['desktop'])
 
     def test_all_strokes_and_no_ambiguous_rows(self):
         anchor = (100, 120, 204, 151)
@@ -70,7 +92,7 @@ class NameRows(unittest.TestCase):
         page.save(buf, format='JPEG', quality=95)
         passes = []
 
-        def scan(data, mode=3, scored=False, anchors=None, lang='kor'):
+        def scan(data, mode=3, scored=False, anchors=None, lang='kor', layout=None):
             if mode in (6, 11):
                 with Image.open(io.BytesIO(data)) as image:
                     scale = image.width // page.width
