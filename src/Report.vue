@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { koreanTime } from "./deadlines";
-import { columns, reportFile } from "./report";
+import { columns, missingStat, reportFile } from "./report";
 const props = defineProps<{ m: any }>();
 const data = computed(() => ({
   ...props.m.stats,
@@ -36,14 +36,23 @@ function download() {
         <dt>{{ label }}</dt>
         <dd>
           {{
-            data[key] == null ? "집계 전" : data[key].toLocaleString() + unit
+            data[key] == null
+              ? missingStat(key, !!m.frozenAt)
+              : data[key].toLocaleString() + unit
           }}
         </dd>
       </div>
     </dl>
     <p v-if="!m.frozenAt">
-      후원 마감 30일 후 통계 확정 · {{ koreanTime(m.deadline, 30) }}. Firebase
-      일반 계정 수는 삭제 시작 전에 집계합니다.
+      <template v-if="m.authUsers == null">
+        Firebase 계정 수를 불러오지 못했습니다. 잠시 후 새로고침해 주시기
+        바랍니다.
+      </template>
+      <template v-else>
+        관리자 계정은 제외합니다. 화면을 새로고침하면 계정 수가 갱신됩니다.
+      </template>
+      <br />통계 확정 예정일 · {{ koreanTime(m.deadline, 30) }} (후원 마감 30일
+      후)
     </p>
     <p v-else>
       통계 확정 · {{ koreanTime(m.frozenAt) }}<br />Firebase 계정 정리 ·

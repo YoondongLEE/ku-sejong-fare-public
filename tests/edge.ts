@@ -63,7 +63,86 @@ Deno.test("JPEG 재인코딩과 수동 심사 전환", async () => {
   assert.deepEqual(await hints(image, provider, async () => true), []);
 });
 
-import { cleanAuth } from "../supabase/functions/fare/retention.ts";
+import {
+  cleanAuth,
+  reportAuthUsers,
+} from "../supabase/functions/fare/retention.ts";
+Deno.test(
+  "운영 통계는 관리자를 제외하고 미인증 계정까지 읽기 전용으로 집계",
+  async () => {
+    Deno.env.set("FIREBASE_PROJECT_ID", "ku-sejong-fare");
+    Deno.env.set("ADMIN_UIDS", "admin,second");
+    const live = { frozenAt: null, authUsers: null };
+    const token = async () => "test";
+    const pages: string[] = [];
+    const read: typeof fetch = async (input, opts) => {
+      const x = new URL(String(input));
+      assert.equal(x.pathname, "/v1/projects/ku-sejong-fare/accounts:batchGet");
+      assert.equal(opts?.method ?? "GET", "GET");
+      assert.equal(
+        x.searchParams.get("fields"),
+        "users(localId),nextPageToken",
+      );
+      assert.equal(
+        new Headers(opts?.headers).get("authorization"),
+        "Bearer test",
+      );
+      const page = x.searchParams.get("nextPageToken") || "";
+      pages.push(page);
+      return Response.json({
+        users: (page
+          ? ["second", "student", "unverified"]
+          : ["admin", "student"]
+        ).map((localId) => ({ localId })),
+        nextPageToken: page ? "" : "next",
+      });
+    };
+    assert.equal(await reportAuthUsers(live, "admin", token, read), 2);
+    assert.deepEqual(pages, ["", "next"]);
+    const empty = async () => Response.json({ users: [{ localId: "admin" }] });
+    assert.equal(await reportAuthUsers(live, "admin", token, empty), 0);
+    assert.equal(
+      await reportAuthUsers(
+        live,
+        "admin",
+        token,
+        async () => new Response(null, { status: 403 }),
+      ),
+      null,
+    );
+    assert.equal(
+      await reportAuthUsers(live, "admin", token, async () =>
+        Response.json({
+          users: [{ localId: "admin" }],
+          nextPageToken: "repeat",
+        }),
+      ),
+      null,
+    );
+    assert.equal(await reportAuthUsers(live, "second", token, empty), null);
+    let calls = 0;
+    const unused = async () => {
+      calls++;
+      return "unused";
+    };
+    for (const authUsers of [null, 0, 120]) {
+      assert.equal(
+        await reportAuthUsers(
+          { frozenAt: "final", authUsers },
+          "admin",
+          unused,
+          read,
+        ),
+        authUsers,
+      );
+    }
+    assert.equal(await reportAuthUsers(live, "student", unused, read), null);
+    Deno.env.set("FIREBASE_PROJECT_ID", "different");
+    assert.equal(await reportAuthUsers(live, "admin", unused, read), null);
+    assert.equal(calls, 0);
+  },
+);
+
 Deno.test(
   "마감 전 차단, 프로젝트·관리자 보호, 페이지별 집계와 삭제 재확인",
   async () => {

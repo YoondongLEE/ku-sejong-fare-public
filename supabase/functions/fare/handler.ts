@@ -1,5 +1,5 @@
 import { certificateJpeg } from "./certificate.ts";
-import { cleanAuth } from "./retention.ts";
+import { cleanAuth, reportAuthUsers } from "./retention.ts";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@6.1.3";
 import { AwsClient } from "npm:aws4fetch@1.0.20";
 import jpeg from "npm:jpeg-js@0.4.4";
@@ -384,9 +384,10 @@ export async function handle(req: Request) {
       }
       if (op === "me" && admin && data.role === "admin") {
         data.cleanerConfigured = Boolean(Deno.env.get("FARE_AUTH_CLEANER"));
-        data.serverOCR = await scanRPC("status").catch(() => ({
-          unavailable: true,
-        }));
+        [data.serverOCR, data.authUsers] = await Promise.all([
+          scanRPC("status").catch(() => ({ unavailable: true })),
+          reportAuthUsers(data, who),
+        ]);
       }
       return reply(data);
     }

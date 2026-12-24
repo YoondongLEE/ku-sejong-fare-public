@@ -239,6 +239,13 @@ try {
   await s.getByText("수령 완료").waitFor();
   await refresh(a);
   await a.getByText("운영 통계", { exact: true }).waitFor();
+  const stat = (label) =>
+    a.locator("dl > div").filter({ hasText: label }).locator("dd");
+  const members = parseInt(await stat("역할 등록 회원").innerText(), 10);
+  assert.equal(
+    await stat("Firebase 일반 계정").innerText(),
+    members + 1 + "개",
+  );
   const save = a.waitForEvent("download");
   await click(a, "엑셀 다운로드");
   const report = await save;

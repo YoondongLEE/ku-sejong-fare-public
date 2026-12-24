@@ -85,6 +85,9 @@ export async function local() {
         return res.end("{}");
       }
       const out = await rpc(who, op, b);
+      // The demo has no Firebase project. Simulate one additional unverified account.
+      if (op === "me" && out.role === "admin" && !out.frozenAt)
+        out.authUsers = out.stats.members + 1;
       if (out?.blocked) throw Error("R2_LOCKED");
       if (["receive", "review", "retry"].includes(op)) await clean();
       res.end(JSON.stringify(op === "reveal" ? { account: out.cipher } : out));

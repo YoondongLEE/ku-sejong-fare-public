@@ -13,6 +13,9 @@ export const columns = [
   ["won", "총 지원금", "원"],
   ["average", "지원받은 1인당 평균", "원"],
 ] as const;
+export function missingStat(key: string, final: boolean) {
+  return key === "authUsers" && !final ? "조회 실패" : "집계 전";
+}
 export function reportFile(
   data: Record<string, number | null>,
   final: boolean,
@@ -31,7 +34,7 @@ export function reportFile(
       label,
       typeof value === "number" && Number.isSafeInteger(value)
         ? value
-        : "집계 전",
+        : missingStat(key, final),
       unit,
     ]);
   }
