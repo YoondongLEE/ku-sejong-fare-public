@@ -84,6 +84,13 @@ try {
   const adminLinks = menu.locator(
     'a[href="/admin"], a[href="/login?next=admin"]',
   );
+  await menu.goto(url);
+  await menu.getByText("교통비 지원 현황").waitFor();
+  assert.equal(await menu.locator("figure a").count(), 0);
+  assert.equal(
+    await menu.getByRole("link", { name: "카카오톡 문의" }).getAttribute("href"),
+    "https://open.kakao.com/o/seztCR2i",
+  );
   await menu.goto(url + "/login");
   await menu.getByText("비밀번호 재설정").waitFor();
   await menu.locator(".switch").click();

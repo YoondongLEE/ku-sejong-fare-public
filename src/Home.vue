@@ -1,12 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import {
-  ArrowRight,
-  ArrowUpRight,
-  ChevronDown,
-  ZoomIn,
-  X,
-} from "lucide-vue-next";
+import { ArrowRight, ChevronDown, ZoomIn, X } from "lucide-vue-next";
 import { demo } from "./api";
 import { koreanTime } from "./deadlines";
 const props = defineProps<{ m: any }>();
@@ -64,13 +58,6 @@ const posterText =
         <button @click="poster?.showModal()">
           <ZoomIn :size="15" /> 포스터 크게 보기
         </button>
-        <a
-          v-if="!demo && m.notice"
-          :href="m.notice"
-          target="_blank"
-          rel="noopener noreferrer"
-          >총학생회 공지 <ArrowUpRight :size="15"
-        /></a>
       </figcaption>
     </figure>
     <div class="invitation">
