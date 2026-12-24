@@ -39,7 +39,7 @@ const example = ref<HTMLDialogElement>();
         aria-haspopup="dialog"
         @click="example?.showModal()"
       >
-        <img src="/kupid-example.png" width="1117" height="1521" alt="" />
+        <img src="/kupid-example-masked.png" width="1044" height="1434" alt="" />
         <span><ZoomIn :size="16" /> 크게 보기</span>
       </button>
       <div>
@@ -60,9 +60,9 @@ const example = ref<HTMLDialogElement>();
         <X :size="24" />
       </button>
       <img
-        src="/kupid-example.png"
-        width="1117"
-        height="1521"
+        src="/kupid-example-masked.png"
+        width="1044"
+        height="1434"
         alt="KUPID 학사행정의 학적정보 제목부터 기본정보와 학과/전공, 과정까지 담은 화면입니다. 예시에서만 이름과 학번, 학과와 과정을 가렸습니다."
       />
     </dialog>
@@ -121,7 +121,7 @@ li::marker {
   justify-content: center;
 }
 dialog img {
-  width: min(96vw, calc((98dvh - 50px) * 1117 / 1521));
+  width: min(96vw, calc((98dvh - 50px) * 1044 / 1434));
 }
 dialog button:enabled:hover {
   background-color: var(--ku);

@@ -52,7 +52,7 @@ try {
     await image.evaluate((img) => img.decode());
     assert.deepEqual(
       await image.evaluate((img) => [img.naturalWidth, img.naturalHeight]),
-      [1117, 1521],
+      [1044, 1434],
     );
     await open.click();
     await dialog.waitFor();
@@ -312,7 +312,7 @@ try {
   await checkKupidExample(wide);
   await click(wide, "졸업생");
   await wide.getByText(/고려대학교 졸업증명서 한 장/).waitFor();
-  assert.equal(await wide.locator('img[src="/kupid-example.png"]').count(), 0);
+  assert.equal(await wide.locator('img[src="/kupid-example-masked.png"]').count(), 0);
   await click(wide, "재학생");
   await wide.goto(url + "/signup");
   await wide.getByText(/고려대학교 재학생은 @korea/).waitFor();
