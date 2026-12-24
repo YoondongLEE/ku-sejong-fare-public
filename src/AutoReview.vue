@@ -1,0 +1,174 @@
+<script setup lang="ts">
+import { onUnmounted, ref, watch, computed } from "vue";
+import { api, demo, actor } from "./api";
+import { screen } from "./screen";
+const props = defineProps<{ m: any; issues: Map<string, string> }>();
+const emit = defineEmits(["refresh"]);
+const on = ref(false),
+  approved = ref(0),
+  status = ref("");
+const key = (q: any) => [q.kind, q.ref, q.created, q.id].join("/");
+const queue = computed(() =>
+  props.m.queue.filter(
+    (q: any) => !q.details?.status || q.details.status === "REVIEW",
+  ),
+);
+const ready = computed(
+  () =>
+    !demo &&
+    props.m.screenVersion === 1 &&
+    !props.m.quotaLocked &&
+    !props.m.ended,
+);
+let job = 0,
+  worker: Awaited<ReturnType<typeof import("./reader").reader>> | undefined;
+let timer: ReturnType<typeof setTimeout>;
+function stop(text = "자동 심사를 중지했어요.") {
+  ++job;
+  on.value = false;
+  clearTimeout(timer);
+  status.value = text;
+  worker?.stop();
+  worker = undefined;
+}
+watch(ready, (v) => {
+  if (!v && on.value) stop();
+});
+watch(actor, () => stop());
+onUnmounted(() => stop());
+async function start() {
+  if (
+    !ready.value ||
+    on.value ||
+    !confirm(
+      "이 탭을 열어 둔 동안 판독 조건을 통과한 건은 바로 승인됩니다. 위조 증빙도 통과할 수 있어요. 자동 심사를 시작할까요?",
+    )
+  )
+    return;
+  const version = ++job;
+  on.value = true;
+  approved.value = 0;
+  const done = new Set<string>();
+  const valid = () => job === version && ready.value && on.value;
+  const later = (ms: number) => {
+    if (valid()) timer = setTimeout(next, ms);
+  };
+  async function next() {
+    if (!valid()) return;
+    if (document.hidden) {
+      status.value = "탭으로 돌아오면 계속합니다.";
+      later(3000);
+      return;
+    }
+    const q = queue.value.find(
+      (x: any) => !done.has(key(x)) && !props.issues.has(key(x)),
+    );
+    if (!q) {
+      status.value = "새 신청을 기다리는 중";
+      later(5000);
+      return;
+    }
+    const k = key(q);
+    if (
+      q.duplicate ||
+      q.details?.conflict ||
+      !q.files?.length ||
+      (q.kind === "verify" && !q.details.known)
+    ) {
+      props.issues.set(k, "중복 의심 또는 증빙 정보 부족");
+      later(50);
+      return;
+    }
+    status.value = "증빙 판독 중";
+    let timeout = setTimeout(() => {
+      if (valid()) {
+        props.issues.set(k, "시간 초과");
+        stop("판독 시간이 초과되어 중지했어요.");
+      }
+    }, 100000);
+    try {
+      if (!worker) {
+        const { reader } = await import("./reader");
+        if (!valid()) return;
+        const w = await reader();
+        if (!valid()) {
+          await w.stop();
+          return;
+        }
+        worker = w;
+      }
+      const scans = [];
+      for (const obj of q.files) {
+        if (!valid() || document.hidden) return;
+        const { image } = await api("file", { obj });
+        if (!valid()) return;
+        scans.push(await worker.read(image));
+      }
+      if (!valid() || document.hidden) return;
+      const result = screen(q, scans);
+      if (result.issue) {
+        props.issues.set(k, result.issue);
+        return;
+      }
+      if (
+        !queue.value.some(
+          (x: any) => key(x) === k && !x.duplicate && !x.details?.conflict,
+        )
+      )
+        return;
+      const { kind, id, ref, created } = q;
+      await api("review", {
+        kind,
+        id,
+        ref,
+        created,
+        checkNumber: result.checkNumber,
+        approve: true,
+        reason: "AUTO_OCR_V1",
+      });
+      if (valid()) {
+        done.add(k);
+        approved.value++;
+        emit("refresh");
+      }
+    } catch (e) {
+      if (!valid()) return;
+      const message = e instanceof Error ? e.message : "";
+      props.issues.set(k, "자동 확인 실패 · 직접 검토 필요");
+      if (!message.startsWith("입력값") && !message.startsWith("이미 처리"))
+        stop(
+          "판독 또는 연결 실패로 중지했어요. 사용 한도와 인증 상태를 확인하세요.",
+        );
+    } finally {
+      clearTimeout(timeout);
+      if (valid()) {
+        status.value = "다음 건 대기 중";
+        later(1300 * (q.files.length + 1));
+      }
+    }
+  }
+  await next();
+}
+</script>
+<template>
+  <section class="stack">
+    <h2>자동 심사</h2>
+    <p>
+      관리자 기기에서 사진의 글자를 읽고 조건을 충족한 건만 승인해요. 사진의
+      진위는 판별할 수 없어요. 중복 의심·판독 실패 건은 직접 검토해 주세요.
+    </p>
+    <p v-if="demo">데모에서는 가상 증빙을 직접 심사해요.</p>
+    <p v-else-if="m.screenVersion !== 1">DB 심사 설정을 먼저 적용해 주세요.</p>
+    <template v-else>
+      <p>
+        이 탭을 보는 동안만 실행돼요. 중지 전에 전송한 승인은 완료될 수 있어요.
+      </p>
+      <p aria-live="polite">
+        {{ status || "자동 심사 꺼짐" }} · 승인 {{ approved }}건 · 직접 검토
+        {{ queue.filter((q: any) => issues.has(key(q))).length }}건
+      </p>
+      <button v-if="on" @click="stop()">자동 심사 중지</button>
+      <button v-else :disabled="!ready" @click="start">자동 심사 시작</button>
+    </template>
+  </section>
+</template>

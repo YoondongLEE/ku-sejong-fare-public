@@ -1,5 +1,5 @@
 set search_path=fare,pg_catalog;
-update events set starts=now()-interval '1 day',closes=now()+interval '2 days',deadline=now()+interval '3 days',purge=now()+interval '30 days',notice='예시 행사',contact='데모',policy='시연',venue='세종캠퍼스 교내 테니스장',cap=20000,intake=true,booking=true,sharing=true;
+update events set starts=now()-interval '1 day',closes=now()+interval '2 days',deadline=now()+interval '3 days',purge=now()+interval '30 days',notice='예시 행사',contact='데모',policy='시연',venue='세종캠퍼스 교내 테니스장',cap=200000,intake=true,booking=true,sharing=true;
 insert into profiles(uid,email_key,role,member) values ('s1','s1','student','s1'),('s2','s2','student',null),('d1','d1','alumni','d1'),('d2','d2','alumni','d2'),('d3','d3','alumni',null),('op','op','admin',null);
 insert into profiles(uid,email_key,role,member) select 'test'||i,'test'||i,'student','test'||i from generate_series(1,98)i;
 insert into verifications(owner,status) select uid,'APPROVED' from profiles where member is not null;

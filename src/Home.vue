@@ -51,7 +51,17 @@ defineEmits(["go"]);
       }}
       (한국 시간)
     </p>
+    <p v-if="m.ended">후원이 마감되었습니다.</p>
+    <p v-else-if="!demo && m.venue && !m.closes">
+      별도 신청 마감일은 없으며 접수 종료 전까지 신청할 수 있어요.
+    </p>
+    <p v-if="m.cap">1인당 왕복 합산 최대 {{ m.cap.toLocaleString() }}원</p>
+    <p v-if="!demo && m.contact">문의 {{ m.contact }}</p>
   </details>
+  <p class="note">
+    동문 후원으로 운영되어 지급이 보장되지 않아요. 후원 마감까지 매칭되지 않은
+    신청은 종료됩니다.
+  </p>
   <div class="actions">
     <button @click="$emit('go', 'student')">
       <span>재학생</span

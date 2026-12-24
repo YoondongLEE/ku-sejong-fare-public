@@ -28,9 +28,20 @@ const leg = (i = 0) => ({
   photo: "",
 });
 const legs = ref(demo ? [leg(), leg(1)] : [leg()]);
+const remaining = computed(() =>
+  Math.max(
+    0,
+    props.m.cap -
+      (props.m.rows ?? [])
+        .filter(
+          (x: any) => x.direction !== dir.value && x.status !== "NEEDS_CHANGES",
+        )
+        .reduce((sum: number, x: any) => sum + x.amount, 0),
+  ),
+);
 const amount = computed(() =>
   Math.min(
-    props.m.cap,
+    remaining.value,
     legs.value.reduce((n, x) => n + Number(x.won), 0),
   ),
 );
@@ -39,12 +50,14 @@ const bank = ref(demo ? "가상은행" : ""),
   number = ref(demo ? "DEMO-ONLY" : "");
 const incomplete = computed(
   () =>
-    !demo &&
-    (props.view === "request"
-      ? legs.value.some((x) => !x.photo)
-      : !photo.value),
+    (props.view === "request" && !remaining.value) ||
+    (!demo &&
+      (props.view === "request"
+        ? legs.value.some((x) => !x.photo)
+        : !photo.value)),
 );
 function submit() {
+  if (props.view === "request" && !remaining.value) return;
   const files = demo
     ? []
     : props.view === "request"
@@ -110,6 +123,11 @@ function submit() {
           </button>
         </div>
         <p>방향별 1회 · 귀가부터 신청할 수 있어요.</p>
+        <p>
+          왕복 합산 1인 최대 {{ m.cap.toLocaleString() }}원 · 남은 한도
+          {{ remaining.toLocaleString() }}원
+        </p>
+        <p v-if="!remaining">지원 한도를 모두 사용했어요.</p>
       </section>
       <section v-for="(l, i) in legs" :key="i">
         <div class="between">
@@ -233,7 +251,9 @@ function submit() {
       </div>
       <Upload v-model="photo" />
       <p>
-        실시간 위치를 요청하지 않습니다. 운영자가 행사 시간과 장소를 대조합니다.
+        실시간 위치를 요청하지 않습니다. 12월 27일 오전 9시부터 28일 오전
+        6시까지(한국 시간) 촬영한 사진을 자동 심사하고, 그 외에는 운영자가
+        확인합니다.
       </p>
     </section>
     <label class="agree"

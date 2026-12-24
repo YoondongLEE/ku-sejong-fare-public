@@ -77,6 +77,14 @@ test("보완, 원본 차단, 삭제 실패와 재시도, 현장 승인", async (
   await review("attendance");
   assert.equal((await call("s2", "me")).attendance, "APPROVED");
 });
+test("신청 마감 미지정 시 후원 종료 전까지 수동 접수 가능", async () => {
+  await db.query("update fare.events set closes=null");
+  const status = await summary();
+  assert.equal(status.closes, null);
+  assert.equal(status.intake, true);
+  assert.equal(status.registration, true);
+  assert.equal((await call("op", "me")).role, "admin");
+});
 test("서버 금액 계산, 순서 무관, 방향별 중복 차단, 멱등성", async () => {
   const request = async (direction, won, key = uuid()) =>
     call("s1", "request", {
@@ -89,13 +97,13 @@ test("서버 금액 계산, 순서 무관, 방향별 중복 차단, 멱등성", 
   const k = uuid();
   for (const v of [-1, 0, 0.5, "1200"])
     await assert.rejects(request("귀가", [v]));
-  await request("귀가", [18000, 6000], k);
-  await request("귀가", [18000, 6000], k);
+  await request("귀가", [180000, 6000], k);
+  await request("귀가", [180000, 6000], k);
   await assert.rejects(request("귀가", [100]));
   await request("오는 길", [13800, 1500]);
   assert.deepEqual(
     (await call("s1", "me")).rows.map((x) => x.amount),
-    [15300, 20000],
+    [14000, 186000],
   );
 });
 test("동시 예약 · 신청과 동문 각각 하나, 동의 철회 및 만료", async () => {
@@ -287,4 +295,77 @@ test("중지 스위치, 신고 해제, 최종 파기와 고아 파일", async ()
       .length,
     0,
   );
+});
+
+test("후원 마감 미정, 중복 자동 승인 방지, 마감과 7일 후 파기", async () => {
+  const db2 = new PGlite();
+  try {
+    await db2.exec(setup);
+    const rpc = async (who, op, b = {}) =>
+      (
+        await db2.query("select public.fare_guard($1,$2,$3,$4,$5) as x", [
+          who,
+          who,
+          op,
+          JSON.stringify({ ...b, key: uuid() }),
+          !who || who === "op",
+        ])
+      ).rows[0].x;
+    await db2.exec("update fare.events set deadline=null,closes=null");
+    assert.equal((await rpc(null, "summary")).registration, true);
+    const submit = async (who, member) => {
+      const obj = uuid();
+      await rpc(who, "batch", {
+        items: [{ obj, size: 100, digest: "duplicate" }],
+      });
+      await rpc(who, "verify", {
+        files: [obj],
+        details: { name: "test" },
+        member,
+      });
+      return (await rpc("op", "me")).queue.find((x) => x.kind === "verify");
+    };
+    const first = await submit("s2", "a");
+    await assert.rejects(
+      rpc("op", "review", {
+        ...first,
+        approve: true,
+        reason: "AUTO_OCR_V1",
+        check_member: "bad",
+      }),
+    );
+    await rpc("op", "review", {
+      ...first,
+      approve: true,
+      reason: "AUTO_OCR_V1",
+      check_member: "a",
+    });
+    await rpc(null, "deleted", { obj: first.files[0], ok: true });
+    const second = await submit("d3", "b");
+    assert.equal(second.duplicate, true);
+    await assert.rejects(
+      rpc("op", "review", {
+        ...second,
+        approve: true,
+        reason: "AUTO_OCR_V1",
+        check_member: "b",
+      }),
+    );
+    await db2.exec("update fare.events set deadline=now()");
+    await rpc(null, "expire");
+    const x = await rpc(null, "summary");
+    assert.equal(x.registration, false);
+    assert.equal(x.waiting, 0);
+    assert.equal(Date.parse(x.purge) - Date.parse(x.deadline), 7 * 86400000);
+    assert.equal((await rpc("test85", "me")).rows[0].status, "UNMATCHED");
+    await assert.rejects(rpc("op", "pause", { intake: true }));
+    await db2.exec("update fare.events set purge=now()");
+    await rpc(null, "clean");
+    assert.equal(
+      (await db2.query("select * from fare.seen_images")).rows.length,
+      0,
+    );
+  } finally {
+    await db2.close();
+  }
 });

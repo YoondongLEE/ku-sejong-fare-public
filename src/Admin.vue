@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import AutoReview from "./AutoReview.vue";
+const issues = ref(new Map<string, string>());
+const issue = (q: any) =>
+  issues.value.get([q.kind, q.ref, q.created, q.id].join("/"));
 import Quota from "./Quota.vue";
 import { ref, computed } from "vue";
 import { demo, api } from "./api";
@@ -16,6 +20,7 @@ const queue = computed(() =>
   props.m.queue.filter(
     (q: any) =>
       filter.value === "전체" ||
+      (filter.value === "직접 검토" && !!issue(q)) ||
       (filter.value === "신고"
         ? q.details?.status === "DISPUTED"
         : labels[q.kind] === filter.value),
@@ -75,7 +80,7 @@ function resolve(q: any) {
     />
     <section>
       <h2>운영 관리</h2>
-      <p>업로드 {{ m.uploads }} / {{ m.budget }}장 · OCR 꺼짐 (수동 심사)</p>
+      <p>업로드 {{ m.uploads }} / {{ m.budget }}장</p>
       <p>삭제 대기 {{ m.jobs }} · 실패 {{ m.failed }}</p>
       <button v-if="m.jobs" @click="emit('send', 'retry', {})">
         삭제 재시도
@@ -90,10 +95,13 @@ function resolve(q: any) {
         </button>
       </div>
     </section>
+    <AutoReview :m="m" :issues="issues" @refresh="emit('refresh')" />
     <div class="between">
       <h2>검토 목록 {{ queue.length }}건</h2>
       <select style="width: auto" v-model="filter">
-        <option v-for="x in ['전체', ...Object.values(labels), '신고']">
+        <option
+          v-for="x in ['전체', '직접 검토', ...Object.values(labels), '신고']"
+        >
           {{ x }}
         </option>
       </select>
@@ -117,7 +125,8 @@ function resolve(q: any) {
         }}
       </p>
       <p v-if="q.kind === 'attendance'">
-        행사 표지와 갤러리의 촬영 날짜·시각·장소를 대조하세요.
+        행사 표지와 장소, 촬영 시각을 확인하세요. 자동 심사 범위는 12월 27일
+        09:00~28일 06:00입니다.
       </p>
       <p v-if="q.kind === 'request'">
         {{ q.details.direction }} · {{ q.details.amount.toLocaleString() }}원
@@ -125,6 +134,7 @@ function resolve(q: any) {
       <p v-for="l in q.details?.legs">
         {{ l.method }} · {{ l.route }} · {{ l.won.toLocaleString() }}원
       </p>
+      <p v-if="issue(q)" class="note">{{ issue(q) }}</p>
       <strong v-if="q.duplicate || q.details?.conflict"
         >중복 의심 · 원본 확인 필요</strong
       >

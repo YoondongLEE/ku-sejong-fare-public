@@ -5,6 +5,7 @@ const props = defineProps<{ m: any; view: string; opened: any }>();
 const emit = defineEmits(["send"]);
 const names: Record<string, string> = {
   REVIEW: "심사 대기",
+  UNMATCHED: "미매칭 종료",
   OPEN: "매칭 대기",
   RESERVED: "예약 중",
   REVEALED: "계좌 열람 완료",
