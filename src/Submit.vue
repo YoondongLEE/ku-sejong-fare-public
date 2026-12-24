@@ -272,8 +272,8 @@ function submit() {
         이름과 학과 또는 전공은 졸업증명서에 적힌 대로 입력합니다.
       </p>
       <p v-else>
-        한글 이름은 학적정보와 같게 입력합니다. 학과는 괄호 앞 학과명 또는 괄호
-        안 전공명만 적어도 됩니다.
+        한글 이름은 학적정보와 같게 입력합니다. 소속은 학과명이나 전공명 중
+        하나만 입력해도 됩니다.
       </p>
       <label>이름<input required maxlength="30" v-model="info.name" /></label
       ><label

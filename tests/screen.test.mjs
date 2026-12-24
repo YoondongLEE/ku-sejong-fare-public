@@ -569,3 +569,32 @@ test("학부와 전공을 함께 입력하거나 단과대학이 포함된 학�
   assert.match(check("예술학부(시각디자인)", "예술학부 산업디자인"), /학과/);
   assert.match(check("예술학부", "가상예술대학 체육학부"), /학과/);
 });
+
+test("모든 학과에서 과·학과·전공·학부 표기와 괄호만 달라도 대조합니다", () => {
+  const check = (value, department) => {
+    const r = portalRead(portal.replace("경영학과(경영)", value));
+    return verifyPortal(r, r, r, undefined, {
+      ...student,
+      details: { ...student.details, department },
+    }).issue;
+  };
+  for (const [proof, input] of [
+    ["가상학부 체육과학전공", "가상학부 체육과학과"],
+    ["가상학부(체육과학전공)", "체육과학과"],
+    ["가상학부 체육과학전공", "가상학부"],
+    ["가상학부 체육과학전공", "체육과학"],
+    ["컴퓨터공학과", "컴퓨터공학전공"],
+    ["경영학부", "경영학과"],
+    ["산업디자인전공", "산업디자인과"],
+    ["예술학부(디자인학과)", "예술학부 디자인전공"],
+  ])
+    assert.equal(check(proof, input), "");
+  for (const invalid of [
+    "다른학부 체육과학과",
+    "가상학부 물리학과",
+    "체육",
+    "과학과",
+    "전공",
+  ])
+    assert.ok(check("가상학부 체육과학전공", invalid));
+});

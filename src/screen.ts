@@ -188,31 +188,41 @@ function focusedName(focus: NonNullable<Scan["focus"]>, name: string) {
   return { matches, conflict, label };
 }
 
+// Match complete names for every department. Both "학과" and "과" are
+// possible endings: the 학 in 공학과 can be part of the program name.
+function subjectForms(part: string) {
+  const forms = new Set([part]);
+  for (const suffix of ["전공", "학과", "과", "학부"]) {
+    if (part.endsWith(suffix) && part.length >= suffix.length + 2)
+      forms.add(part.slice(0, -suffix.length));
+  }
+  return forms;
+}
 function departmentPart(value: string, department: string) {
-  const subject = (part: string) =>
-    part.replace(/^(.{2,}?)(?:학과|전공)$/u, "$1");
-  const parts = value.match(/^([^()（）]+)[(（]([^()（）]+)[)）]$/u);
-  const faculty = parts?.[1] ?? value;
-  if (value === department) return value;
-  // Accept the faculty and major entered together without parentheses.
-  // Do not use substring matching for a short or unrelated department.
   const typed = department.replace(/[()（）]/gu, "");
-  if (
-    parts &&
-    (typed === faculty + parts[2] ||
-      (parts[2].endsWith("과학") && typed === faculty + parts[2] + "과"))
-  )
-    return value;
-  const college = department.match(/^[가-힣]{2,12}대학(.{2,}(?:학부|학과))$/u);
+  const forms = subjectForms(typed);
+  const matches = (label: string) =>
+    [...subjectForms(label)].some((form) => forms.has(form));
+  if (matches(value)) return value;
+  const parts =
+    value.match(/^([^()（）]+)[(（]([^()（）]+)[)）]$/u) ??
+    value.match(/^(.{2,}?학부)(.{2,})$/u);
+  const faculty = parts?.[1] ?? value;
+  if (parts && matches(faculty + parts[2])) return value;
+  const college = typed.match(/^[가-힣]{2,12}대학(.{2,}(?:학부|학과))$/u);
   if (college && college[1] === faculty) return faculty;
-  if (subject(faculty) === subject(department)) return faculty;
+  if (matches(faculty)) return faculty;
+  // Two explicitly different department names are not aliases just
+  // because an unqualified parenthetical abbreviation happens to match.
   if (
     parts &&
-    (parts[2] === department ||
-      (!department.endsWith("학과") &&
-        subject(parts[2]) === subject(department)))
+    faculty.endsWith("학과") &&
+    typed.endsWith("학과") &&
+    !/(전공|과)$/.test(parts[2]) &&
+    parts[2] !== typed
   )
-    return parts[2];
+    return;
+  if (parts && matches(parts[2])) return parts[2];
 }
 
 // A worker-only layout links a name, number, and the status beside the grade.
