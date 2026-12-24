@@ -41,6 +41,31 @@ try {
     return p;
   }
   const [s, a, d, wide] = await Promise.all([360, 390, 430, 1200].map(page));
+  async function checkKupidExample(page) {
+    await page.getByText(/얼굴 사진은 가리셔도 무방합니다/).waitFor();
+    const open = page.getByRole("button", { name: "학적정보 예시 크게 보기" });
+    const dialog = page.getByRole("dialog", {
+      name: "KUPID 학적정보 캡처 예시",
+    });
+    assert.equal(await open.getAttribute("type"), "button");
+    const image = open.locator("img");
+    await image.evaluate((img) => img.decode());
+    assert.deepEqual(
+      await image.evaluate((img) => [img.naturalWidth, img.naturalHeight]),
+      [1117, 1521],
+    );
+    await open.click();
+    await dialog.waitFor();
+    const box = await dialog.locator("img").boundingBox();
+    assert(box.width > (await image.boundingBox()).width);
+    assert(box.y >= 0 && box.y + box.height <= page.viewportSize().height + 1);
+    await dialog.getByRole("button", { name: "닫기" }).click();
+    await dialog.waitFor({ state: "hidden" });
+    await open.click();
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    assert(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
+  }
   const click = (p, t) => p.getByText(t, { exact: true }).first().click();
   // Render the production menus while keeping authentication and data local.
   const menu = await browser.newPage({ viewport: { width: 390, height: 844 } });
@@ -214,6 +239,7 @@ try {
   await click(s, "학생 B · 미인증");
   for (const title of ["학적 증빙", "현장 사진 상세 화면 제출"]) {
     await s.getByText(title, { exact: true }).waitFor();
+    if (title === "학적 증빙") await checkKupidExample(s);
     await s.locator("input[type=checkbox]").check();
     await click(s, "심사 요청하기");
     await s.getByText("심사 대기 중").waitFor();
@@ -283,6 +309,11 @@ try {
   await wide.getByText("KUPID → 학사행정 → 학적 → 학적정보").waitFor();
   await wide.getByText(/고려대학교 학부생만/).waitFor();
   await wide.getByText(/주민등록번호 항목 위/).waitFor();
+  await checkKupidExample(wide);
+  await click(wide, "졸업생");
+  await wide.getByText(/고려대학교 졸업증명서 한 장/).waitFor();
+  assert.equal(await wide.locator('img[src="/kupid-example.png"]').count(), 0);
+  await click(wide, "재학생");
   await wide.goto(url + "/signup");
   await wide.getByText(/고려대학교 재학생은 @korea/).waitFor();
   await wide.locator("input[type=email]").fill("demo@korea.ac.kr");
