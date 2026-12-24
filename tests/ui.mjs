@@ -1,0 +1,141 @@
+import { createServer } from "vite";
+import { chromium } from "playwright";
+import assert from "node:assert/strict";
+const server = await createServer({
+  server: { host: "127.0.0.1", port: 5191, strictPort: true },
+});
+await server.listen();
+const browser = await chromium.launch({ channel: "chrome" });
+try {
+  const url = "http://127.0.0.1:5191";
+  async function page(width) {
+    const p = await browser.newPage({ viewport: { width, height: 850 } });
+    p.on("pageerror", (e) => console.log("error", e.message));
+    p.on("response", (r) => {
+      if (r.status() >= 400) console.log(r.status(), r.url());
+    });
+    p.on("dialog", (d) => d.accept());
+    p.setDefaultTimeout(8000);
+    await p.goto(url);
+    await p.getByText("교통비 지원 현황").waitFor();
+    await p.evaluate(() => document.fonts.ready);
+    await p.screenshot({ path: "/tmp/ku" + width + ".png" });
+    assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth));
+    return p;
+  }
+  const [s, a, d, wide] = await Promise.all([360, 390, 430, 1200].map(page));
+  const click = (p, t) => p.getByText(t, { exact: true }).first().click();
+  for (const [p, x] of [
+    [s, "학생 A"],
+    [a, "관리자"],
+    [d, "동문 A"],
+  ]) {
+    await p.locator(".switch").click();
+    await click(p, x);
+  }
+  const refresh = (p) => p.getByLabel("새로고침").click();
+  await s.locator("input[type=checkbox]").check();
+  await click(s, "교통비 신청하기");
+  await s.getByText("심사 대기", { exact: true }).waitFor();
+  await refresh(a);
+  await a
+    .locator("section")
+    .filter({ hasText: "15,300원" })
+    .getByText("승인", { exact: true })
+    .click();
+  await a.getByText("15,300원", { exact: false }).waitFor({ state: "hidden" });
+  await refresh(d);
+  await d
+    .locator("section")
+    .filter({ hasText: "15,300원" })
+    .getByText("후원 예약하기")
+    .click();
+  await d.getByText("학생 동의 대기 중").waitFor();
+  await refresh(s);
+  await click(s, "이 동문에게 계좌 제공 동의");
+  await s.getByText("동의 철회").waitFor();
+  await refresh(d);
+  await click(d, "계좌 확인하기");
+  await d.getByText(/DEMO-ONLY/).waitFor();
+  await click(d, "송금했어요");
+  await d.getByText("송금 표시 완료").waitFor();
+  await refresh(s);
+  await click(s, "수령 확인");
+  await s.getByText("수령 완료").waitFor();
+  await wide.reload();
+  await wide.getByText("85건").waitFor();
+  console.log("three sessions, mobile & desktop OK");
+  await s.locator(".switch").click();
+  await click(s, "학생 B · 미인증");
+  for (const title of ["학적 증빙", "현장 사진의 상세 화면을 올려 주세요"]) {
+    await s.getByText(title, { exact: true }).waitFor();
+    await s.locator("input[type=checkbox]").check();
+    await click(s, "심사 요청하기");
+    await s.getByText("심사 대기 중").waitFor();
+    await refresh(a);
+    const review = a.locator("section").filter({
+      hasText: title === "학적 증빙" ? "학번 입력됨" : "행사 표지와",
+    });
+    await review.getByText("승인", { exact: true }).click();
+    await review.waitFor({ state: "hidden" });
+    await refresh(s);
+    await click(s, "계속하기");
+  }
+  await s.getByText("이동 방향").waitFor();
+  await wide.goto(url + "/login");
+  const passwordInput = wide.locator("input[type=password]");
+  assert.equal(await passwordInput.getAttribute("minlength"), null);
+  assert.equal(
+    await wide.getByText("비밀번호 재설정").getAttribute("type"),
+    "button",
+  );
+  await wide.goto(url + "/signup");
+  await wide.locator("input[type=email]").fill("demo@korea.ac.kr");
+  await passwordInput.fill("mock-only-pass");
+  await click(wide, "가입하고 이메일 인증");
+  assert.equal(
+    await passwordInput.evaluate((el) => el.validity.tooShort),
+    true,
+  );
+  await passwordInput.fill("mock-only-pass!");
+  await wide.locator("input[type=email]").fill("demo@korea.ac.kr.example.org");
+  await click(wide, "가입하고 이메일 인증");
+  await wide.getByText(/학생은 @korea/).waitFor();
+  await click(wide, "졸업생");
+  await wide.locator("input[type=email]").fill("demo@example.org");
+  await click(wide, "가입하고 이메일 인증");
+  await click(wide, "가상 인증 완료");
+  await wide.getByText("졸업 증빙", { exact: true }).waitFor();
+  await wide.locator(".agree input").last().check();
+  await click(wide, "심사 요청하기");
+  await wide.getByText("심사 대기 중").waitFor();
+  await refresh(a);
+  await a
+    .locator("section")
+    .filter({ hasText: "졸업생 · 김가상" })
+    .getByText("승인", { exact: true })
+    .click();
+  await a.getByText(/졸업생 · 김가상/).waitFor({ state: "hidden" });
+  await refresh(wide);
+  await click(wide, "계속하기");
+  await wide.getByText("후원 예약하기").first().waitFor();
+  for (const p of [s, a, d, wide])
+    assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth));
+  console.log("signup, gallery, identity and alumni review OK");
+  await click(a, "데모 · 읽기 80% 잠금 체험");
+  await a.getByText("보호 잠금", { exact: true }).waitFor();
+  await refresh(s);
+  await s.getByText("증빙 접수가 일시 중지되었습니다").waitFor();
+  await a.reload();
+  await a.getByText("보호 잠금", { exact: true }).waitFor();
+  assert(await a.evaluate(() => document.body.scrollWidth <= innerWidth));
+  await a.screenshot({ path: "/tmp/ku-quota.png", fullPage: true });
+  await click(a, "85%까지 추가 사용 승인");
+  await a.getByText("자동 차단 켜짐", { exact: true }).waitFor();
+  await refresh(s);
+  await s.getByText("이동 방향").waitFor();
+  console.log("R2 lock, refresh and owner approval OK");
+} finally {
+  await browser.close();
+  await server.close();
+}

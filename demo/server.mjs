@@ -1,0 +1,94 @@
+import { PGlite } from "@electric-sql/pglite";
+import { readFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+export const setup = [
+  "create role anon; create role authenticated; create role service_role;",
+  ...[
+    "supabase/migrations/202612240001_fare.sql",
+    "supabase/migrations/202612240002_r2_guard.sql",
+    "demo/seed.sql",
+  ].map((x) => readFileSync(x, "utf8")),
+].join("\n");
+export async function local() {
+  const db = new PGlite();
+  await db.exec(setup);
+  const rpc = async (who, op, b = {}) =>
+    (
+      await db.query("select public.fare_guard($1,$2,$3,$4,$5) as data", [
+        who,
+        who,
+        op,
+        JSON.stringify({ key: randomUUID(), ...b, ownerUid: "op" }),
+        who === "op" || !who,
+      ])
+    ).rows[0].data;
+  const clean = async () => {
+    for (const obj of await rpc(null, "clean"))
+      await rpc(null, "deleted", { obj, ok: true });
+  };
+  return async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("Content-Type", "application/json");
+    try {
+      if (
+        !/^127\.0\.0\.1:\d+$/.test(req.headers.host) ||
+        req.headers.origin !== "http://" + req.headers.host ||
+        req.method !== "POST"
+      )
+        throw Error("403");
+      let data = "";
+      for await (const part of req) {
+        data += part;
+        if (data.length > 10000) throw Error("422");
+      }
+      const { who, op, b } = JSON.parse(data);
+      if (
+        !/^(s[12]|d[123]|op|guest|demo-[\da-f-]+)$/.test(who) ||
+        ["clean", "deleted"].includes(op)
+      )
+        throw Error("403");
+      await rpc(null, "expire");
+      if (op === "simulateLimit" && who === "op") {
+        await db.query(
+          "update fare.r2_limits set reserved=allowance*80/100 where metric='reads' and lock_id is null and ceiling=80",
+        );
+        await rpc(who, "me");
+        return res.end("{}");
+      }
+      if (["verify", "attendance", "request"].includes(op)) {
+        const items = Array.from(
+          { length: Math.min(4, b.legs?.length || 1) },
+          () => ({ obj: randomUUID(), size: 500000 }),
+        );
+        const permit = await rpc(who, "batch", { items });
+        if (!permit.admitted) throw Error("R2_LOCKED");
+        b.files = items.map((x) => x.obj);
+        if (op === "request") b.cipher = "가상은행 · DEMO-ONLY · 김가상";
+        if (op === "verify") {
+          b.member = who;
+          delete b.details.number;
+        }
+      }
+      if (op === "review" && b.kind === "verify")
+        b.check_member = (
+          await db.query("select uid from fare.profiles where id=$1", [b.ref])
+        ).rows[0]?.uid;
+      if (op === "retry" && who === "op") {
+        await rpc(null, "retry");
+        await clean();
+        return res.end("{}");
+      }
+      const out = await rpc(who, op, b);
+      if (out?.blocked) throw Error("R2_LOCKED");
+      if (["receive", "review", "retry"].includes(op)) await clean();
+      res.end(JSON.stringify(op === "reveal" ? { account: out.cipher } : out));
+    } catch (err) {
+      if (err.message === "R2_LOCKED") {
+        res.statusCode = 429;
+        return res.end(JSON.stringify({ error: err.message }));
+      }
+      res.statusCode = err.code === "23505" ? 409 : Number(err.message) || 422;
+      res.end("{}");
+    }
+  };
+}

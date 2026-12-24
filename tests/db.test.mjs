@@ -1,0 +1,290 @@
+import { PGlite } from "@electric-sql/pglite";
+import { setup } from "../demo/server.mjs";
+import test, { before, after } from "node:test";
+import assert from "node:assert/strict";
+import pg from "pg";
+const real =
+  /^\/private\/tmp\/ku-fare\.[a-zA-Z0-9]+$/.test(process.env.PGHOST || "") &&
+  process.env.PGPORT === "55037";
+const db = real ? new pg.Pool({ user: process.env.USER }) : new PGlite();
+before(async () => {
+  if (real) await db.query(setup);
+  else await db.exec(setup);
+});
+after(async () => {
+  if (real) await db.end();
+  else await db.close();
+});
+const uuid = () => crypto.randomUUID();
+async function call(who, op, b = {}, extra = who === "op" || !who) {
+  return (
+    await db.query("select public.fare_guard($1,$2,$3,$4,$5) as d", [
+      who,
+      who,
+      op,
+      JSON.stringify({ key: uuid(), ...b }),
+      extra,
+    ])
+  ).rows[0].d;
+}
+async function file(who) {
+  const obj = uuid();
+  await call(who, "batch", { items: [{ obj, size: 500000 }] });
+  return obj;
+}
+const summary = () => call(null, "summary");
+async function review(kind, approve = true) {
+  const q = (await call("op", "me")).queue.find((x) => x.kind === kind);
+  await call("op", "review", {
+    ...q,
+    approve,
+    check_member: "unique",
+    reason: approve ? null : "선명한 사진 필요",
+  });
+  return q;
+}
+test("RLS, RPC 차단, 미승인·가짜 관리자 차단", async () => {
+  const { rows } = await db.query(
+    "select has_function_privilege('anon','public.fare_guard(text,text,text,jsonb,boolean)','execute') as rpc, bool_and(relrowsecurity) as rls from pg_class where relnamespace='fare'::regnamespace and relkind='r'",
+  );
+  assert.equal(rows[0].rpc, false);
+  assert.equal(rows[0].rls, true);
+  await assert.rejects(call("op", "me", {}, false));
+  await assert.rejects(call("d3", "offers"));
+  await assert.rejects(call("s1", "pause", { intake: false }, true));
+  await assert.rejects(call("d1", "file", { obj: uuid() }));
+});
+test("보완, 원본 차단, 삭제 실패와 재시도, 현장 승인", async () => {
+  const submit = async () =>
+    call("s2", "verify", {
+      files: [await file("s2")],
+      details: { name: "테스트" },
+      member: "unique",
+    });
+  await submit();
+  const q = await review("verify", false);
+  assert.equal((await call("s2", "me")).verification, "NEEDS_CHANGES");
+  const obj = q.files[0];
+  await assert.rejects(call("op", "file", { obj }));
+  assert((await call(null, "clean")).includes(obj));
+  await call(null, "deleted", { obj, ok: false });
+  assert.equal((await call("op", "me")).failed, 1);
+  await db.query("update fare.deletion_jobs set due=now()");
+  await call(null, "deleted", { obj, ok: true });
+  await submit();
+  await review("verify");
+  await call("s2", "attendance", { files: [await file("s2")] });
+  await review("attendance");
+  assert.equal((await call("s2", "me")).attendance, "APPROVED");
+});
+test("서버 금액 계산, 순서 무관, 방향별 중복 차단, 멱등성", async () => {
+  const request = async (direction, won, key = uuid()) =>
+    call("s1", "request", {
+      direction,
+      key,
+      cipher: "fake",
+      legs: won.map((won) => ({ route: "서울 → 세종", method: "버스", won })),
+      files: await Promise.all(won.map(() => file("s1"))),
+    });
+  const k = uuid();
+  for (const v of [-1, 0, 0.5, "1200"])
+    await assert.rejects(request("귀가", [v]));
+  await request("귀가", [18000, 6000], k);
+  await request("귀가", [18000, 6000], k);
+  await assert.rejects(request("귀가", [100]));
+  await request("오는 길", [13800, 1500]);
+  assert.deepEqual(
+    (await call("s1", "me")).rows.map((x) => x.amount),
+    [15300, 20000],
+  );
+});
+test("동시 예약 · 신청과 동문 각각 하나, 동의 철회 및 만료", async () => {
+  const race = async (jobs) =>
+    assert.equal(
+      (await Promise.allSettled(jobs)).filter((x) => x.status === "fulfilled")
+        .length,
+      1,
+    );
+  await race(["d1", "d2"].map((x) => call(x, "reserve", { id: 85 })));
+  const first = (
+    await db.query("select sponsor,id from fare.reservations where active")
+  ).rows[0];
+  const b = { id: 85, rid: first.id };
+  await assert.rejects(call(first.sponsor, "reveal", b));
+  await call("test85", "consent", b);
+  await call("test85", "cancel", b);
+  await assert.rejects(call(first.sponsor, "reveal", b));
+  await race([85, 86].map((id) => call("d1", "reserve", { id })));
+  const second = (await call("d1", "me")).rows[0];
+  await call("test" + second.id, "consent", second);
+  await db.query("update fare.reservations set expires=now() where active");
+  await assert.rejects(call("d1", "reveal", second));
+  await call(null, "expire");
+  assert.equal((await call("d1", "me")).rows.length, 0);
+});
+test("열람 후 잠금, 타인 차단, 송금 미집계, 수령 1회", async () => {
+  const start = await summary();
+  await call("d1", "reserve", { id: 87 });
+  const row = (await call("d1", "me")).rows[0];
+  await call("test87", "consent", row);
+  await assert.rejects(call("d2", "reveal", row));
+  assert((await call("d1", "reveal", row)).cipher);
+  await db.query("update fare.reservations set expires=now() where active");
+  await call(null, "expire");
+  await assert.rejects(call("d2", "reserve", { id: 87 }));
+  await call("d1", "sent", row);
+  await assert.rejects(call("d1", "reveal", row));
+  assert.equal((await summary()).total, start.total);
+  await call("test87", "dispute", row);
+  await assert.rejects(call("d2", "reserve", { id: 87 }));
+  const key = uuid();
+  await call("test87", "receive", { ...row, key });
+  await call("test87", "receive", { ...row, key });
+  assert.equal((await summary()).total, start.total + row.amount);
+  assert.equal(
+    (await db.query("select * from fare.payout_accounts where req=87")).rows
+      .length,
+    0,
+  );
+});
+
+const quota = async (metric) =>
+  (await call("op", "me", { ownerUid: "op" })).quota.find(
+    (q) => q.metric === metric,
+  );
+const batch = (...sizes) =>
+  call("s2", "batch", { items: sizes.map((size) => ({ size, obj: uuid() })) });
+const resume = (q, ceiling = q.next) =>
+  call("op", "approveQuota", { ownerUid: "op", lockId: q.lockId, ceiling });
+test("마지막 쓰기 1회 동시 요청, 영구 잠금과 소유자 승인", async () => {
+  await db.query("update fare.r2_daily set writes=799999");
+  const jobs = await Promise.all([batch(100), batch(100)]);
+  assert.equal(jobs.filter((x) => x.admitted).length, 1);
+  assert.equal(jobs.filter((x) => x.blocked).length, 1);
+  const q = await quota("writes");
+  assert.equal(q.used, 800000);
+  assert(q.lockId);
+  assert.equal(q.next, 85);
+  assert.equal((await summary()).quotaLocked, true);
+  assert.equal((await summary()).quota, undefined);
+  const b = { lockId: q.lockId, ceiling: 85 };
+  await assert.rejects(call("op", "approveQuota", b));
+  await assert.rejects(
+    call("op", "approveQuota", { ...b, ownerUid: "op" }, false),
+  );
+  await assert.rejects(
+    call("s1", "approveQuota", { ...b, ownerUid: "s1" }, true),
+  );
+  await assert.rejects(resume(q, 95));
+  await call("op", "pause", { intake: true });
+  assert((await batch(150)).blocked);
+  await resume(q);
+  await assert.rejects(resume(q));
+  assert((await batch(100)).admitted);
+  assert.equal((await quota("writes")).used, 800001);
+  await db.query("update fare.r2_daily set writes=0");
+  assert.equal((await quota("writes")).ceiling, 80);
+});
+test("여러 파일 선차감, 용량 초과 요청 전체 거절, 삭제 후에도 승인 필요", async () => {
+  const start = await quota("bytes");
+  await db.query("update fare.r2_limits set reserved=$1 where metric='bytes'", [
+    8000000000 - start.used - 500,
+  ]);
+  assert((await batch(300, 300)).blocked);
+  assert.equal((await quota("bytes")).used, 7999999500);
+  await db.query("update fare.r2_limits set reserved=0 where metric='bytes'");
+  const q = await quota("bytes");
+  assert(q.lockId);
+  assert((await batch(1)).blocked);
+  assert.equal(q.next, 80);
+  await resume(q);
+  assert((await batch(10)).admitted);
+});
+test("80% 직전 묶음 차단 후 승인하면 재시도 허용", async () => {
+  const start = await quota("bytes");
+  await db.query("update fare.r2_limits set reserved=$1 where metric='bytes'", [
+    8000000000 - start.used - 500,
+  ]);
+  assert((await batch(300, 300)).blocked);
+  await resume(await quota("bytes"));
+  assert.equal((await quota("bytes")).ceiling, 85);
+  assert((await batch(300, 300)).admitted);
+  assert.equal((await quota("bytes")).used, 8000000100);
+  await db.query("update fare.r2_limits set reserved=0 where metric='bytes'");
+  assert.equal((await quota("bytes")).ceiling, 80);
+});
+test("읽기 80%, 보존 기간 경과와 무료 삭제, 계좌 및 신고 유지", async () => {
+  const obj = (await call("op", "me")).queue.find((q) => q.files?.length)
+    .files[0];
+  const temp = await file("s2");
+  await db.query("update fare.r2_daily set reads=7999999");
+  assert.equal(await call("op", "file", { obj }), obj);
+  assert((await call("op", "file", { obj })).blocked);
+  assert((await batch(100)).blocked);
+  const beforeBytes = (await quota("bytes")).used;
+  await db.query("update fare.deletion_jobs set due=now() where obj=$1", [
+    temp,
+  ]);
+  await call(null, "deleted", { obj: temp, ok: false });
+  assert.equal((await quota("bytes")).used, beforeBytes);
+  await call(null, "retry");
+  await call(null, "deleted", { obj: temp, ok: true });
+  assert.equal((await quota("bytes")).used, beforeBytes - 500000);
+  await call("d1", "reserve", { id: 91 });
+  const r = (await call("d1", "me")).rows.find((x) => x.id === 91);
+  await call("test91", "consent", r);
+  await call("d1", "reveal", r);
+  await call("test91", "dispute", r);
+  await call("test91", "receive", r);
+  await db.query("update fare.r2_daily set day=day-32");
+  const q = await quota("reads");
+  assert.equal(q.used, 0);
+  assert(q.lockId);
+  await resume(q);
+  assert.equal(await call("op", "file", { obj }), obj);
+});
+test("95% 이상 해제 거절 및 RPC 접근 제한", async () => {
+  await db.query(
+    "update fare.r2_limits set ceiling=95,reserved=950000 where metric='writes'",
+  );
+  const q = await quota("writes");
+  assert(q.lockId);
+  await assert.rejects(resume(q));
+  await db.query("update fare.r2_limits set reserved=0 where metric='writes'");
+  await resume(await quota("writes"));
+  const { rows } = await db.query(
+    "select has_function_privilege('service_role','public.fare_api(text,text,text,jsonb,boolean)','execute') as old, has_function_privilege('service_role','public.fare_guard(text,text,text,jsonb,boolean)','execute') as guard",
+  );
+  assert.deepEqual(rows[0], { old: false, guard: true });
+});
+test("중지 스위치, 신고 해제, 최종 파기와 고아 파일", async () => {
+  await call("op", "pause", { intake: false, booking: false });
+  await assert.rejects(call("d1", "reserve", { id: 90 }));
+  await assert.rejects(file("s1"));
+  await call("op", "pause", { intake: true, booking: true, sharing: false });
+  await call("d1", "reserve", { id: 90 });
+  const r = (await call("d1", "me")).rows.find((x) => x.id === 90);
+  await call("test90", "consent", r);
+  await assert.rejects(call("d1", "reveal", r));
+  await call("op", "pause", { sharing: true });
+  await call("d1", "reveal", r);
+  await call("op", "dispute", r);
+  await assert.rejects(call("op", "unpaid", r));
+  await call("op", "unpaid", { ...r, both: true });
+  await call("d2", "reserve", { id: 90 });
+  await assert.rejects(call("d1", "reveal", r));
+  const orphan = await file("s1");
+  await db.query("update fare.deletion_jobs set due=now()");
+  assert((await call(null, "clean")).includes(orphan));
+  await db.query("update fare.events set purge=now()");
+  await call(null, "clean");
+  assert.equal(
+    (await db.query("select * from fare.payout_accounts")).rows.length,
+    0,
+  );
+  assert.equal(
+    (await db.query("select * from fare.evidence where not blocked")).rows
+      .length,
+    0,
+  );
+});

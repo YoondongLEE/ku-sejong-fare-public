@@ -1,0 +1,15 @@
+{
+  "mode":"local-demo",
+  "notice":"가상 시연 전용. 메일 전송 및 실거래 금지. 시간과 위치는 주입한 테스트 값으로만 검증.",
+  "liveEnabled":false,
+  "event":{"id":"demo-2026","timezone":"Asia/Seoul","officialNoticeUrl":null,"center":null,"outboundCap":20000,"returnCap":20000,"maxReceipts":3,"holdMinutes":15,"radiusMeters":200,"accuracyMaxMeters":50,"autoAttendance":false,"ocr":false},
+  "actors":[
+    {"id":"s1","label":"학생 A","role":"student","approved":true},
+    {"id":"s2","label":"학생 B","role":"student","approved":false},
+    {"id":"d1","label":"동문 A","role":"alumni","approved":true},
+    {"id":"d2","label":"동문 B","role":"alumni","approved":true},
+    {"id":"d3","label":"동문 C","role":"alumni","approved":false},
+    {"id":"op","label":"심사 담당","role":"admin","localOnly":true}
+  ],
+  "scenario":{"student":"s1","direction":"outbound","receipts":[{"method":"rail","won":13800},{"method":"bus","won":1500}],"bankDisplay":"가상은행 / DEMO-ONLY","expectedAmount":15300,"contenders":["d1","d2"],"expectedSuccessfulReservations":1,"expectedIncrementAfterSend":0,"expectedIncrementAfterReceipt":15300}
+}

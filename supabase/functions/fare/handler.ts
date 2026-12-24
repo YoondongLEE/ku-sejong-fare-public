@@ -1,0 +1,480 @@
+import { createRemoteJWKSet, jwtVerify } from "npm:jose@6.1.3";
+import { AwsClient } from "npm:aws4fetch@1.0.20";
+import jpeg from "npm:jpeg-js@0.4.4";
+import { hints } from "./ocr.ts";
+const env = (name: string) => {
+  const v = Deno.env.get(name);
+  if (!v) throw Error("503");
+  return v;
+};
+const enc = new TextEncoder();
+const bytes = (s: string) => Uint8Array.from(atob(s), (x) => x.charCodeAt(0));
+function base64(buf: Uint8Array) {
+  let out = "";
+  for (let k = 0; k < buf.length; k += 8192)
+    out += String.fromCharCode(...buf.subarray(k, k + 8192));
+  return btoa(out);
+}
+async function mac(text: string) {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    bytes(env("HMAC_KEY")),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  return base64(
+    new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(text))),
+  );
+}
+export async function protect(value: string, decrypt = false) {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    bytes(env("ACCOUNT_KEY")),
+    "AES-GCM",
+    false,
+    ["encrypt", "decrypt"],
+  );
+  if (decrypt) {
+    const [iv, cipher] = value.split(".");
+    return new TextDecoder().decode(
+      await crypto.subtle.decrypt(
+        { name: "AES-GCM", iv: bytes(iv) },
+        key,
+        bytes(cipher),
+      ),
+    );
+  }
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  return (
+    base64(iv) +
+    "." +
+    base64(
+      new Uint8Array(
+        await crypto.subtle.encrypt(
+          { name: "AES-GCM", iv },
+          key,
+          enc.encode(value),
+        ),
+      ),
+    )
+  );
+}
+const jwks = createRemoteJWKSet(
+  new URL(
+    "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com",
+  ),
+);
+async function identify(req: Request) {
+  const project = env("FIREBASE_PROJECT_ID");
+  try {
+    const token =
+      req.headers.get("authorization")?.match(/^Bearer (\S+)$/)?.[1] || "";
+    const { payload } = await jwtVerify(token, jwks, {
+      issuer: "https://securetoken.google.com/" + project,
+      audience: project,
+      algorithms: ["RS256"],
+      requiredClaims: ["exp", "iat", "auth_time", "sub", "email"],
+    });
+    const now = Date.now() / 1000;
+    if (
+      !payload.sub ||
+      payload.sub.length > 128 ||
+      payload.email_verified !== true ||
+      typeof payload.email !== "string" ||
+      !payload.iat ||
+      payload.iat > now ||
+      typeof payload.auth_time !== "number" ||
+      payload.auth_time > now
+    )
+      throw Error();
+    const email = payload.email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+$/.test(email)) throw Error();
+    return { who: payload.sub, email, mail: await mac("email:" + email) };
+  } catch {
+    throw Error("401");
+  }
+}
+type Body = Record<string, any>;
+async function rpc(
+  who: string | null,
+  mail: string | null,
+  op: string,
+  b: Body,
+  extra = false,
+) {
+  const key = env("SUPABASE_SERVICE_ROLE_KEY");
+  const r = await fetch(env("SUPABASE_URL") + "/rest/v1/rpc/fare_guard", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      apikey: key,
+      authorization: "Bearer " + key,
+    },
+    body: JSON.stringify({ who, mail, op, b, extra }),
+  });
+  if (!r.ok) {
+    const err = await r.json();
+    throw Error(
+      ["403", "409", "422", "429"].includes(err.message)
+        ? err.message
+        : err.code === "23505"
+          ? "409"
+          : err.code?.startsWith("22")
+            ? "422"
+            : "503",
+    );
+  }
+  const result = await r.json();
+  if (result?.blocked === true) throw Error("R2_LOCKED");
+  return result;
+}
+async function storage(obj: string, method: string, data?: Uint8Array) {
+  const client = new AwsClient({
+    accessKeyId: env("R2_ACCESS_KEY_ID"),
+    secretAccessKey: env("R2_SECRET_ACCESS_KEY"),
+    region: "auto",
+    service: "s3",
+    retries: 0,
+  });
+  const r = await client.fetch(
+    "https://" +
+      env("R2_ACCOUNT_ID") +
+      ".r2.cloudflarestorage.com/" +
+      env("R2_BUCKET") +
+      "/" +
+      obj,
+    {
+      redirect: "error",
+      method,
+      ...(data
+        ? {
+            body: new Uint8Array(data),
+            headers: { "content-type": "image/jpeg" },
+          }
+        : {}),
+    },
+  );
+  if (!r.ok) throw Error("503");
+  return r;
+}
+const system = (op: string, b = {}) => rpc(null, null, op, b, true);
+async function clean() {
+  const jobs: string[] = await system("clean");
+  for (const obj of jobs) {
+    let ok = false;
+    try {
+      await storage(obj, "DELETE");
+      ok = true;
+    } catch {}
+    await system("deleted", { obj, ok });
+  }
+}
+export function decode(file: string) {
+  try {
+    if (
+      typeof file !== "string" ||
+      file.length > 920000 ||
+      !file.startsWith("data:image/jpeg;base64,")
+    )
+      throw Error();
+    const img = jpeg.decode(bytes(file.split(",")[1]), {
+      maxResolutionInMP: 2.4,
+      maxMemoryUsageInMB: 64,
+      useTArray: true,
+      tolerantDecoding: false,
+    });
+    if (
+      img.width > 1500 ||
+      img.height > 1500 ||
+      Math.min(img.width, img.height) < 100
+    )
+      throw Error();
+    const data = jpeg.encode(
+      { width: img.width, height: img.height, data: img.data },
+      80,
+    ).data;
+    if (data.length > 850000) throw Error();
+    return new Uint8Array(data);
+  } catch {
+    throw Error("422");
+  }
+}
+function field(s: unknown, max = 30) {
+  if (
+    typeof s !== "string" ||
+    !s.trim() ||
+    s.length > max ||
+    /[\u0000-\u001f]/.test(s)
+  )
+    throw Error("422");
+  return s.trim();
+}
+async function read(req: Request) {
+  const reader = req.body?.getReader();
+  if (!reader) throw Error("422");
+  const decoder = new TextDecoder();
+  let size = 0,
+    s = "";
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > 2800000) {
+      await reader.cancel();
+      throw Error("422");
+    }
+    s += decoder.decode(value, { stream: true });
+  }
+  try {
+    return JSON.parse(s + decoder.decode());
+  } catch {
+    throw Error("422");
+  }
+}
+let cache: { until: number; value: unknown } | undefined;
+export async function handle(req: Request) {
+  const origin = Deno.env.get("SITE_ORIGIN") || "";
+  const headers = {
+    "Access-Control-Allow-Origin": origin,
+    "Access-Control-Allow-Headers": "authorization,content-type,x-admin",
+    "Access-Control-Allow-Methods": "POST,GET,OPTIONS",
+    "Cache-Control": "no-store",
+    Vary: "Origin",
+  };
+  const reply = (data: unknown, status = 200) =>
+    Response.json(data, { status, headers });
+  try {
+    if (req.method === "OPTIONS") return reply({});
+    const op = new URL(req.url).pathname.split("/").pop()!;
+    for (const k of [
+      "R2_ACCESS_KEY_ID",
+      "R2_SECRET_ACCESS_KEY",
+      "R2_BUCKET",
+      "R2_ACCOUNT_ID",
+      "FIREBASE_PROJECT_ID",
+      "ADMIN_UIDS",
+    ])
+      env(k);
+    if (
+      !origin.startsWith("https://") ||
+      env("LIVE_ENABLED") !== "yes" ||
+      env("ACCOUNT_KEY") === env("HMAC_KEY") ||
+      [
+        env("ACCOUNT_KEY"),
+        env("HMAC_KEY"),
+        env("ADMIN_FACTOR"),
+        env("CLEANUP_TOKEN"),
+      ].some((k) => bytes(k).length !== 32)
+    )
+      throw Error("503");
+    if (
+      op === "cleanup" &&
+      req.method === "POST" &&
+      req.headers.get("authorization") === "Bearer " + env("CLEANUP_TOKEN")
+    ) {
+      await system("expire");
+      await clean();
+      return reply({});
+    }
+    if (req.headers.get("origin") !== origin) throw Error("403");
+    if (op === "summary" && req.method === "GET") {
+      if (!cache || cache.until < Date.now())
+        cache = {
+          until: Date.now() + 15000,
+          value: await rpc(null, null, "summary", {}),
+        };
+      return reply(cache.value);
+    }
+    if (
+      ![
+        "me",
+        "offers",
+        "join",
+        "read",
+        "verify",
+        "attendance",
+        "request",
+        "approveQuota",
+        "pause",
+        "review",
+        "file",
+        "retry",
+        "reserve",
+        "consent",
+        "cancel",
+        "reveal",
+        "sent",
+        "receive",
+        "dispute",
+        "unpaid",
+      ].includes(op)
+    )
+      throw Error("403");
+    const { who, email, mail } = await identify(req);
+    const admin =
+      env("ADMIN_UIDS").split(",").includes(who) &&
+      req.headers.get("x-admin") === env("ADMIN_FACTOR");
+    const call = (action: string, body: Body) =>
+      rpc(
+        who,
+        mail,
+        action,
+        { ...body, ownerUid: admin ? Deno.env.get("R2_OWNER_UID") : undefined },
+        admin,
+      );
+    if (["me", "offers"].includes(op) && req.method === "GET") {
+      await system("expire");
+      return reply(await call(op, {}));
+    }
+    if (
+      req.method !== "POST" ||
+      !req.headers.get("content-type")?.startsWith("application/json")
+    )
+      throw Error("422");
+    const input = await read(req);
+    if (
+      !input ||
+      typeof input.key !== "string" ||
+      !/^[0-9a-f-]{36}$/i.test(input.key)
+    )
+      throw Error("422");
+    if (op === "approveQuota") {
+      if (!admin || who !== Deno.env.get("R2_OWNER_UID")) throw Error("403");
+      return reply(
+        await call(op, {
+          key: input.key,
+          lockId: input.lockId,
+          ceiling: input.ceiling,
+        }),
+      );
+    }
+    const {
+      key,
+      id,
+      rid,
+      ref,
+      kind,
+      created,
+      reason,
+      approve,
+      both,
+      role,
+      intake,
+      booking,
+      sharing,
+      obj,
+    } = input;
+    const b: Body = {
+      key,
+      id,
+      rid,
+      ref,
+      kind,
+      created,
+      reason,
+      approve,
+      both,
+      role,
+      intake,
+      booking,
+      sharing,
+      obj,
+    };
+    if (
+      op === "join" &&
+      role !== "alumni" &&
+      (role !== "student" || email.split("@")[1] !== "korea.ac.kr")
+    )
+      throw Error("403");
+    if (["retry", "file", "pause", "unpaid", "review"].includes(op) && !admin)
+      throw Error("403");
+    if (op === "review" && kind === "verify" && input.checkNumber)
+      b.check_member = await mac("event1:" + field(input.checkNumber));
+    if (op === "retry") {
+      await system("retry");
+      await clean();
+      return reply({});
+    }
+    if (op === "file") {
+      const allowed = await call("file", { obj, key });
+      if (typeof allowed !== "string" || allowed !== obj) throw Error("503");
+      const file = await storage(allowed, "GET");
+      return reply({
+        image:
+          "data:image/jpeg;base64," +
+          base64(new Uint8Array(await file.arrayBuffer())),
+      });
+    }
+    if (["verify", "attendance", "request"].includes(op)) {
+      if (
+        !Array.isArray(input.files) ||
+        input.files.length < 1 ||
+        input.files.length > (op === "request" ? 3 : 1)
+      )
+        throw Error("422");
+      if (op === "verify") {
+        const d = input.details || {};
+        b.details = {
+          name: field(d.name),
+          department: field(d.department, 50),
+        };
+        if (/^\d{6,14}$/.test(d.number))
+          b.member = await mac("event1:" + field(d.number));
+        else if (/^\d{4}$/.test(d.year)) b.details.year = field(d.year);
+        else throw Error("422");
+      }
+      if (op === "request") {
+        const a = input.account || {};
+        if (
+          !/^\d{6,20}$/.test(a.number) ||
+          !Array.isArray(input.legs) ||
+          input.legs.length !== input.files.length
+        )
+          throw Error("422");
+        b.cipher = await protect(
+          [field(a.bank), field(a.number), field(a.holder)].join(" · "),
+        );
+        b.direction = field(input.direction);
+        b.legs = input.legs.map((l: Body) => ({
+          route: field(l.route, 80),
+          won: l.won,
+          method: field(l.method),
+        }));
+      }
+      const images: Uint8Array[] = input.files.map(decode);
+      const items = await Promise.all(
+        images.map(async (image) => ({
+          obj: crypto.randomUUID(),
+          size: image.byteLength,
+          digest: base64(
+            new Uint8Array(
+              await crypto.subtle.digest("SHA-256", new Uint8Array(image)),
+            ),
+          ),
+        })),
+      );
+      const result = await call("batch", { items });
+      if (result?.admitted !== true) throw Error("503");
+      b.files = items.map((item) => item.obj);
+      for (const [i, image] of images.entries()) {
+        await storage(items[i].obj, "PUT", image);
+        if (op === "verify") await hints(image);
+      }
+    }
+    if (op === "reserve") await system("expire");
+    const out = await call(op, b);
+    if (op === "reveal" && out.cipher)
+      return reply({ account: await protect(out.cipher, true) });
+    if (["review", "receive"].includes(op)) await clean().catch(() => {});
+    return reply(out);
+  } catch (e) {
+    if (e instanceof Error && e.message === "R2_LOCKED")
+      return reply({ error: "R2_LOCKED" }, 429);
+    const status =
+      e instanceof Error && /^(401|403|409|422|429)$/.test(e.message)
+        ? Number(e.message)
+        : 503;
+    return reply({ error: status }, status);
+  }
+}

@@ -1,0 +1,587 @@
+<script setup lang="ts">
+import { computed, ref, watch, onMounted } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import {
+  BusFront,
+  House,
+  BookOpen,
+  ClipboardList,
+  HeartHandshake,
+  Bell,
+  ChevronDown,
+  ChevronLeft,
+  RefreshCw,
+  X,
+  ShieldCheck,
+} from "lucide-vue-next";
+import Home from "./Home.vue";
+import Submit from "./Submit.vue";
+import Records from "./Records.vue";
+import Admin from "./Admin.vue";
+import Info from "./Info.vue";
+import {
+  actor,
+  role,
+  api,
+  init,
+  demo,
+  account,
+  switchUser,
+  verified,
+  factor,
+} from "./api";
+const router = useRouter(),
+  route = useRoute();
+const titles: Record<string, string> = {
+  guide: "이용 안내",
+  privacy: "개인정보 처리 안내",
+  help: "문의 및 신고",
+  my: "내 요청",
+  fare: "동문 후원",
+  sponsorships: "후원 내역",
+  request: "교통비 신청",
+  attendance: "현장 인증",
+  verify: "자격 인증",
+  admin: "관리자 대시보드",
+  login: "로그인",
+  signup: "회원가입",
+  "verify-email": "이메일 인증",
+};
+const view = computed(() => String(route.params.view || ""));
+const users: Record<string, string> = import.meta.env.DEV
+  ? {
+      s1: "학생 A",
+      s2: "학생 B · 미인증",
+      d1: "동문 A",
+      d2: "동문 B",
+      d3: "동문 C · 미인증",
+      op: "관리자",
+    }
+  : {};
+const m = ref<any>({}),
+  opened = ref<any>(),
+  busy = ref(false),
+  message = ref(""),
+  modal = ref(false),
+  ready = ref(false),
+  email = ref(""),
+  password = ref("");
+const destination = ref("");
+const mine = computed(() =>
+  m.value.role === "admin"
+    ? "/admin"
+    : m.value.role === "alumni"
+      ? "/sponsorships"
+      : "/my",
+);
+const nav = computed(
+  () =>
+    [
+      ["/", "홈", House],
+      ["/guide", "이용 안내", BookOpen],
+      ["/fare", "후원하기", HeartHandshake],
+      [
+        mine.value,
+        m.value.role === "admin"
+          ? "관리자"
+          : m.value.role === "alumni"
+            ? "내 후원"
+            : "내 요청",
+        m.value.role === "admin" ? ShieldCheck : ClipboardList,
+      ],
+    ] as const,
+);
+const page = computed(() => {
+  const v = view.value;
+  if (
+    !titles[v] ||
+    ["guide", "help", "privacy", "login", "signup", "verify-email"].includes(v)
+  )
+    return v;
+  if (actor.value === "guest") return "guest";
+  if (!verified()) return "verify-email";
+  if (v === "admin") return m.value.role === "admin" ? "admin" : "factor";
+  if (!m.value.role) return "enroll";
+  if (
+    m.value.role === "admin" ||
+    (["fare", "sponsorships"].includes(v) && m.value.role !== "alumni") ||
+    (["request", "attendance", "my"].includes(v) && m.value.role !== "student")
+  )
+    return "wrong";
+  if (m.value.verification !== "APPROVED") return "verify";
+  if (v === "request" && m.value.attendance !== "APPROVED") return "attendance";
+  return v;
+});
+const status = computed(() =>
+  page.value === "verify" ? m.value.verification : m.value.attendance,
+);
+let seq = 0;
+async function sync() {
+  const id = ++seq;
+  const me = verified();
+  const data = await api(
+    !me
+      ? "summary"
+      : view.value === "fare" &&
+          m.value.role === "alumni" &&
+          m.value.verification === "APPROVED"
+        ? "offers"
+        : "me",
+  );
+  if (id !== seq) return;
+  if (
+    me &&
+    view.value === "fare" &&
+    data.role === "alumni" &&
+    data.verification === "APPROVED" &&
+    (m.value.role !== "alumni" || m.value.verification !== "APPROVED")
+  )
+    data.rows = (await api("offers")).rows;
+  if (id === seq) {
+    m.value = data;
+    if (
+      opened.value &&
+      !data.rows?.some(
+        (r: any) => r.id === opened.value.id && r.status === "REVEALED",
+      )
+    )
+      opened.value = null;
+  }
+}
+function fail(e: any) {
+  if (
+    actor.value !== "guest" &&
+    !demo &&
+    (e.message?.startsWith("권한") ||
+      e.message?.startsWith("다시 로그인") ||
+      e.code === "auth/user-token-expired")
+  ) {
+    m.value = {};
+    opened.value = null;
+  }
+  message.value =
+    e.code === "auth/too-many-requests"
+      ? "메일 한도 초과 · 나중에 다시 시도해 주세요."
+      : e.code
+        ? "인증 실패 · 메일 주소와 비밀번호를 확인하세요."
+        : e.message?.match(/[가-힣]/)
+          ? e.message
+          : "연결 오류 · 새로고침 후 내역을 확인해 주세요.";
+}
+async function run(fn: () => Promise<void>) {
+  if (busy.value) return;
+  busy.value = true;
+  message.value = "";
+  try {
+    await fn();
+  } catch (e) {
+    fail(e);
+  } finally {
+    busy.value = false;
+  }
+}
+async function send(op: string, b: any = {}, url = "") {
+  await run(async () => {
+    opened.value = null;
+    const startActor = actor.value;
+    const startRoute = route.path;
+    const data = await api(op, b).catch(async (e) => {
+      if (e.message?.includes("일시 중지") || op === "approveQuota")
+        await sync();
+      throw e;
+    });
+    if (startActor !== actor.value || startRoute !== route.path) {
+      await sync();
+      return;
+    }
+    if (data.account) opened.value = { id: b.id, account: data.account };
+    if (url) await router.push(url);
+    await sync();
+  });
+}
+function go(r: string) {
+  role.value = r;
+  const path = r === "student" ? "/request" : "/fare";
+  if (!demo && !m.value.intake && r === "student") {
+    router.push(m.value.registration ? "/verify" : "/guide");
+    return;
+  }
+  if (!demo && !m.value.booking && r === "alumni") {
+    router.push("/sponsorships");
+    return;
+  }
+  if (demo && m.value.role !== r) {
+    destination.value = path;
+    modal.value = true;
+  } else router.push(path);
+}
+async function choose(id: string) {
+  modal.value = false;
+  await run(async () => {
+    ++seq;
+    m.value = {};
+    opened.value = null;
+    if (demo) switchUser(id);
+    else await account("logout", "", "");
+    const dest =
+      id === "op"
+        ? "/admin"
+        : id.startsWith("d")
+          ? "/fare"
+          : id.startsWith("s")
+            ? destination.value === "/my"
+              ? "/my"
+              : "/request"
+            : "/";
+    destination.value = "";
+    await router.push(dest);
+    await sync();
+  });
+}
+const signupMinLength = 15;
+async function auth(action: string) {
+  if (
+    action === "signup" &&
+    Array.from(password.value).length < signupMinLength
+  ) {
+    message.value = `비밀번호를 ${signupMinLength}자 이상 입력해 주세요.`;
+    return;
+  }
+  await run(async () => {
+    if (
+      action === "signup" &&
+      role.value === "student" &&
+      !/^[^@\s]+@korea\.ac\.kr$/i.test(email.value)
+    )
+      throw Error("학생은 @korea.ac.kr 주소가 필요합니다.");
+    if (!demo && action === "signup" && !(await api("summary")).registration)
+      throw Error("현재 신규 가입 기간이 아닙니다.");
+    sessionStorage.role = role.value;
+    await account(action, email.value, password.value);
+    password.value = "";
+    if (action === "reset" || action === "resend") {
+      message.value = demo
+        ? "데모에서는 메일을 보내지 않습니다."
+        : "메일함과 스팸함을 확인해 주세요.";
+      return;
+    }
+    if (!verified()) {
+      await router.push("/verify-email");
+      if (action === "refresh")
+        message.value = "인증 링크를 누른 후 다시 확인하세요.";
+      return;
+    }
+    if (action === "refresh" && sessionStorage.role && !(await api("me")).role)
+      await api("join", { role: role.value });
+    await router.push("/verify");
+    await sync();
+    if (m.value.verification === "APPROVED") await router.push(mine.value);
+  });
+}
+watch(view, () => {
+  opened.value = null;
+  message.value = "";
+  modal.value = false;
+  password.value = "";
+  if (ready.value && !busy.value) sync().catch(fail);
+});
+onMounted(async () => {
+  await run(async () => {
+    await router.isReady();
+    await init();
+    await sync();
+  });
+  ready.value = true;
+  if (view.value === "verify-email" && actor.value !== "guest" && !demo)
+    await auth("refresh");
+  setInterval(() => {
+    if (
+      !document.hidden &&
+      !busy.value &&
+      [
+        "my",
+        "sponsorships",
+        "verify",
+        "attendance",
+        "request",
+        "admin",
+      ].includes(view.value)
+    )
+      sync().catch(fail);
+  }, 60000);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) opened.value = null;
+    else if (view.value === "verify-email" && !demo && actor.value !== "guest")
+      auth("refresh");
+  });
+});
+</script>
+<template>
+  <header>
+    <div class="wrap between">
+      <RouterLink to="/" class="brand"
+        ><span><BusFront /></span>고대 교통비지원</RouterLink
+      >
+      <button
+        class="switch"
+        @click="
+          destination = '';
+          modal = true;
+        "
+      >
+        <i v-if="demo">DEMO</i
+        >{{
+          demo
+            ? users[actor]?.split(" ·")[0] || "역할 선택"
+            : actor === "guest"
+              ? "로그인"
+              : "내 계정"
+        }}<ChevronDown :size="16" />
+      </button>
+      <RouterLink class="bell" :to="mine" aria-label="알림"
+        ><Bell :size="22" /><i v-if="m.message"
+      /></RouterLink>
+    </div>
+  </header>
+  <main class="wrap">
+    <div v-if="message" role="alert" class="note between sticky top-1 z-20">
+      {{ message
+      }}<button @click="message = ''" aria-label="닫기"><X /></button>
+    </div>
+    <div v-if="view" class="between heading">
+      <button aria-label="홈으로" @click="router.push('/')">
+        <ChevronLeft />
+      </button>
+      <h1>{{ titles[page] || titles[view] || "홈" }}</h1>
+      <button aria-label="새로고침" @click="run(sync)">
+        <RefreshCw :size="19" />
+      </button>
+    </div>
+    <div v-if="m.message && view" class="between note">
+      {{ m.message }}<button @click="send('read')">읽음</button>
+    </div>
+    <fieldset :disabled="busy">
+      <p v-if="!ready" class="note">불러오는 중…</p>
+      <Home v-else-if="!titles[view]" :m="m" @go="go" />
+      <Info
+        v-else-if="['guide', 'privacy', 'help'].includes(page)"
+        :view="page"
+        :m="m"
+      />
+      <section v-else-if="['wrong', 'guest'].includes(page)">
+        <h2>
+          {{
+            page === "guest"
+              ? "먼저 인증해 주세요"
+              : "이 역할로는 이용할 수 없어요"
+          }}
+        </h2>
+        <p>신청은 재학생, 후원은 졸업생 인증이 필요합니다.</p>
+        <button
+          v-if="demo"
+          class="primary"
+          @click="
+            destination = route.path;
+            modal = true;
+          "
+        >
+          데모 역할 선택
+        </button>
+        <RouterLink v-if="actor === 'guest'" class="btn" to="/signup"
+          >회원가입</RouterLink
+        ><RouterLink v-if="actor === 'guest'" class="btn" to="/login"
+          >로그인</RouterLink
+        >
+        <RouterLink v-else class="btn" :to="mine">내 화면으로</RouterLink>
+      </section>
+      <form
+        v-else-if="['signup', 'login', 'enroll'].includes(page)"
+        @submit.prevent="
+          page === 'enroll' ? send('join', { role }, '/verify') : auth(page)
+        "
+      >
+        <section>
+          <h2>고려대학교 세종캠퍼스 교통비지원</h2>
+          <p v-if="demo">
+            가상 시연 · 실제 이메일이나 비밀번호는 입력하지 마세요. 기존 계정은
+            상단 역할 선택을 이용하세요.
+          </p>
+          <template v-if="page !== 'login'"
+            ><div class="pair">
+              <button
+                type="button"
+                v-for="r in ['student', 'alumni']"
+                @click="role = r"
+                :class="{ primary: role === r }"
+              >
+                {{ r === "student" ? "재학생" : "졸업생" }}
+              </button>
+            </div>
+            <p>
+              {{
+                role === "student"
+                  ? "안암·세종 모두 @korea.ac.kr 메일만 가능"
+                  : "개인 이메일 사용 가능 · 졸업 증빙 필수"
+              }}
+            </p></template
+          >
+          <template v-if="page !== 'enroll'"
+            ><label
+              >이메일<input required type="email" v-model.trim="email" /></label
+            ><label
+              >사이트 전용 비밀번호{{
+                page === "signup" ? ` (${signupMinLength}자 이상)` : ""
+              }}<input
+                required
+                type="password"
+                :minlength="page === 'signup' ? signupMinLength : undefined"
+                v-model="password" /></label
+          ></template>
+          <button class="primary">
+            {{
+              page === "login"
+                ? "로그인"
+                : page === "signup"
+                  ? "가입하고 이메일 인증"
+                  : "역할 등록"
+            }}
+          </button>
+          <button v-if="page === 'login'" type="button" @click="auth('reset')">
+            비밀번호 재설정
+          </button>
+          <RouterLink v-else-if="page === 'signup'" class="btn" to="/login"
+            >이미 가입했다면 로그인</RouterLink
+          >
+        </section>
+      </form>
+      <section v-else-if="page === 'verify-email'">
+        <p>
+          메일의 인증 링크를 누른 뒤 돌아오세요. 메일이 없으면 스팸함을
+          확인하세요. 다른 기기에서는 다시 로그인하세요.
+        </p>
+        <RouterLink v-if="actor === 'guest'" class="btn primary" to="/login"
+          >다시 로그인</RouterLink
+        ><template v-else
+          ><button class="primary" @click="auth('refresh')">
+            {{ demo ? "가상 인증 완료" : "인증 확인" }}</button
+          ><button @click="auth('resend')">인증 메일 재발송</button></template
+        >
+      </section>
+      <section v-else-if="page === 'factor'">
+        <label>관리자 추가 인증<input type="password" v-model="factor" /></label
+        ><button @click="run(sync)">인증</button>
+      </section>
+      <Admin
+        @refresh="run(sync)"
+        v-else-if="page === 'admin'"
+        :m="m"
+        @send="send"
+      />
+      <Records
+        v-else-if="['my', 'sponsorships', 'fare'].includes(page)"
+        :view="page"
+        :m="m"
+        :opened="opened"
+        @send="send"
+      />
+      <section
+        v-else-if="
+          page !== 'request' && ['APPROVED', 'REVIEW'].includes(status)
+        "
+      >
+        <h2>{{ status === "APPROVED" ? "인증 완료" : "심사 대기 중" }}</h2>
+        <p v-if="status === 'REVIEW'">
+          제출이 완료되었습니다. 담당자가 확인한 뒤 이 화면에서 결과를 볼 수
+          있습니다.
+        </p>
+        <RouterLink
+          v-else
+          class="btn primary"
+          :to="m.role === 'student' ? '/request' : '/fare'"
+          >계속하기</RouterLink
+        >
+      </section>
+      <section
+        v-else-if="
+          page === 'request' &&
+          m.rows.filter((r: any) => r.status !== 'NEEDS_CHANGES').length >= 2
+        "
+      >
+        양방향 신청이 완료되었습니다.<RouterLink class="btn" to="/my"
+          >내 요청</RouterLink
+        >
+      </section>
+      <section v-else-if="m.quotaLocked" role="status">
+        <h2>증빙 접수가 일시 중지되었습니다</h2>
+        <p>
+          운영자 승인 후 다시 제출할 수 있습니다. 기존 신청 내역과 수령 확인,
+          신고는 계속 이용할 수 있어요.
+        </p>
+        <RouterLink class="btn" to="/help">문의 및 신고</RouterLink>
+      </section>
+      <template v-else
+        ><p class="note" v-if="status === 'NEEDS_CHANGES'">
+          보완 요청 · {{ page === "verify" ? m.reason : m.feedback }}
+        </p>
+        <Submit :key="actor + page" :view="page" :m="m" @send="send"
+      /></template>
+    </fieldset>
+    <footer>
+      <RouterLink to="/privacy">개인정보 처리 안내</RouterLink> ·
+      <RouterLink to="/help">문의 및 신고</RouterLink>
+      <p>
+        {{ demo ? "데모 · 가상 데이터 전용" : "동문 자율 운영" }} · 학교 공식
+        서비스가 아닙니다.
+      </p>
+    </footer>
+  </main>
+  <nav>
+    <div class="wrap">
+      <RouterLink
+        v-for="[url, name, icon] in nav"
+        :to="url"
+        :class="{ selected: route.path === url }"
+        ><component :is="icon" />{{ name }}</RouterLink
+      >
+    </div>
+  </nav>
+  <div v-if="modal" class="overlay" @click.self="modal = false">
+    <section role="dialog">
+      <div class="between">
+        <h2>{{ demo ? "데모 역할 선택" : "내 계정" }}</h2>
+        <button aria-label="닫기" @click="modal = false"><X /></button>
+      </div>
+      <template v-if="demo"
+        ><p>
+          가상 데이터로만 진행하세요. 탭마다 다른 역할로 같은 신청을 확인할 수
+          있어요.
+        </p>
+        <div class="pair flex-wrap">
+          <button v-for="(name, id) in users" @click="choose(String(id))">
+            {{ name }}
+          </button>
+        </div></template
+      >
+      <RouterLink
+        v-if="!demo && actor !== 'guest'"
+        class="btn"
+        to="/admin"
+        @click="modal = false"
+        >관리자 인증</RouterLink
+      >
+      <RouterLink
+        v-if="actor === 'guest'"
+        class="btn"
+        to="/signup"
+        @click="modal = false"
+        >회원가입</RouterLink
+      ><RouterLink
+        v-if="actor === 'guest'"
+        class="btn"
+        to="/login"
+        @click="modal = false"
+        >로그인</RouterLink
+      ><button v-else @click="choose('guest')">로그아웃</button>
+    </section>
+  </div>
+</template>

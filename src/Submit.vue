@@ -1,0 +1,253 @@
+<script setup lang="ts">
+import { computed, ref } from "vue";
+import Upload from "./Upload.vue";
+import { demo } from "./api";
+const props = defineProps<{ view: string; m: any }>();
+const emit = defineEmits(["send"]);
+const alumni = props.m.role === "alumni";
+const info = ref({
+  name: demo ? "김가상" : "",
+  department: demo ? "경영학과" : "",
+  number: demo ? "2026123456" : "",
+  year: "",
+});
+const photo = ref(""),
+  unknown = ref(false);
+const dir = ref(
+  ["오는 길", "귀가"].find(
+    (d) =>
+      !props.m.rows.some(
+        (x: any) => x.direction === d && x.status !== "NEEDS_CHANGES",
+      ),
+  ) || "오는 길",
+);
+const leg = (i = 0) => ({
+  method: i ? "버스" : "기차",
+  route: demo ? (i ? "조치원역 → 학교" : "서울 → 조치원역") : "",
+  won: demo ? (i ? 1500 : 13800) : (null as null | number),
+  photo: "",
+});
+const legs = ref(demo ? [leg(), leg(1)] : [leg()]);
+const amount = computed(() =>
+  Math.min(
+    props.m.cap,
+    legs.value.reduce((n, x) => n + Number(x.won), 0),
+  ),
+);
+const bank = ref(demo ? "가상은행" : ""),
+  holder = ref(demo ? "김가상" : ""),
+  number = ref(demo ? "DEMO-ONLY" : "");
+const incomplete = computed(
+  () =>
+    !demo &&
+    (props.view === "request"
+      ? legs.value.some((x) => !x.photo)
+      : !photo.value),
+);
+function submit() {
+  const files = demo
+    ? []
+    : props.view === "request"
+      ? legs.value.map((x) => x.photo)
+      : [photo.value];
+  if (props.view === "request")
+    emit(
+      "send",
+      "request",
+      {
+        direction: dir.value,
+        legs: legs.value.map(({ method, route, won }) => ({
+          method,
+          route,
+          won,
+        })),
+        account: {
+          bank: bank.value,
+          number: number.value,
+          holder: holder.value,
+        },
+        files,
+      },
+      "/my",
+    );
+  else if (props.view === "verify")
+    emit(
+      "send",
+      "verify",
+      {
+        details: {
+          ...info.value,
+          number: unknown.value ? "" : info.value.number,
+        },
+        files,
+      },
+      "/verify",
+    );
+  else emit("send", "attendance", { files }, "/attendance");
+}
+</script>
+<template>
+  <form autocomplete="off" @submit.prevent="submit" class="stack">
+    <p v-if="demo" class="note">
+      가상 시연 전용입니다. 실제 개인정보나 사진은 입력하지 마세요.
+    </p>
+    <template v-if="view === 'request'">
+      <section>
+        <h2>이동 방향</h2>
+        <div class="pair">
+          <button
+            v-for="d in ['오는 길', '귀가']"
+            type="button"
+            :class="{ primary: dir === d }"
+            @click="dir = d"
+            :disabled="
+              m.rows.some(
+                (x: any) => x.direction === d && x.status !== 'NEEDS_CHANGES',
+              )
+            "
+          >
+            {{ d }}
+          </button>
+        </div>
+        <p>방향별 1회 · 귀가부터 신청할 수 있어요.</p>
+      </section>
+      <section v-for="(l, i) in legs" :key="i">
+        <div class="between">
+          <h2>교통편 {{ i + 1 }}</h2>
+          <button
+            v-if="legs.length > 1"
+            type="button"
+            @click="legs.splice(i, 1)"
+          >
+            삭제
+          </button>
+        </div>
+        <label
+          >교통수단<select v-model="l.method">
+            <option v-for="t in ['기차', '버스', '지하철', '택시']">
+              {{ t }}
+            </option>
+          </select></label
+        >
+        <label
+          >이용 구간<input
+            v-model.trim="l.route"
+            placeholder="서울역 → 조치원역"
+            required
+            minlength="2"
+            maxlength="80"
+        /></label>
+        <label
+          >실결제액 (원)<input
+            v-model.number="l.won"
+            type="number"
+            inputmode="numeric"
+            required
+            min="1"
+            max="99999999"
+        /></label>
+        <b>이용일과 구간이 보이는 결제 영수증</b><Upload v-model="l.photo" />
+      </section>
+      <button
+        v-if="legs.length < 3"
+        type="button"
+        @click="legs.push(leg(legs.length))"
+      >
+        ＋ 교통편 추가 ({{ legs.length }}/3)
+      </button>
+      <section>
+        <h2>본인 명의 수령 계좌</h2>
+        <label
+          >예금주<input
+            required
+            v-model="holder"
+            :readonly="demo"
+            maxlength="30" /></label
+        ><label
+          >은행<input
+            required
+            v-model="bank"
+            :readonly="demo"
+            maxlength="30" /></label
+        ><label
+          >계좌번호<input
+            required
+            v-model="number"
+            :readonly="demo"
+            inputmode="numeric"
+            pattern="[0-9]{6,20}"
+            placeholder="숫자만 입력"
+        /></label>
+        <p>
+          예약 후 동의한 동문 한 명에게만 공개됩니다. 내 요청에서 알림을 확인해
+          주세요.
+        </p>
+      </section>
+      <div class="between">
+        <b>지원 요청액</b>
+        <h2>{{ amount.toLocaleString() }}원</h2>
+      </div>
+    </template>
+    <section v-else-if="view === 'verify'">
+      <h2>{{ alumni ? "졸업" : "학적" }} 증빙</h2>
+      <p>
+        {{
+          alumni
+            ? "졸업증명서 또는 졸업장"
+            : "재학증명서 또는 학교 앱 학적 화면"
+        }}에서 이름·소속·학번·학적은 남기고 주민번호·주소·얼굴·바코드는 가려
+        주세요.
+      </p>
+      <label>이름<input required maxlength="30" v-model="info.name" /></label
+      ><label
+        >소속 학과<input required maxlength="50" v-model="info.department"
+      /></label>
+      <label class="agree" v-if="alumni"
+        ><input type="checkbox" v-model="unknown" />학번을 모르겠습니다</label
+      >
+      <label v-if="unknown"
+        >입학 연도<input
+          required
+          inputmode="numeric"
+          pattern="[0-9]{4}"
+          v-model="info.year"
+      /></label>
+      <label v-else
+        >학번<input
+          required
+          inputmode="numeric"
+          pattern="[0-9]{6,14}"
+          v-model="info.number"
+      /></label>
+      <Upload v-model="photo" />
+    </section>
+    <section v-else>
+      <h2>현장 사진의 상세 화면을 올려 주세요</h2>
+      <p>
+        귀가 후에도 가능합니다. 갤러리에서 행사 표지가 나온 사진을 열고 위로
+        쓸어 올리거나 ⓘ를 누르세요.
+      </p>
+      <div class="note">
+        사진과 함께 촬영 날짜·시각 및 촬영 장소가 모두 보이도록 캡처하세요. 다른
+        사람의 얼굴과 무관한 위치 정보는 가려 주세요.
+      </div>
+      <Upload v-model="photo" />
+      <p>
+        실시간 위치를 요청하지 않습니다. 운영자가 행사 시간과 장소를 대조합니다.
+      </p>
+    </section>
+    <label class="agree"
+      ><input required type="checkbox" /><span
+        ><RouterLink to="/privacy" target="_blank"
+          >개인정보 처리 안내</RouterLink
+        >를 확인하고
+        {{
+          view === "attendance" ? "사진에 표시된 촬영 시간·위치를 포함한 " : ""
+        }}심사 자료 수집·이용에 동의합니다.</span
+      ></label
+    >
+    <button class="primary" :disabled="incomplete">
+      {{ view === "request" ? "교통비 신청하기" : "심사 요청하기" }}
+    </button>
+  </form>
+</template>
