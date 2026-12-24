@@ -662,3 +662,176 @@ test("학년 화면의 80점대 이름은 두 번째 모델의 성명 전체와 
   const different = text.replace("시각", "산업");
   assert.match(check(portalRead(different), {}, different).issue, /학과/);
 });
+
+test("KUPID 제목·버튼이 일부 잘려도 고유 배치와 신원·과정은 대조합니다", () => {
+  const mobile = portal.replace("4학기", "2학년");
+  const layout = {
+    grade: "2학년",
+    desktop: false,
+    name: portalRead("홍길동"),
+    digits: portalRead("2016123456"),
+    original: portalRead("2016123456"),
+    status: portalRead("재학"),
+  };
+  function check(text, change = {}, best = text, other = text) {
+    return screen(student, [
+      {
+        ...portalRead(text),
+        variants: [portalRead(text), portalRead(other)],
+        academicBest: portalRead(best),
+        portal: { ...layout, ...change },
+      },
+    ]).issue;
+  }
+  const cropped = mobile.slice(mobile.indexOf("학적정보"));
+  assert.equal(check(cropped), "");
+  assert.equal(check(mobile.replace("개인정보변경", "")), "");
+  assert.ok(check(cropped.replace("개인정보변경", "")));
+  assert.ok(check(cropped.replace("학적정보", "")));
+  assert.ok(check(cropped.replace("학사과정", "석사과정")));
+  assert.ok(check(cropped, { digits: portalRead("2016123457") }));
+  assert.equal(
+    check(cropped.replace("2학년", "4학기"), { grade: "4학기" }),
+    "",
+  );
+  for (const tail of [
+    "졸업일자 -",
+    "졸업년도/학기 – 졸업일자 : -",
+    "졸업일자",
+  ]) {
+    assert.equal(check(mobile + "\n" + tail), "");
+    assert.equal(verifyPortal(portalRead(portal + "\n" + tail)).issue, "");
+  }
+  for (const tail of [
+    "졸업일자 2025-02-01",
+    "졸업년도/학기 2025 / 1 졸업일자 -",
+    "졸업",
+    "졸업일자 -\n2024.02.01",
+  ]) {
+    assert.ok(check(mobile + "\n졸업일자 -", {}, mobile, mobile + "\n" + tail));
+  }
+  const fused = mobile.replace("홍길동 남", "홍길동남");
+  const merged = { name: portalRead("홍길동남") };
+  assert.equal(check(fused, merged, mobile), "");
+  assert.ok(check(fused, merged));
+  assert.ok(check(fused, merged, mobile.replace("홍길동", "홍길순")));
+  assert.ok(check(fused, merged, mobile.replace("2016123456", "2016123457")));
+  assert.ok(check(fused, { name: portalRead("홍길동수") }, mobile));
+  assert.equal(verifyPortal(portalRead(fused), portalRead(mobile)).issue, "");
+  assert.ok(verifyPortal(portalRead(fused)).issue);
+});
+
+test("졸업증명서와 KUPID의 학과·전공 표기를 통일하고 부분 문자열은 제외합니다", () => {
+  const grad = (department, field) => {
+    const r = portalRead(
+      "고려대학교 졸업증명서\n성명 홍길동\n" + field + "\n입학일자 2020년",
+    );
+    return verifyPortal(r, r, r, undefined, {
+      kind: "verify",
+      details: { role: "alumni", name: "홍길동", department },
+    }).issue;
+  };
+  for (const sep of ["·", ".", "ㆍ", "/", "／", ""]) {
+    const field = "예술" + sep + "문화학부 시각디자인전공";
+    const text = portalRead(portal.replace("경영학과(경영)", field));
+    for (const department of [
+      "예술문화학부",
+      "예술·문화학부",
+      "시각디자인학과",
+      "시각디자인",
+    ]) {
+      assert.equal(grad(department, "소 속 가상대학 " + field), "");
+      assert.equal(
+        verifyPortal(text, text, text, undefined, {
+          ...student,
+          details: { ...student.details, department },
+        }).issue,
+        "",
+      );
+    }
+    for (const bad of [
+      "디자인",
+      "시각",
+      "예술",
+      "문화학부",
+      "시각예술학과",
+      "다른학부 시각디자인전공",
+    ])
+      assert.ok(grad(bad, "소속 가상대학 " + field));
+  }
+  assert.equal(grad("가상학과", "제 1 전 공 가상 [가상학사]"), "");
+  assert.ok(grad("경영학과", "소속 국제경영학과"));
+  assert.ok(grad("경영학과", "소속 시각디자인전공\n담당자 경영학과"));
+});
+
+test("상단 시계가 함께 찍혀도 촬영일 옆 시각만 사용하고 모호하면 보류합니다", () => {
+  const check = (t) => screen({ kind: "attendance" }, [scan(t)]).issue;
+  const tag = "총학생회 행사 고려대학교 세종캠퍼스 테니스장 촬영 ";
+  const t = "2026년 12월 27일 (일) 오전 9:00";
+  assert.equal(check("08:30 LTE 50%\n" + tag + t), "");
+  assert.equal(check("10:12 " + tag + "2026.12.27 10:00"), "");
+  assert.equal(check("14:00\n" + tag + "2026.12.28 06:00"), "");
+  for (const bad of [
+    "10:00\n" + tag + "2026.12.27 08:59",
+    "10:00\n" + tag + "2026.12.27",
+    "10:00\n" + tag + "2026.12.28 06:01",
+    "10:00\n" + tag + t + " 11:00",
+    "10:00\n" + tag + t + " 2025.12.27",
+    tag + "08:00\n" + t,
+    "10:00\n" + tag + "12월 27일 12:30",
+    "10:00\n" + tag.replace("테니스장", "") + t,
+  ])
+    assert.ok(check(bad), bad);
+});
+
+test("결제총액과 환불 규정 제목을 인식하고 실제 환불·취소는 계속 보류합니다", () => {
+  const leg = {
+    route: "서울 → 조치원",
+    method: "기차",
+    paidAt: "2026-12-26T12:00",
+    won: 12000,
+  };
+  const text =
+    "기차 서울 조치원 결제일 2026.12.26 승차일 2026.12.27 이용완료 결제총액 12,000원 승인번호 123456";
+  const check = (t) =>
+    screen({ kind: "request", details: { status: "REVIEW", legs: [leg] } }, [
+      scan(t),
+    ]).issue;
+  for (const header of [
+    "환불규정",
+    "환불 규정 안내",
+    "취소 및 환불 안내",
+    "환불 정책 보기",
+    "취소/환불 규정",
+    "취소 규정 >",
+  ]) {
+    assert.equal(check(text + " " + header), "");
+    assert.equal(
+      check(text.replace("결제총액", "총 결제액") + "\n" + header),
+      "",
+    );
+    for (const bad of [
+      "환불 완료",
+      "부분환불",
+      "취소완료",
+      "승인 취소",
+      "환불금액 5,000원",
+      "반환 완료",
+      "환불 예정",
+      "취소 요청",
+      "결제 취소 안내",
+      "전액 환불 안내",
+      "부분 환불 안내",
+      "환불 안내 3,000원",
+    ])
+      assert.ok(check(text + "\n" + header + "\n" + bad), bad);
+  }
+  for (const t of [
+    text.replace("12,", "11,"),
+    text.replace("이용완료", ""),
+    text.replace(" 승인번호 123456", ""),
+    text + " 결제금액 12000원",
+    text.replace("서울", "부산"),
+  ])
+    assert.ok(check(t + " 환불규정"));
+});

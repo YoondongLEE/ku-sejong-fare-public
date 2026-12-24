@@ -7,6 +7,25 @@ from worker.service import portal_layout, graduation_page, name_crops, read_jpeg
 
 
 class NameRows(unittest.TestCase):
+    @patch("worker.service.recognize")
+    def test_gallery_and_receipt_rows(self, ocr):
+        data = b'\xff\xd8\xff'
+        text = "서울 - 세종\n운행 완료\n결제총액 15,000원"
+        good = dict(text=text, confidence=91)
+        ocr.return_value = good
+        self.assertEqual(read_jpeg(data), good)
+        ocr.assert_called_once_with(data, 6)
+        weak = dict(text=text, confidence=86)
+        sparse = dict(text=text.replace('-', '→'), confidence=90)
+        ocr.side_effect = [weak, sparse]
+        self.assertEqual(read_jpeg(data), sparse)
+        ocr.assert_called_with(data, 11)
+        for changed in (text + " 환불", text + " 취소", text.replace("15,", "16,"),
+                        text.replace("15,", "-15,"), text.replace("완료", "예정"),
+                        text + " 08:59"):
+            ocr.side_effect = [dict(text=changed, confidence=86), sparse]
+            self.assertLess(read_jpeg(data)['confidence'], 88)
+
     def setUp(self):
         self.page = Image.new("L", (800, 920), 255)
         draw = ImageDraw.Draw(self.page)

@@ -278,55 +278,76 @@ def portal_layout(gray, rows):
 def read_jpeg(data, certificate=False):
     if not data.startswith(b'\xff\xd8\xff') or len(data) > 850000:
         raise ValueError()
-    anchors = [] if certificate else None
-    result = recognize(data, scored=certificate, anchors=anchors)
-    if certificate:
-        # Only one evidence image. Never combine applicants or independent files.
-        gray = enhanced(data)
+    if not certificate:
+        # Preserve row order in gallery details and transaction histories.
+        # Sparse mode can recover text separated by icons, but never let it
+        # override a conflicting amount, time, refund or travel status.
+        rows = recognize(data, 6)
+        if not rows['text'] or rows['confidence'] >= 88:
+            return rows
+        sparse = recognize(data, 11)
+
+        def content(scan):
+            text = ''.join(scan['text'].split())
+            # Ignore only a route separator (occasionally read as a stray
+            # consonant) between Korean words. Preserve numeric punctuation.
+            return re.sub(r'(?<=[가-힣])[→>ㄱ-ㅎ-](?=[가-힣])', '', text)
+
+        if sparse['confidence'] >= 88 and content(sparse) == content(rows):
+            return sparse
+        return rows
+    return read_certificate(data)
+
+
+def read_certificate(data):
+    anchors = []
+    result = recognize(data, scored=True, anchors=anchors)
+    # Only one evidence image. Never combine applicants or independent files.
+    gray = enhanced(data)
+    with Image.open(io.BytesIO(data)) as source:
+        ratio = gray.height / source.height
+    original_anchors = [tuple(round(n * ratio) for n in box) for box in anchors]
+    anchors = original_anchors.copy()
+    corrected = png(gray)
+    rows = []
+    result['variants'] = [recognize(corrected, 6, True, anchors),
+                          recognize(corrected, 11, True, anchors, layout=rows)]
+    # KUPID has no 성명 label. Use a second language model for its
+    # basic-information block without sending applicant input to OCR.
+    texts = [''.join(p['text'].split()) for p in [result, *result['variants']]]
+    if any('학적정보' in text and '기본정보' in text for text in texts) or (
+            any(re.search('학과[/／]?전공', t) for t in texts)
+            and any('개인정보변경' in t for t in texts)):
+        # PSM 3 reorders sparse mobile layouts into columns. Keep the
+        # unscaled text and use the same row layout for the high-accuracy pass.
+        result.update(recognize(data, 6, True))
+        result['academicBest'] = recognize(corrected, 6, True, lang='kor_best')
+        layout = portal_layout(gray, rows)
+        if layout:
+            result['portal'] = layout
+        return result
+    if graduation_page(texts):
+        # Clipping midtones can erase thin strokes. Use the native scale
+        # for sparse headings and the enlarged image for small body text.
         with Image.open(io.BytesIO(data)) as source:
-            ratio = gray.height / source.height
-        original_anchors = [tuple(round(n * ratio) for n in box) for box in anchors]
-        anchors = original_anchors.copy()
-        corrected = png(gray)
-        rows = []
-        result['variants'] = [recognize(corrected, 6, True, anchors),
-                              recognize(corrected, 11, True, anchors, layout=rows)]
-        # KUPID has no 성명 label. Use a second language model for its
-        # basic-information block without sending applicant input to OCR.
-        texts = [''.join(p['text'].split()) for p in [result, *result['variants']]]
-        if any('학적정보' in text and '기본정보' in text for text in texts) or (
-                any(re.search('학과[/／]?전공', t) for t in texts)
-                and any('개인정보변경' in t for t in texts)):
-            # PSM 3 reorders sparse mobile layouts into columns. Keep the
-            # unscaled text and use the same row layout for the high-accuracy pass.
-            result.update(recognize(data, 6, True))
-            result['academicBest'] = recognize(corrected, 6, True, lang='kor_best')
-            layout = portal_layout(gray, rows)
-            if layout:
-                result['portal'] = layout
-            return result
-        if graduation_page(texts):
-            # Clipping midtones can erase thin strokes. Use the native scale
-            # for sparse headings and the enlarged image for small body text.
-            with Image.open(io.BytesIO(data)) as source:
-                native = source.convert('L')
-            gray = native.resize(gray.size, Image.Resampling.LANCZOS)
-            anchors = original_anchors
-            block = recognize(png(gray), 6, True, anchors)
-            sparse = recognize(png(native), 11, True)
-            result['variants'] = [block, sparse]
-        focused = {}
-        if not anchors:
-            hit = spaced_label(gray)
-            if hit:
-                box, end = hit
-                anchors = [box]
-                gray = gray.crop((0,0,end,gray.height))
-        for kind, crop in name_crops(gray, anchors):
-            mode = 13 if kind in ("word", "normal") else 7
-            focused[kind] = [recognize(crop, mode, True, lang=lang)
-                             for lang in ('kor', 'kor_best')]
-        result['focus'] = focused
+            native = source.convert('L')
+        gray = native.resize(gray.size, Image.Resampling.LANCZOS)
+        anchors = original_anchors
+        block = recognize(png(gray), 6, True, anchors)
+        sparse = recognize(png(native), 11, True)
+        result['variants'] = [block, sparse]
+    focused = {}
+    if not anchors:
+        hit = spaced_label(gray)
+        if hit:
+            box, end = hit
+            anchors = [box]
+            gray = gray.crop((0,0,end,gray.height))
+    for kind, crop in name_crops(gray, anchors):
+        mode = 13 if kind in ("word", "normal") else 7
+        focused[kind] = [recognize(crop, mode, True, lang=lang)
+                         for lang in ('kor', 'kor_best')]
+    result['focus'] = focused
     return result
 
 

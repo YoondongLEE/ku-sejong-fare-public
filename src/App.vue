@@ -671,6 +671,10 @@ onMounted(async () => {
       <template v-else
         ><p class="note" v-if="status === 'NEEDS_CHANGES'">
           보완 요청 · {{ page === "verify" ? m.reason : m.feedback }}
+          <template v-if="page === 'verify'">
+            <br />보완한 내용이 보이도록 새로 캡처해 제출합니다. 이전과 같은
+            파일은 중복으로 처리될 수 있습니다.
+          </template>
         </p>
         <Submit :key="actor + page" :view="page" :m="m" @send="send"
       /></template>

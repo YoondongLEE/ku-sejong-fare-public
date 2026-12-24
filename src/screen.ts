@@ -4,15 +4,44 @@ const compact = (s: string) => s.normalize("NFC").replace(/\s/g, "");
 const issue = (issue: string): Verdict => ({ issue });
 export function inWindow(text: string) {
   const dates = [
-    ...text.matchAll(/2026\s*[년.\/-]\s*12\s*[월.\/-]\s*(\d{1,2})(?!\d)/g),
+    ...text.matchAll(
+      /(?<!\d)(\d{4})\s*[년.\/-]\s*(\d{1,2})\s*[월.\/-]\s*(\d{1,2})(?!\d)/g,
+    ),
   ];
   const times = [
     ...text.matchAll(
       /(?<![\d:])(?:(오전|오후)\s*)?(\d{1,2})\s*:\s*([0-5]\d)(?::([0-5]\d))?(?![\d:])/g,
     ),
   ];
-  if (dates.length !== 1 || times.length !== 1) return false;
-  const day = Number(dates[0][1]);
+  if (dates.length !== 1 || dates[0][1] !== "2026" || dates[0][2] !== "12")
+    return false;
+  const date = dates[0];
+  // Ignore a leading phone clock only if the second time is tied to
+  // the full capture date. Two times inside the photo details are ambiguous.
+  if (times.length === 2) {
+    const [clock, capture] = times;
+    const dateEnd = date.index! + date[0].length;
+    const header = text.slice(0, clock.index);
+    const between = text.slice(clock.index! + clock[0].length, date.index);
+    if (
+      header.trim() ||
+      clock[4] ||
+      clock.index! >= date.index! ||
+      !/(촬영|사진\s*정보|상세\s*정보)/u.test(between) ||
+      capture.index! < dateEnd ||
+      !/^[일\s.,()월화수목금토요·-]{0,24}$/u.test(
+        text.slice(dateEnd, capture.index),
+      )
+    )
+      return false;
+    times.shift();
+  }
+  if (
+    times.length !== 1 ||
+    (times[0].index! < date.index! && !text.slice(0, times[0].index).trim())
+  )
+    return false;
+  const day = Number(date[3]);
   const [, period, h, m, sec] = times[0];
   let hour = Number(h);
   if (period) {
@@ -64,11 +93,28 @@ function receiptDate(leg: any, text: string) {
   const h = time[1] ? (hour % 12) + 12 : hour;
   return h >= 20 && h <= 23 && expected.slice(11) === h + ":" + time[3];
 }
+// Only standalone policy links/headings are neutral. Leave every other
+// cancellation, refund, and partial refund reference in the status check.
+function receiptStatus(raw: string) {
+  // "결제 취소 안내" or "부분 환불 안내" can be a transaction notice.
+  if (
+    /(?:결제|승인|카드|부분|일부|전체|전액|거래|예약|신청)(?:취소|환불)안내/u.test(
+      compact(raw),
+    )
+  )
+    return compact(raw);
+  return compact(
+    raw.replace(
+      /(^|[\s|·])(?:취소\s*(?:및|[\/·ㆍ])\s*환불|환불|취소)\s*(?:(?:규정|정책)(?:\s*안내)?|안내)(?:\s*보기)?(?=[ \t]*(?:\r?$|[>›»]))/gmu,
+      "$1",
+    ),
+  );
+}
 // Only an explicit completed journey qualifies. A payment or a boarding pass alone is insufficient.
-function used(leg: any, text: string, now: number) {
+function used(leg: any, text: string, status: string, now: number) {
   if (
     /취소|환불|반환|미결제|대기|예정|거절|견본|미탑승|미사용|미이용|미승차|미완료|완료전|완료후|완료시(?!내버스)|완료예|완료아님|완료되지|완료하지|완료안됨|탑승수속|체크인/.test(
-      text,
+      status,
     )
   )
     return false;
@@ -188,15 +234,15 @@ function focusedName(focus: NonNullable<Scan["focus"]>, name: string) {
   return { matches, conflict, label };
 }
 
-// Only a separator between Hangul syllables can stand for a middle dot.
-// Preserve the length so text offsets still refer to the same OCR scores.
-function departmentDots(value: string) {
-  return value.replace(/(?<=[가-힣])[.．ㆍ•・･](?=[가-힣])/gu, "·");
+// Normalize only for comparisons. Keep the OCR text intact for scoring.
+function departmentKey(value: string) {
+  return value.replace(/(?<=[가-힣])[·.．ㆍ•・･/／](?=[가-힣])/gu, "");
 }
 
 // Match complete names for every department. Both "학과" and "과" are
 // possible endings: the 학 in 공학과 can be part of the program name.
 function subjectForms(part: string) {
+  part = departmentKey(part);
   const forms = new Set([part]);
   for (const suffix of ["전공", "학과", "과", "학부"]) {
     if (part.endsWith(suffix) && part.length >= suffix.length + 2)
@@ -216,7 +262,8 @@ function departmentPart(value: string, department: string) {
   const faculty = parts?.[1] ?? value;
   if (parts && matches(faculty + parts[2])) return value;
   const college = typed.match(/^[가-힣]{2,12}대학(.{2,}(?:학부|학과))$/u);
-  if (college && college[1] === faculty) return faculty;
+  if (college && departmentKey(college[1]) === departmentKey(faculty))
+    return faculty;
   if (matches(faculty)) return faculty;
   // Two explicitly different department names are not aliases just
   // because an unqualified parenthetical abbreviation happens to match.
@@ -229,6 +276,64 @@ function departmentPart(value: string, department: string) {
   )
     return;
   if (parts && matches(parts[2])) return parts[2];
+}
+
+// Match complete fields on graduation certificates. Retain the original
+// offsets of the faculty and major, including when the college precedes them.
+function alumniDepartments(
+  s: string,
+  ends: Set<number>,
+  department: string,
+  name: string,
+  record: (field: "학과", index: number, length: number) => void,
+) {
+  let start = 0;
+  for (const end of ends) {
+    const line = s.slice(start, end);
+    const base = start;
+    start = end;
+    const label =
+      /(?:소속|학과[\/／]전공|제[12]전공|전공명|학과명|학과[:：]|전공[:：])[:：]?/u.exec(
+        line,
+      );
+    let from = label ? label.index + label[0].length : 0;
+    if (!label) {
+      // Some OCR modes join a standalone department row to the previous one.
+      const header = line.match(/^(?:.*졸업증명서)?(?:성명[:：]?)?/u)![0];
+      from = header.length;
+      if (/성명[:：]?$/.test(header) && line.startsWith(name, from))
+        from += name.length;
+      from += line.slice(from).match(/^학번(?:19|20)\d{8}/)?.[0].length ?? 0;
+    }
+    const value = line
+      .slice(from)
+      .split(
+        /입학일|졸업일|학위등록|학위종별|생년월일|성명|제[12]전공|[\[【]/u,
+        1,
+      )[0];
+    if (
+      !value ||
+      value.length > 80 ||
+      (!label && !/(?:학과|학부|전공|과)[)）]?$/.test(value))
+    )
+      continue;
+    const college = value.match(/^[가-힣]{2,16}대학(?=.{2,})/u)?.[0];
+    for (const candidate of college
+      ? [value, value.slice(college.length)]
+      : [value]) {
+      const part = departmentPart(candidate, department);
+      if (part)
+        record(
+          "학과",
+          base +
+            from +
+            value.length -
+            candidate.length +
+            candidate.indexOf(part),
+          part.length,
+        );
+    }
+  }
 }
 
 // For a weaker grade-layout name, require a second model to read the same
@@ -288,7 +393,12 @@ function gradeRecord(
     return issue("학적정보 배치 판독 확인 필요");
   if (!/^(재학|휴학|수료|초과학기|졸업유예|학사학위취득유예)$/.test(status.s))
     return issue("학부 학적 상태 확인 필요");
-  if (person.s !== name) return issue("KUPID 확인 필요 · 성명 불일치");
+  const joinedGender =
+    person.s.length === name.length + 1 &&
+    person.s.startsWith(name) &&
+    /[남여]$/u.test(person.s);
+  if (person.s !== name && !joinedGender)
+    return issue("KUPID 확인 필요 · 성명 불일치");
   const validNumber = /^(19|20)\d{8}$/;
   if (
     validNumber.test(original.s) &&
@@ -305,7 +415,8 @@ function gradeRecord(
     degreeScore = -1,
     school = -1,
     title = -1,
-    change = false;
+    change = false,
+    basic = false;
   const majors: { value: string; scores: number[] }[] = [];
   const score = (
     v: NonNullable<ReturnType<typeof scoredText>>,
@@ -316,11 +427,13 @@ function gradeRecord(
     if (!v) continue;
     const s = v.s;
     if (s.includes("개인정보변경")) change = true;
+    const basicIndex = s.indexOf("기본정보");
+    if (basicIndex >= 0 && score(v, basicIndex, 4) >= minimum) basic = true;
     const heading = s.match(/학사행정|KUPID|ams\.korea\.ac\.kr/i);
     const index = s.indexOf("학적정보");
+    if (index >= 0) title = Math.max(title, score(v, index, 4));
     if (heading && index > heading.index!) {
       school = Math.max(school, score(v, heading.index!, heading[0].length));
-      title = Math.max(title, score(v, index, 4));
     }
     for (const m of s.matchAll(
       /\d{1,2}학(?:년|기)(재학|휴학|수료|초과학기|졸업유예|학사학위취득유예)(?!연한)/g,
@@ -330,8 +443,8 @@ function gradeRecord(
   }
   for (const v of program ? [program] : pages) {
     if (!v) continue;
-    const m = departmentDots(v.s).match(
-      /학과[\/／]?전공[:：]?([^:：]{1,80}?)과정[:：]?(학부학사과정|학사과정|학부과정|학부)(?=주민등록번호|지도교수|은행명|계좌번호|$|[^가-힣])/,
+    const m = v.s.match(
+      /학과[\/／]?전공[:：]?([^:：]{1,80}?)과정[:：]?(학부학사과정|학사과정|학부과정|학부)(?=주민등록번호|지도교수|은행명|계좌번호|졸업일자|졸업[년연]|입학사항|$|[^가-힣])/,
     );
     if (!m) continue;
     const offset = m.index! + m[0].length - m[2].length;
@@ -376,13 +489,16 @@ function gradeRecord(
       );
     });
   const missing = [];
-  if (!change) missing.push("기본정보 배치");
-  if (!p.desktop && (school < minimum || title < minimum))
+  if (!change && !basic) missing.push("기본정보 배치");
+  if (
+    !p.desktop &&
+    (title < minimum || (school < minimum && !(basic && change)))
+  )
     missing.push("학사행정·학적정보");
   if (!number) missing.push("학번");
   const nameScore = minimumScore(person);
   if (
-    nameScore < minimum &&
+    (nameScore < minimum || joinedGender) &&
     !(
       nameScore >= agreedNameMinimum &&
       number &&
@@ -428,25 +544,20 @@ function academicRecord(name: string, department: string, scan: Scan): Verdict {
     (typeof portal.grade !== "string" ||
       portal.grade.endsWith("학년") ||
       portal.desktop ||
-      !readings.some((r) => compact(r.text).includes("기본정보")));
-  // The desktop history table contains graduation labels even for first
-  // years. Ignore empty headings only, never a filled year/date or status.
+      !readings.some((r) => compact(r.text).includes("기본정보")) ||
+      !readings.some((r) =>
+        /학사행정|KUPID|ams\.korea\.ac\.kr/i.test(compact(r.text)),
+      ));
+  // Empty history fields can appear on either layout. Never strip a
+  // populated date, or let one reading erase another reading's evidence.
   const emptyHistory =
-    /졸업(?:년|연)도?[\/／]?학기[-–—ㅡ_]*졸업일자[-–—ㅡ_]*$/u;
-  const blankGraduation =
-    byGrade &&
-    portal.desktop &&
-    readings.some((r) => emptyHistory.test(compact(r.text)));
+    /(?:졸업(?:년|연)도?[\/／]?학기[:：]?[-–—ㅡ_]*)?졸업일자[:：]?[-–—ㅡ_]*$/u;
   let nameConflict = false;
   for (const [passIndex, pass] of readings.entries()) {
     const parsed = scoredText(pass);
     if (!parsed) return issue("학적정보 판독 정보 확인 필요");
     const { s, scores } = parsed;
-    const checked = blankGraduation
-      ? s
-          .replace(/졸업(?:년|연)도?[\/／]?학기(?=[^0-9]{0,8}$)/u, "")
-          .replace(/졸업일자[^0-9]{0,2}$/u, "")
-      : s;
+    const checked = s.replace(emptyHistory, "");
     if (/대학원|석사|박사|석[·ㆍ.]?박|수료후연구/.test(s))
       return issue("대학원 과정 · 학부생만 신청 가능");
     if (
@@ -526,6 +637,14 @@ function academicRecord(name: string, department: string, scan: Scan): Verdict {
         const model = passIndex === 3 ? 1 : 0;
         names[model] = Math.max(names[model], score(start, name.length));
       } else if (
+        line.length === name.length + 1 &&
+        line.startsWith(name) &&
+        /[남여]$/u.test(line)
+      ) {
+        // A fused suffix alone cannot distinguish a gender from a last
+        // syllable. Require a separate, complete name in another reading.
+        continue;
+      } else if (
         /^[가-힣]{2,6}$/.test(full) &&
         start === basic + 4 &&
         score(start, full.length) >= agreedNameMinimum
@@ -549,11 +668,11 @@ function academicRecord(name: string, department: string, scan: Scan): Verdict {
     if (!dept) continue;
     const program = body.slice(dept.index! + dept[0].length);
     const degree = program.match(
-      /^(?:학부학사과정|학사과정|학부과정|학부)(?=주민등록번호|지도교수|은행명|계좌번호|$|[^가-힣])/,
+      /^(?:학부학사과정|학사과정|학부과정|학부)(?=주민등록번호|지도교수|은행명|계좌번호|졸업일자|졸업[년연]|입학사항|$|[^가-힣])/,
     );
     if (degree)
       mark("학사과정", idEnd + dept.index! + dept[0].length, degree[0].length);
-    const value = departmentDots(dept[1]);
+    const value = dept[1];
     const valueStart = idEnd + dept.index! + dept[0].indexOf(dept[1]);
     const part = departmentPart(value, department);
     if (part) mark("학과", valueStart + value.indexOf(part), part.length);
@@ -597,7 +716,7 @@ function certificate(d: any, scan: Scan, legacy = false): Verdict {
     return issue("증명서 판독 정보 확인 필요");
   if (student) {
     if (d.proof !== "kupid") return issue("KUPID 학적정보 재제출 필요");
-    return academicRecord(name, departmentDots(department), scan);
+    return academicRecord(name, department, scan);
   }
   const fields = { 학교: -1, 증명서: -1, 이름: -1, 학과: -1 };
   let nameMinimum = minimum;
@@ -633,7 +752,7 @@ function certificate(d: any, scan: Scan, legacy = false): Verdict {
         record(field, i, value.length);
     }
     literal("학교", "고려대학교");
-    literal("학과", department);
+    alumniDepartments(s, lineEnds, department, name, record);
     for (const m of s.matchAll(
       /졸업증명서|재학증명서|휴학증명서|수료증명서|졸업유예증명서|학사학위취득유예확인서/g,
     )) {
@@ -720,8 +839,7 @@ export function screen(q: any, scans: Scan[], now = Date.now()): Verdict {
     return certificate(q.details, scans[0]);
   if (!scans.length || scans.some((x) => !(x.confidence >= minimum) || !x.text))
     return issue("판독 신뢰도 부족");
-  const all = scans.map((s) => compact(s.text)),
-    s = all[0],
+  const s = compact(scans[0].text),
     d = q.details;
   if (q.kind === "verify" && scans.length === 1) {
     const { text, confidence } = scans[0];
@@ -755,6 +873,10 @@ export function screen(q: any, scans: Scan[], now = Date.now()): Verdict {
     scans.length !== d.legs.length
   )
     return issue("증빙 구성 확인 필요");
+  const all = scans.map(({ text }) => ({
+    text: compact(text),
+    status: receiptStatus(text),
+  }));
   for (const leg of d.legs) {
     const ends = compact(leg.route).split(/→|->|~|에서/);
     if (
@@ -763,10 +885,12 @@ export function screen(q: any, scans: Scan[], now = Date.now()): Verdict {
       ends[0] === ends[1]
     )
       return issue("출발지·도착지 확인 필요");
-    const matches = all.flatMap((t, i) => {
-      if (!receiptDate(leg, t) || !used(leg, t, now)) return [];
+    const matches = all.flatMap(({ text: t, status }, i) => {
+      if (!receiptDate(leg, t) || !used(leg, t, status, now)) return [];
       const prices = [
-        ...t.matchAll(/(?:결제금액|승인금액|실결제액)[:：₩]?([\d,]+)원/g),
+        ...t.matchAll(
+          /(?:결제금액|결제총액|총결제액|승인금액|실결제액)[:：₩]?([\d,]+)원/g,
+        ),
       ];
       const transport =
         leg.method === "기차"
