@@ -1,5 +1,4 @@
 // Never trust OCR output from an applicant. Run only on retrieved evidence.
-type Scan = { text: string; confidence: number };
 type Verdict = { issue: string; checkNumber?: string };
 const compact = (s: string) => s.normalize("NFC").replace(/\s/g, "");
 const issue = (issue: string): Verdict => ({ issue });
@@ -93,9 +92,133 @@ function used(leg: any, text: string, now: number) {
     trip <= today
   );
 }
+// Token scores come only from the authenticated worker. Every reading is of
+// the same file. Never join partial strings from different readings.
+type Reading = { text: string; confidence: number; scores?: number[] };
+type Scan = Reading & { variants?: Reading[] };
+const minimum = 88;
+
+function certificate(d: any, scan: Scan): Verdict {
+  if (!d?.known || !d.name || !d.department)
+    return issue("학번 또는 소속 확인 필요");
+  if (!["student", "alumni"].includes(d.role))
+    return issue("학적 상태 확인 필요");
+  const name = compact(d.name),
+    department = compact(d.department);
+  if (
+    !name ||
+    !department ||
+    !Array.isArray(scan.variants) ||
+    scan.variants.length !== 2
+  )
+    return issue("증명서 판독 정보 확인 필요");
+  const fields = { 학교: -1, 증명서: -1, 이름: -1, 학과: -1, 학번: -1 };
+  const ids = new Set<string>();
+  const titles = new Set<string>();
+  for (const pass of [scan, ...scan.variants]) {
+    if (
+      typeof pass?.text !== "string" ||
+      pass.text.length > 12000 ||
+      !Array.isArray(pass.scores) ||
+      pass.scores.some((x) => !Number.isFinite(x) || x < 0 || x > 100)
+    )
+      return issue("증명서 판독 정보 확인 필요");
+    const words = pass.text.match(/\S+/g) ?? [];
+    if (words.length !== pass.scores.length)
+      return issue("증명서 판독 정보 확인 필요");
+    let s = "";
+    const lineEnds = new Set<number>();
+    let offset = 0;
+    for (const line of pass.text.split("\n")) {
+      offset += compact(line).length;
+      lineEnds.add(offset);
+    }
+    const scores: number[] = [];
+    for (const [i, word] of words.entries()) {
+      const normalized = compact(word);
+      s += normalized;
+      for (let j = 0; j < normalized.length; j++) scores.push(pass.scores[i]);
+    }
+    if (
+      /제적|수료|자퇴|견본|예시|샘플|미납|졸업예정|발급취소|사본확인용/.test(s)
+    )
+      return issue("증명서 원본 확인 필요");
+    function record(field: keyof typeof fields, index: number, length: number) {
+      const values = scores.slice(index, index + length);
+      const score = values.reduce((a, b) => a + b, 0) / length;
+      fields[field] = Math.max(fields[field], score);
+    }
+    function literal(field: keyof typeof fields, value: string) {
+      for (
+        let i = s.indexOf(value);
+        i >= 0;
+        i = s.indexOf(value, i + value.length)
+      )
+        record(field, i, value.length);
+    }
+    literal("학교", "고려대학교");
+    literal("학과", department);
+    for (const m of s.matchAll(
+      /졸업증명서|재학증명서|휴학증명서|졸업유예증명서/g,
+    )) {
+      titles.add(m[0]);
+      if (titles.size > 1 || (m[0] === "졸업증명서") !== (d.role === "alumni"))
+        return issue("학적 상태 불일치");
+      record("증명서", m.index!, m[0].length);
+    }
+    const numbers = [...s.matchAll(/학번[:：]?(\d{6,14})(?!\d)/g)];
+    for (const m of numbers) {
+      ids.add(m[1]);
+      if (numbers.length > 1 || ids.size > 1)
+        return issue("학번 판독 결과 불일치");
+      record("학번", m.index! + m[0].length - m[1].length, m[1].length);
+    }
+    const labels = [...s.matchAll(/(?:성명|이름)[:：]?/g)];
+    if (labels.length > 1) return issue("성명 중복 확인 필요");
+    for (const m of labels) {
+      const start = m.index! + m[0].length;
+      const rest = s.slice(start + name.length);
+      const boundary =
+        /^(?:$|[^\p{L}\p{N}]|학번|소속|학과|생년|주민|성별|전공|대학|학위|입학|졸업|국적|주소|학적|발급번호|증서번호)/u;
+      if (
+        s.startsWith(name, start) &&
+        (lineEnds.has(start + name.length) || boundary.test(rest))
+      )
+        record("이름", start, name.length);
+      else if (
+        scores.length >= start + name.length &&
+        scores.slice(start, start + name.length).every((x) => x >= minimum)
+      )
+        return issue("성명 불일치 확인 필요");
+    }
+  }
+  const missing = [],
+    weak = [];
+  for (const [key, value] of Object.entries(fields)) {
+    if (value < 0) missing.push(key);
+    else if (value < minimum) weak.push(key + "(" + Math.floor(value) + "점)");
+  }
+  return missing.length || weak.length
+    ? issue(
+        [
+          missing.length ? "확인 필요 · " + missing.join(", ") : "",
+          weak.length ? "신뢰도 부족 · " + weak.join(", ") : "",
+        ]
+          .filter(Boolean)
+          .join(" / "),
+      )
+    : { issue: "", checkNumber: [...ids][0] };
+}
+
 export function screen(q: any, scans: Scan[], now = Date.now()): Verdict {
   if (q.duplicate || q.details?.conflict) return issue("중복 의심");
-  if (!scans.length || scans.some((x) => !(x.confidence >= 88) || !x.text))
+  if (
+    q.kind === "verify" &&
+    scans.length === 1 &&
+    (scans[0].scores !== undefined || scans[0].variants !== undefined)
+  )
+    return certificate(q.details, scans[0]);
+  if (!scans.length || scans.some((x) => !(x.confidence >= minimum) || !x.text))
     return issue("판독 신뢰도 부족");
   const all = scans.map((s) => compact(s.text)),
     s = all[0],

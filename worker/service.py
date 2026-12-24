@@ -8,6 +8,7 @@ import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import quote, urlsplit
 from urllib.request import Request, HTTPRedirectHandler, build_opener, ProxyHandler
+from PIL import Image, ImageOps
 
 ENDPOINT = "https://api.example.invalid/functions/v1/fare/scan"
 METADATA = "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/identity?audience="
@@ -26,11 +27,9 @@ def fetch(request, limit=850000):
         return data
 
 
-def read_jpeg(data):
-    if not data.startswith(b'\xff\xd8\xff') or len(data) > 850000:
-        raise ValueError()
+def recognize(data, mode=3, scored=False):
     out = subprocess.run(
-        ['tesseract', 'stdin', 'stdout', '-l', 'kor', 'tsv'],
+        ['tesseract', 'stdin', 'stdout', '-l', 'kor', '--psm', str(mode), 'tsv'],
         input=data, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
         timeout=10, check=True
     )
@@ -46,16 +45,45 @@ def read_jpeg(data):
         values.append(float(row['conf']))
     text = '\n'.join(' '.join(v) for v in lines.values())
     if len(text) > 12000 or not values:
-        return {'text': '', 'confidence': 0}
-    return {'text': text, 'confidence': int(sum(values) / len(values))}
+        text, values = '', []
+    result = {'text': text, 'confidence': int(sum(values) / len(values)) if values else 0}
+    if scored:
+        result['scores'] = [round(v, 2) for v in values]
+    return result
 
 
-def scan(url):
+def enhanced(data):
+    # Read in memory only. Suppress pale backgrounds, preserve dark strokes.
+    with Image.open(io.BytesIO(data), formats=['JPEG']) as img:
+        if img.width * img.height > 8000000:
+            raise ValueError()
+        gray = ImageOps.autocontrast(img.convert('L'), cutoff=(0, 1))
+        factor = min(2, 2400 / max(gray.size))
+        size = tuple(max(1, round(n * factor)) for n in gray.size)
+        gray = gray.resize(size, Image.Resampling.LANCZOS)
+        gray = gray.point(lambda v: max(0, min(255, (v - 40) * 1.55)))
+        buf = io.BytesIO()
+        gray.save(buf, format='PNG')
+        return buf.getvalue()
+
+
+def read_jpeg(data, certificate=False):
+    if not data.startswith(b'\xff\xd8\xff') or len(data) > 850000:
+        raise ValueError()
+    result = recognize(data, scored=certificate)
+    if certificate:
+        # Only one evidence image. Never combine applicants or independent files.
+        corrected = enhanced(data)
+        result['variants'] = [recognize(corrected, mode, True) for mode in (6, 11)]
+    return result
+
+
+def scan(url, certificate=False):
     parsed = urlsplit(url)
     if (parsed.scheme != 'https' or not parsed.hostname or
             not parsed.hostname.endswith('.r2.cloudflarestorage.com')):
         raise ValueError()
-    return read_jpeg(fetch(Request(url)))
+    return read_jpeg(fetch(Request(url)), certificate)
 
 
 def tick():
@@ -73,7 +101,8 @@ def tick():
         try:
             if not 1 <= len(response['urls']) <= 3:
                 raise ValueError()
-            body['scans'] = [scan(url) for url in response['urls']]
+            certificate = response.get('certificate') is True and len(response['urls']) == 1
+            body['scans'] = [scan(url, certificate) for url in response['urls']]
         except Exception:
             body['failed'] = True
         if time.monotonic() - start >= 32 or _ == 15:

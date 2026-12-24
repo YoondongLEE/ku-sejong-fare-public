@@ -625,7 +625,8 @@ async function runScan(req: Request) {
         return signed.url;
       }),
     );
-    return { lease: job.lease, urls };
+    const context = await scanRPC("context", { lease: job.lease });
+    return { lease: job.lease, urls, certificate: context.kind === "verify" };
   }
   return {};
 }

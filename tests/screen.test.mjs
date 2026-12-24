@@ -150,3 +150,61 @@ test("23일 결제 시각과 탑승일 구분 및 26~28일 시내 교통", () =>
         d >= 26 && d <= 28,
       );
 });
+
+test("한 증명서의 세 판독에서 항목별 점수만 대조합니다", () => {
+  const q = {
+    kind: "verify",
+    details: {
+      known: true,
+      role: "alumni",
+      name: "홍길동",
+      department: "경영학과",
+    },
+  };
+  const text =
+    "고려대학교 졸 업 증 명 서 성 명 : 홍 길 동 학 번 : 2016123456 경영학과 꼬리말";
+  const reading = (value = text, weak = "꼬리말") => ({
+    text: value,
+    confidence: 65,
+    scores: value.split(/\s+/).map((word) => (word === weak ? 30 : 94)),
+  });
+  const check = (a, b = a, c = a) => screen(q, [{ ...a, variants: [b, c] }]);
+  assert.deepEqual(
+    check(reading(text, "경영학과"), reading(text, "고려대학교")),
+    {
+      issue: "",
+      checkNumber: "2016123456",
+    },
+  );
+  assert.match(check(reading(text, "경영학과")).issue, /학과\(30점\)/);
+  assert.match(check(reading(text.replace("학 번", "발급번호"))).issue, /학번/);
+  assert.match(
+    check(reading(text.replace("홍 길 동", "홍 길 동 수"))).issue,
+    /성명/,
+  );
+  assert.match(
+    check(reading(text.replace("홍 길 동", "김 가 상")), reading()).issue,
+    /성명/,
+  );
+  for (const other of [
+    text + " 견본",
+    text + " 재학증명서",
+    text.replace("2016123456", "2016123457"),
+    text + " 학번 2016123456",
+  ])
+    assert.ok(check(reading(), reading(other)).issue);
+  for (const scores of [[], [NaN], reading().scores.map(() => 101)]) {
+    assert.ok(check({ ...reading(), confidence: 100, scores }).issue);
+  }
+  assert.ok(
+    screen({ ...q, duplicate: true }, [
+      { ...reading(), variants: [reading(), reading()] },
+    ]).issue,
+  );
+  assert.match(
+    screen({ kind: "attendance" }, [
+      { ...reading(), variants: [reading(), reading()] },
+    ]).issue,
+    /신뢰도/,
+  );
+});
