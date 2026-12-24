@@ -328,7 +328,6 @@ test("KUPID 학사과정만 학적·성명·학과·학번을 확인합니다", 
     "고려대학교 재학증명서 성명 홍길동 학번 2016123456 경영학과",
     "졸업증명서",
     "학적정보",
-    portal + "\n주민등록번호",
   ])
     assert.ok(check(text).issue);
   const input = portalRead(portal);
@@ -356,6 +355,44 @@ test("KUPID 학사과정만 학적·성명·학과·학번을 확인합니다", 
       }).issue,
     );
   assert.ok(screen({ ...student, duplicate: true }, [input]).issue);
+});
+test("KUPID 주민등록번호 항목명과 가려진 값은 허용하고 전체 번호는 보류합니다", () => {
+  const clean = portalRead(portal);
+  for (const suffix of [
+    "",
+    "******-*******",
+    "991332-*******",
+    "991332 •••••••",
+  ]) {
+    const input = portalRead(
+      portal + "\n주민등록번호\n" + suffix + "\n지도교수",
+    );
+    assert.deepEqual(verifyPortal(input), {
+      issue: "",
+      checkNumber: "2016123456",
+    });
+  }
+  for (const value of [
+    "991332-1234567",
+    "991332 1234567",
+    "９９１３３２－１２３４５６７",
+    "991332\n– 1234567",
+  ]) {
+    const exposed = portalRead(portal + "\n주민등록번호\n" + value);
+    assert.match(
+      verifyPortal(clean, clean, exposed).issue,
+      /^주민등록번호 항목/,
+    );
+    assert.match(
+      verifyPortal(clean, clean, clean, exposed).issue,
+      /^주민등록번호 항목/,
+    );
+  }
+  const grad = portalRead(
+    portal.replace("학사과정", "대학원 석·박사통합과정") +
+      "\n주민등록번호\n991332-*******",
+  );
+  assert.match(verifyPortal(grad).issue, /^대학원 과정/);
 });
 test("KUPID의 이름만 두 모델 합의 시 80점, 학번과 과정 등은 88점", () => {
   const low = portalRead(portal, "홍길동", 86);

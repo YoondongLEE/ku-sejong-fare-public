@@ -93,13 +93,15 @@ try {
         [65, 1310, "경영학과"],
         [50, 1480, "과정"],
         [65, 1660, degree],
+        [50, 1750, "주민등록번호"],
+        [65, 1830, "991332-*******"],
       ])
         ctx.fillText(line, x, y);
     };
     portal("학사과정");
     const kupid = await encodeUpload(await capture(), true);
     ctx.fillStyle = "white";
-    ctx.fillRect(0, 1520, c.width, 340);
+    ctx.fillRect(0, 1520, c.width, 180);
     ctx.fillStyle = "black";
     ctx.fillText("대학원 석·박사통합과정", 65, 1660);
     const graduate = await encodeUpload(await capture(), true);

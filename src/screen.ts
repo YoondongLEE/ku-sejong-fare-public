@@ -208,8 +208,10 @@ function academicRecord(name: string, department: string, scan: Scan): Verdict {
       )
     )
       return issue("학부 학적 상태 확인 필요");
-    if (/주민등록번호/.test(s))
-      return issue("주민등록번호 항목을 제외한 화면 필요");
+    // KUPID shows the field label even when all seven trailing digits are
+    // masked. Keep the issue prefix used by the admin UI and the DB guard.
+    if (/(?:^|\D)\d{6}[-‐‑‒–—−.]?\d{7}(?!\d)/u.test(s.normalize("NFKC")))
+      return issue("주민등록번호 항목 · 뒷자리를 가린 화면 필요");
     const score = (index: number, length: number) =>
       scores.slice(index, index + length).reduce((a, b) => a + b, 0) / length;
     function mark(key: keyof typeof fields, index: number, length: number) {
@@ -276,7 +278,7 @@ function academicRecord(name: string, department: string, scan: Scan): Verdict {
     if (!dept) continue;
     const program = body.slice(dept.index! + dept[0].length);
     const degree = program.match(
-      /^(?:학부학사과정|학사과정|학부과정|학부)(?=$|[^가-힣])/,
+      /^(?:학부학사과정|학사과정|학부과정|학부)(?=주민등록번호|$|[^가-힣])/,
     );
     if (degree)
       mark("학사과정", idEnd + dept.index! + dept[0].length, degree[0].length);

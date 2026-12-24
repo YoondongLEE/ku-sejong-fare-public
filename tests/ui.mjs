@@ -315,7 +315,7 @@ try {
   await wide.getByText(/고려대학교 재학생은 @korea/).waitFor();
   await wide.getByText("KUPID → 학사행정 → 학적 → 학적정보").waitFor();
   await wide.getByText(/고려대학교 학부생만/).waitFor();
-  await wide.getByText(/주민등록번호 항목 위/).waitFor();
+  await wide.getByText(/주민등록번호 뒷자리가 가려져 있으면/).waitFor();
   await checkKupidExample(wide);
   await click(wide, "졸업생");
   await wide.getByText(/고려대학교 졸업증명서 한 장/).waitFor();
