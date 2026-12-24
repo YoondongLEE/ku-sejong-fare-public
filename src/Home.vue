@@ -15,7 +15,16 @@ defineEmits(["go"]);
 <template>
   <div class="hero">
     <div class="status">
-      <i></i>{{ m.intake ? "신청 접수 중" : "접수 대기 · 마감" }}
+      <i></i
+      >{{
+        m.ended
+          ? "접수 마감"
+          : m.intake
+            ? "신청 접수 중"
+            : m.registration
+              ? "사전등록 중"
+              : "접수 대기"
+      }}
     </div>
     <h1>고려대학교 세종캠퍼스<br /><em>교통비지원</em></h1>
     <p>동문 자율 운영 · 비공식 서비스</p>
@@ -53,7 +62,14 @@ defineEmits(["go"]);
     </p>
     <p v-if="m.ended">후원이 마감되었습니다.</p>
     <p v-else-if="!demo && m.venue && !m.closes">
-      별도 신청 마감일은 없으며 접수 종료 전까지 신청할 수 있어요.
+      후원이 마감되면 신규 신청도 종료돼요.
+    </p>
+    <p v-if="!demo && !m.ended && m.venue && !m.deadline">
+      후원 마감일은 아직 정해지지 않았어요.
+    </p>
+    <p v-if="m.registration && !m.intake && !m.ended">
+      사전등록은 회원가입과 학적 인증까지예요. 교통비는 행사 시작 후 신청할 수
+      있어요.
     </p>
     <p v-if="m.cap">1인당 왕복 합산 최대 {{ m.cap.toLocaleString() }}원</p>
     <p v-if="!demo && m.contact">문의 {{ m.contact }}</p>
