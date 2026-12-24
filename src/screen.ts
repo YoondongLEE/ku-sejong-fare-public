@@ -1,5 +1,5 @@
 // Never trust OCR output from an applicant. Run only on retrieved evidence.
-type Verdict = { issue: string; checkNumber?: string; numberAbsent?: true };
+type Verdict = { issue: string; checkNumber?: string };
 const compact = (s: string) => s.normalize("NFC").replace(/\s/g, "");
 const issue = (issue: string): Verdict => ({ issue });
 export function inWindow(text: string) {
@@ -97,6 +97,7 @@ function used(leg: any, text: string, now: number) {
 type Reading = { text: string; confidence: number; scores?: number[] };
 type Scan = Reading & {
   variants?: Reading[];
+  academicBest?: Reading;
   focus?: {
     row?: Reading[];
     value?: Reading[];
@@ -105,6 +106,7 @@ type Scan = Reading & {
   };
 };
 const minimum = 88;
+const agreedNameMinimum = 80;
 const nameField = /(?:성명|이름)(?:[(（]한글[)）])?[:：·.ㆍ|﹕︓∶]{0,2}/g;
 const nextField =
   /^(?:학번|소속|학과|생년|주민|성별|전공|대학|학위|입학|졸업|국적|주소|학적|발급번호|증서번호)/u;
@@ -167,13 +169,145 @@ function focusedName(focus: NonNullable<Scan["focus"]>, name: string) {
         matches[model] = Math.max(matches[model], score);
       } else if (
         /^[가-힣]{2,6}$/.test(value) &&
-        scores.slice(start).every((x) => x >= minimum)
+        scores.slice(start).every((x) => x >= agreedNameMinimum)
       ) {
         conflict = true;
       }
     }
   }
   return { matches, conflict, label };
+}
+
+// The portal places an unlabelled name and student number between 기본정보
+// and the semester. Keep line boundaries to distinguish the next semester digit.
+function academicRecord(name: string, department: string, scan: Scan): Verdict {
+  const readings = [scan, ...scan.variants!];
+  if (scan.academicBest !== undefined) readings.push(scan.academicBest);
+  const names = [-1, -1],
+    numbers = new Set<string>(),
+    statuses = new Set<string>();
+  const fields = {
+    학사행정: -1,
+    학적정보: -1,
+    기본정보: -1,
+    학번: -1,
+    학적상태: -1,
+    학과: -1,
+    학사과정: -1,
+  };
+  let nameConflict = false;
+  for (const [passIndex, pass] of readings.entries()) {
+    const parsed = scoredText(pass);
+    if (!parsed) return issue("학적정보 판독 정보 확인 필요");
+    const { s, scores } = parsed;
+    if (/대학원|석사|박사|석[·ㆍ.]?박|수료후연구/.test(s))
+      return issue("대학원 과정 · 학부생만 신청 가능");
+    if (
+      /제적|자퇴|미재학|졸업(?!유예)|학위수여|수료예정|예시|견본|샘플|증명서|사용자정보/.test(
+        s,
+      )
+    )
+      return issue("학부 학적 상태 확인 필요");
+    if (/주민등록번호/.test(s))
+      return issue("주민등록번호 항목을 제외한 화면 필요");
+    const score = (index: number, length: number) =>
+      scores.slice(index, index + length).reduce((a, b) => a + b, 0) / length;
+    function mark(key: keyof typeof fields, index: number, length: number) {
+      fields[key] = Math.max(fields[key], score(index, length));
+    }
+    const basic = s.indexOf("기본정보");
+    if (basic < 0) continue;
+    if (s.indexOf("기본정보", basic + 4) >= 0)
+      return issue("학적정보 중복 확인 필요");
+    const heading = s.slice(0, basic);
+    const school = heading.match(/학사행정|KUPID|ams\.korea\.ac\.kr/i);
+    if (school) mark("학사행정", school.index!, school[0].length);
+    const title = heading.indexOf("학적정보");
+    if (title >= 0) mark("학적정보", title, 4);
+    mark("기본정보", basic, 4);
+    let offset = 0;
+    let idEnd = -1;
+    for (const row of pass.text.split("\n")) {
+      const line = compact(row);
+      const start = offset;
+      offset += line.length;
+      if (
+        start < basic + 4 ||
+        start > basic + 150 ||
+        /학과[\/／]?전공/.test(s.slice(basic, start))
+      )
+        continue;
+      const id = line.match(
+        /^(?:학번[:：]?)?((?:19|20)\d{8})(?=$|\d{1,2}학기)/,
+      );
+      if (id) {
+        numbers.add(id[1]);
+        const index = start + id[0].length - 10;
+        mark("학번", index, 10);
+        idEnd = index + 10;
+      }
+      if (idEnd >= 0 || start > basic + 20) continue;
+      const full =
+        line === name ? line : compact(row.trim().replace(/\s+[남여]$/u, ""));
+      if (full === name) {
+        const model = passIndex === 3 ? 1 : 0;
+        names[model] = Math.max(names[model], score(start, name.length));
+      } else if (
+        /^[가-힣]{2,6}$/.test(full) &&
+        start === basic + 4 &&
+        score(start, full.length) >= agreedNameMinimum
+      )
+        nameConflict = true;
+    }
+    if (idEnd < 0) continue;
+    const body = s.slice(idEnd);
+    const state = body.match(
+      /^(?:[^가-힣]{0,6}학기)?[^가-힣]{0,4}(학사학위취득유예|졸업유예|초과학기|재학|휴학|수료)(?=개인정보|학과|$|[^가-힣])/,
+    );
+    if (state) {
+      statuses.add(state[1]);
+      mark(
+        "학적상태",
+        idEnd + state[0].length - state[1].length,
+        state[1].length,
+      );
+    }
+    const dept = body.match(/학과[\/／]?전공[:：]?([^\n]{1,80}?)과정[:：]?/);
+    if (!dept) continue;
+    const program = body.slice(dept.index! + dept[0].length);
+    const degree = program.match(
+      /^(?:학부학사과정|학사과정|학부과정|학부)(?=$|[^가-힣])/,
+    );
+    if (degree)
+      mark("학사과정", idEnd + dept.index! + dept[0].length, degree[0].length);
+    const value = dept[1];
+    if (
+      value === department ||
+      value.replace(/[(（][^()（）]+[)）]$/u, "") === department
+    )
+      mark(
+        "학과",
+        idEnd + dept.index! + dept[0].indexOf(value),
+        department.length,
+      );
+  }
+  if (numbers.size > 1) return issue("학번 판독 결과 불일치");
+  if (statuses.size > 1) return issue("학적 상태 불일치");
+  const missing = Object.entries(fields)
+    .filter(([, v]) => v < minimum)
+    .map(([k]) => k);
+  const best = Math.max(...names);
+  if (nameConflict) missing.push("성명 불일치");
+  else if (best < minimum && !names.every((v) => v >= agreedNameMinimum))
+    missing.push(best < 0 ? "이름" : "이름(" + Math.floor(best) + "점)");
+  const reason = missing.length
+    ? "KUPID 확인 필요 · " + missing.join(", ")
+    : "";
+  return fields.학번 >= minimum &&
+    fields.학적정보 >= minimum &&
+    fields.학사과정 >= minimum
+    ? { issue: reason, checkNumber: [...numbers][0] }
+    : issue(reason);
 }
 
 function certificate(d: any, scan: Scan, legacy = false): Verdict {
@@ -191,11 +325,14 @@ function certificate(d: any, scan: Scan, legacy = false): Verdict {
     scan.variants.length !== (legacy ? 0 : 2)
   )
     return issue("증명서 판독 정보 확인 필요");
-  const fields = { 학교: -1, 증명서: -1, 이름: -1, 학과: -1, 학번: -1 };
+  if (student) {
+    if (d.proof !== "kupid") return issue("KUPID 학적정보 재제출 필요");
+    return academicRecord(name, department, scan);
+  }
+  const fields = { 학교: -1, 증명서: -1, 이름: -1, 학과: -1 };
+  let nameMinimum = minimum;
   let nameLabel = false;
-  const ids = new Set<string>();
   const titles = new Set<string>();
-  let numberPrinted = false;
   for (const pass of [scan, ...scan.variants]) {
     const parsed = scoredText(pass);
     if (!parsed) return issue("증명서 판독 정보 확인 필요");
@@ -237,16 +374,6 @@ function certificate(d: any, scan: Scan, legacy = false): Verdict {
       if (!/^\.(pdf|jpg|png|jpeg)/i.test(s.slice(m.index! + m[0].length)))
         record("증명서", m.index!, m[0].length);
     }
-    if (/학번|(?:^|\D)(?:19|20)\d{8}(?!\d)/.test(s)) numberPrinted = true;
-    const numbers = student
-      ? [...s.matchAll(/학번[:：]?(\d{6,14})(?!\d)/g)]
-      : [];
-    for (const m of numbers) {
-      ids.add(m[1]);
-      if (numbers.length > 1 || ids.size > 1)
-        return issue("학번 판독 결과 불일치");
-      record("학번", m.index! + m[0].length - m[1].length, m[1].length);
-    }
     const labels = [...s.matchAll(nameField)];
     if (labels.length) nameLabel = true;
     if (labels.length > 1) return issue("성명 중복 확인 필요");
@@ -263,7 +390,9 @@ function certificate(d: any, scan: Scan, legacy = false): Verdict {
         record("이름", start, name.length);
       else if (
         scores.length >= start + name.length &&
-        scores.slice(start, start + name.length).every((x) => x >= minimum)
+        scores
+          .slice(start, start + name.length)
+          .every((x) => x >= agreedNameMinimum)
       )
         return issue("성명 불일치 확인 필요");
     }
@@ -282,6 +411,9 @@ function certificate(d: any, scan: Scan, legacy = false): Verdict {
     const { matches, label } = result;
     if (nameLabel || label) {
       const best = Math.max(...matches);
+      // Each slot is a different OCR model, not a second pass of the same model.
+      if (matches.every((v) => v >= agreedNameMinimum))
+        nameMinimum = agreedNameMinimum;
       if (matches.every((v) => v >= 0) || fields.이름 >= 0)
         fields.이름 = Math.max(fields.이름, best);
       if (best >= 0) nameReason = "성명 재판독 결과 불일치";
@@ -292,9 +424,9 @@ function certificate(d: any, scan: Scan, legacy = false): Verdict {
   const missing = [],
     weak = [];
   for (const [key, value] of Object.entries(fields)) {
-    if (key === "학번" && (!student || !numberPrinted)) continue;
     if (value < 0) missing.push(key === "이름" ? nameReason : key);
-    else if (value < minimum) weak.push(key + "(" + Math.floor(value) + "점)");
+    else if (value < (key === "이름" ? nameMinimum : minimum))
+      weak.push(key + "(" + Math.floor(value) + "점)");
   }
   return missing.length || weak.length
     ? issue(
@@ -305,11 +437,7 @@ function certificate(d: any, scan: Scan, legacy = false): Verdict {
           .filter(Boolean)
           .join(" / "),
       )
-    : student
-      ? numberPrinted
-        ? { issue: "", checkNumber: [...ids][0] }
-        : { issue: "", numberAbsent: true }
-      : issue("");
+    : issue("");
 }
 
 export function screen(q: any, scans: Scan[], now = Date.now()): Verdict {

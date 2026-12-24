@@ -36,29 +36,6 @@ test("졸업증명서 판독 조건과 직접 검토 사유", () => {
   for (const field of ["고려대학교", "졸업증명서", "홍길동", "경영학과"])
     assert.ok(screen(alumni, [scan(noNumber.replace(field, ""))]).issue);
 });
-test("증명서 대조 및 수동 분기", () => {
-  const q = {
-    kind: "verify",
-    details: {
-      known: true,
-      role: "student",
-      name: "홍길동",
-      department: "경영학과",
-    },
-  };
-  const photo = scan(
-    "고려대학교 재학증명서 성명 홍길동 학번 2026123456 경영학과",
-  );
-  assert.equal(screen(q, [photo]).checkNumber, "2026123456");
-  for (const text of [
-    photo.text.replace("홍길동", "홍길순"),
-    photo.text.replace("재학", "졸업"),
-    photo.text + " 견본",
-  ])
-    assert.ok(screen(q, [scan(text)]).issue);
-  assert.ok(screen(q, [{ ...photo, confidence: 70 }]).issue);
-  assert.ok(screen({ ...q, duplicate: true }, [photo]).issue);
-});
 test("영수증 구간별 일대일 매칭, 취소 및 불일치 보류", () => {
   const leg = {
     route: "서울 → 조치원",
@@ -152,64 +129,6 @@ test("23일 결제 시각과 탑승일 구분 및 26~28일 시내 교통", () =>
       );
 });
 
-test("한 증명서의 세 판독에서 항목별 점수만 대조합니다", () => {
-  const q = {
-    kind: "verify",
-    details: {
-      known: true,
-      role: "student",
-      name: "홍길동",
-      department: "경영학과",
-    },
-  };
-  const text =
-    "고려대학교 재 학 증 명 서 성 명 : 홍 길 동 학 번 : 2016123456 경영학과 꼬리말";
-  const reading = (value = text, weak = "꼬리말") => ({
-    text: value,
-    confidence: 65,
-    scores: value.split(/\s+/).map((word) => (word === weak ? 30 : 94)),
-  });
-  const check = (a, b = a, c = a) => screen(q, [{ ...a, variants: [b, c] }]);
-  assert.deepEqual(
-    check(reading(text, "경영학과"), reading(text, "고려대학교")),
-    {
-      issue: "",
-      checkNumber: "2016123456",
-    },
-  );
-  assert.match(check(reading(text, "경영학과")).issue, /학과\(30점\)/);
-  assert.match(check(reading(text.replace("학 번", "발급번호"))).issue, /학번/);
-  assert.match(
-    check(reading(text.replace("홍 길 동", "홍 길 동 수"))).issue,
-    /성명/,
-  );
-  assert.match(
-    check(reading(text.replace("홍 길 동", "김 가 상")), reading()).issue,
-    /성명/,
-  );
-  for (const other of [
-    text + " 견본",
-    text + " 졸업증명서",
-    text.replace("2016123456", "2016123457"),
-    text + " 학번 2016123456",
-  ])
-    assert.ok(check(reading(), reading(other)).issue);
-  for (const scores of [[], [NaN], reading().scores.map(() => 101)]) {
-    assert.ok(check({ ...reading(), confidence: 100, scores }).issue);
-  }
-  assert.ok(
-    screen({ ...q, duplicate: true }, [
-      { ...reading(), variants: [reading(), reading()] },
-    ]).issue,
-  );
-  assert.match(
-    screen({ kind: "attendance" }, [
-      { ...reading(), variants: [reading(), reading()] },
-    ]).issue,
-    /신뢰도/,
-  );
-});
-
 test("학번이 없는 졸업증명서는 네 항목을 확인하고 재학생은 학번이 필요합니다", () => {
   const details = {
     known: false,
@@ -295,60 +214,168 @@ test("띄어 쓴 성명 표제와 짧은 이름 칸을 구분하고 잘린 이�
     check({ row, word, normal: [read("박가순", 95), read("박가순", 95)] })
       .issue,
   );
-  assert.ok(
-    check({ row, word: [read("박가상", 81), read("박가상", 87)] }).issue,
+  assert.deepEqual(
+    check({ row, word: [read("박가상", 81), read("박가상", 87)] }),
+    { issue: "" },
   );
 });
 
-test("학번 미기재 학적 증명, 입력 학번 필요, 졸업 및 포털과 구분", () => {
+test("두 모델이 성명 전체를 각각 80점 이상으로 확인한 경우에만 성명 기준을 완화합니다", () => {
   const details = {
-    role: "student",
+    role: "alumni",
     known: true,
     name: "김가상",
-    department: "경영학과",
+    department: "가상학과",
   };
-  const check = (title, overrides = {}, extra = "") =>
-    screen({ kind: "verify", details: { ...details, ...overrides } }, [
-      scan(
-        title +
-          "\n성 명 김 가 상\n소 속 경영대학 경영학과\n2024년 3월 31일\n고 려 대 학 교\n" +
-          extra,
-      ),
+  const read = (text, scores) => ({ text, confidence: 85, scores });
+  const check = (a, b, pageName = 86, school = 95, extra = {}) => {
+    const page = read("고려대학교 졸업증명서 가상학과\n성명 김가상", [
+      school,
+      95,
+      95,
+      95,
+      pageName,
     ]);
-  for (const title of [
-    "재 학 증 명 서",
-    "초과학기 재학증명서",
-    "휴학증명서",
-    "수 료 증 명 서",
-    "학년수료증명서",
-    "학사학위취득 유예확인서",
-    "졸업유예증명서",
+    const focus = {
+      word: [read("김 가 상", [a, a, a]), read("김가상", [b])],
+      ...extra,
+    };
+    return screen({ kind: "verify", details }, [
+      { ...page, variants: [page, page], focus },
+    ]);
+  };
+  for (const pair of [
+    [80, 80],
+    [86, 81],
+    [88, 79],
   ]) {
-    assert.deepEqual(check(title), { issue: "", numberAbsent: true });
-    for (const d of [
-      { role: "alumni" },
-      { known: false },
-      { conflict: true },
-      { name: "이학생" },
-      { department: "수학과" },
-    ])
-      assert.ok(check(title, d).issue);
+    assert.deepEqual(check(...pair), { issue: "" });
   }
-  for (const t of [
-    "마이페이지 사용자정보",
-    "재학증명서.pdf",
-    "졸업증명서",
-    "제적증명서",
-    "졸업예정증명서",
-    "수료예정증명서",
-    "졸업장",
-    "재학증명서 수료증명서",
-  ])
-    assert.ok(check(t).issue);
-  for (const tag of ["학번 : ???", "학 번 123", "학번 가림"])
-    assert.ok(check("재학증명서", {}, tag).issue);
-  assert.deepEqual(check("휴학증명서", {}, "학번 2016123456"), {
+  assert.match(check(79.99, 86).issue, /이름/);
+  assert.match(check(80, 80, 86, 87).issue, /학교/);
+  assert.match(
+    check(86, 85, 86, 95, {
+      normal: [read("김가순", [85]), read("김가상", [85])],
+    }).issue,
+    /불일치/,
+  );
+  const oneModel = {
+    word: [read("김가상", [86]), read("", [])],
+    value: [read("김가상", [86]), read("", [])],
+  };
+  assert.match(check(86, 86, 86, 95, oneModel).issue, /이름/);
+  assert.deepEqual(check(86, 86, 88, 95, oneModel), {
     issue: "",
+  });
+});
+
+const portal =
+  "학사행정\n학적 > 학적정보\n기본정보\n홍길동 남\n2016123456\n4학기 재학\n개인정보변경\n학과/전공\n경영학과(경영)\n과정\n학사과정";
+const student = {
+  kind: "verify",
+  details: {
+    role: "student",
+    known: true,
+    department: "경영학과",
+    name: "홍길동",
+    proof: "kupid",
+  },
+};
+const portalRead = (text, weak = "", value = 95) => ({
+  ...scan(text),
+  scores: text.match(/\S+/g).map((t) => (t === weak ? value : 95)),
+});
+function verifyPortal(a, b = a, c = a, best = undefined, q = student) {
+  return screen(q, [{ ...a, variants: [b, c], academicBest: best }]);
+}
+test("KUPID 학사과정만 학적·성명·학과·학번을 확인합니다", () => {
+  const ok = { issue: "", checkNumber: "2016123456" };
+  const check = (text) => verifyPortal(portalRead(text));
+  for (const status of [
+    "재학",
+    "휴학",
+    "수료",
+    "초과학기",
+    "졸업유예",
+    "학사학위취득유예",
+  ])
+    assert.deepEqual(check(portal.replace("재학", status)), ok);
+  assert.deepEqual(
+    check(
+      portal
+        .replace("홍길동 남", "홍 길 동")
+        .replace("4학기 재학", "4 학 기\n재 학"),
+    ),
+    ok,
+  );
+  for (const [key, value] of [
+    ["학사과정", "대학원 석·박사통합과정"],
+    ["학사과정", "석사과정"],
+    ["학사과정", ""],
+    ["학적정보", "사용자 정보"],
+    ["재학", "졸업"],
+    ["재학", "제적"],
+    ["재학", "졸업예정"],
+    ["홍길동", "홍길동수"],
+    ["경영학과", "국어국문학과"],
+    ["2016123456", ""],
+    ["2016123456", "20161*****"],
+    ["학사행정", ""],
+    ["기본정보", ""],
+  ])
+    assert.ok(check(portal.replace(key, value)).issue, key + " " + value);
+  for (const text of [
+    "고려대학교 재학증명서 성명 홍길동 학번 2016123456 경영학과",
+    "졸업증명서",
+    "학적정보",
+    portal + "\n주민등록번호",
+  ])
+    assert.ok(check(text).issue);
+  const input = portalRead(portal);
+  assert.ok(
+    verifyPortal(input, portalRead(portal.replace("재학", "휴학"))).issue,
+  );
+  assert.ok(
+    verifyPortal(input, portalRead(portal.replace("학사과정", "박사과정")))
+      .issue,
+  );
+  assert.ok(
+    verifyPortal(input, portalRead(portal.replace("2016123456", "2016123457")))
+      .issue,
+  );
+  assert.ok(verifyPortal(input, { ...input, scores: [] }).issue);
+  for (const overrides of [
+    { known: false },
+    { conflict: true },
+    { role: "alumni" },
+  ])
+    assert.ok(
+      verifyPortal(input, input, input, undefined, {
+        ...student,
+        details: { ...student.details, ...overrides },
+      }).issue,
+    );
+  assert.ok(screen({ ...student, duplicate: true }, [input]).issue);
+});
+test("KUPID의 이름만 두 모델 합의 시 80점, 학번과 과정 등은 88점", () => {
+  const low = portalRead(portal, "홍길동", 86);
+  const read = (score) => portalRead(portal, "홍길동", score);
+  assert.deepEqual(verifyPortal(low), {
+    issue: "KUPID 확인 필요 · 이름(86점)",
     checkNumber: "2016123456",
   });
+  assert.equal(verifyPortal(low, low, low, read(80)).issue, "");
+  assert.ok(verifyPortal(low, low, low, read(79.99)).issue);
+  assert.ok(
+    verifyPortal(low, low, low, portalRead(portal.replace("홍길동", "홍길순")))
+      .issue,
+  );
+  for (const key of [
+    "학사과정",
+    "2016123456",
+    "재학",
+    "경영학과(경영)",
+    "학적정보",
+  ])
+    assert.ok(verifyPortal(portalRead(portal, key, 87)).issue);
 });

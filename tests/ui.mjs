@@ -225,9 +225,44 @@ try {
       assert(await review.getByText("승인", { exact: true }).isDisabled());
       await review.getByText("증빙 1", { exact: true }).click();
       await click(a, "닫기");
-      await review.getByLabel(/학번 항목이 없음/).check();
+      const number = review.getByLabel(/증빙에 표시된 학번/);
+      await number.fill("202612345");
+      assert(await review.getByText("승인", { exact: true }).isDisabled());
+      await number.fill("2026123456");
+      assert(await review.getByText("승인", { exact: true }).isEnabled());
+      // The server has now matched the ID but needs a person to check the name.
+      await a.route("**/api", async (route) => {
+        const response = await route.fetch();
+        const json = await response.json();
+        for (const q of json.queue || [])
+          if (q.kind === "verify" && q.details.role === "student")
+            q.details.idMatched = true;
+        await route.fulfill({ response, json });
+      });
+      await refresh(a);
+      await review.getByText(/학번이 일치합니다/).waitFor();
+      assert.equal(await review.locator("input").count(), 0);
+      await a.unroute("**/api");
+      const dialogs = [];
+      const track = (dialog) => dialogs.push(dialog.type());
+      a.on("dialog", track);
+      const sent = a.waitForRequest(
+        (req) =>
+          req.url() === url + "/api" &&
+          req.method() === "POST" &&
+          req.postDataJSON().op === "review",
+      );
+      await review.getByText("승인", { exact: true }).click();
+      const { b } = (await sent).postDataJSON();
+      a.off("dialog", track);
+      assert.deepEqual(dialogs, []);
+      assert.equal(b.approve, true);
+      assert.equal(b.kupidReviewed, true);
+      assert.equal(b.numberAbsent, undefined);
+      assert.equal(b.checkNumber, undefined);
+    } else {
+      await review.getByText("승인", { exact: true }).click();
     }
-    await review.getByText("승인", { exact: true }).click();
     await review.waitFor({ state: "hidden" });
     await refresh(s);
     await click(s, "계속하기");
@@ -245,9 +280,9 @@ try {
   );
   await wide.goto(url + "/guide");
   await wide.getByText(/고려대학교 재학생은 @korea/).waitFor();
-  await wide.getByText("휴학증명서", { exact: true }).waitFor();
-  await wide.getByText("수료증명서", { exact: true }).waitFor();
-  await wide.getByText("재학생·초과학기생", { exact: true }).waitFor();
+  await wide.getByText("KUPID → 학사행정 → 학적 → 학적정보").waitFor();
+  await wide.getByText(/고려대학교 학부생만/).waitFor();
+  await wide.getByText(/주민등록번호 항목 위/).waitFor();
   await wide.goto(url + "/signup");
   await wide.getByText(/고려대학교 재학생은 @korea/).waitFor();
   await wide.locator("input[type=email]").fill("demo@korea.ac.kr");

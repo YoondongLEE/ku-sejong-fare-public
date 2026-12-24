@@ -219,6 +219,15 @@ def read_jpeg(data, certificate=False):
         anchors = [tuple(round(n * ratio) for n in box) for box in anchors]
         corrected = png(gray)
         result['variants'] = [recognize(corrected, mode, True, anchors) for mode in (6, 11)]
+        # KUPID has no 성명 label. Use a second language model for its
+        # basic-information block without sending applicant input to OCR.
+        texts = [''.join(p['text'].split()) for p in [result, *result['variants']]]
+        if any('학적정보' in text and '기본정보' in text for text in texts):
+            # PSM 3 reorders sparse mobile layouts into columns. Keep the
+            # unscaled text and use the same row layout for the high-accuracy pass.
+            result.update(recognize(data, 6, True))
+            result['academicBest'] = recognize(corrected, 6, True, lang='kor_best')
+            return result
         focused = {}
         if not anchors:
             hit = spaced_label(gray)

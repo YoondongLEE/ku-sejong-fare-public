@@ -55,46 +55,53 @@ const queue = computed(() =>
         : labels[q.kind] === filter.value),
   ),
 );
-const noNumber = ref<Record<string, boolean>>({});
+const isStudent = (q: any) =>
+  q.kind === "verify" && q.details.role === "student";
+const printed = ref<Record<string, string>>({});
+const needsNewProof = (q: any) => q.details.proof !== "kupid";
+const excluded = (q: any) =>
+  /^(대학원 과정|주민등록번호 항목)/.test(issue(q) || "");
+function canApprove(q: any) {
+  if (q.kind !== "request" && q.kind !== "verify") return true;
+  if (!reviewedFiles(q)) return false;
+  if (!isStudent(q)) return true;
+  return (
+    (demo || props.m.certificateReviewVersion === 4) &&
+    q.files.length === 1 &&
+    !needsNewProof(q) &&
+    !excluded(q) &&
+    (q.details.idMatched === true ||
+      /^(19|20)\d{8}$/.test(printed.value[q.files[0]] || "")) &&
+    q.details.known &&
+    !q.details.conflict &&
+    !q.duplicate
+  );
+}
 function review(q: any, approve: boolean) {
+  if (approve && !canApprove(q)) return;
   const receipt = q.kind === "request";
   const alumni = q.kind === "verify" && q.details.role === "alumni";
-  const student = q.kind === "verify" && q.details.role === "student";
-  const numberAbsent =
-    approve && student && noNumber.value[q.files[0]] === true;
-  if (approve && (receipt || q.kind === "verify") && !reviewedFiles(q)) return;
+  const studentApproval = approve && isStudent(q);
   const reason = approve ? "" : prompt("보완 사유 (개인정보 제외)");
   if (!approve && !reason) return;
   if (
     approve &&
+    !studentApproval &&
     !confirm(
       receipt
         ? "모든 구간의 실제 이용 완료와 실결제액을 확인하고 취소·환불 및 중복 건을 제외하셨습니까? 승인 후 되돌릴 수 없습니다."
         : alumni
           ? "고려대학교 졸업증명서에서 성명과 학과, 졸업 사실 및 중복 여부를 확인하셨습니까? 승인 후 되돌릴 수 없습니다."
-          : student
-            ? "고려대학교 학적 증명서의 제목·성명·소속과 중복 여부를 확인하셨습니까? " +
-              (numberAbsent
-                ? "학번이 인쇄되지 않은 양식만 이 방식으로 승인합니다."
-                : "다음 단계에서 학번을 대조합니다.")
-            : "증빙과 중복 여부를 확인하셨습니까? 승인 후 되돌릴 수 없습니다.",
+          : "증빙과 중복 여부를 확인하셨습니까? 승인 후 되돌릴 수 없습니다.",
     )
   )
     return;
   const { kind, id, ref, created } = q;
   const checkNumber =
-    approve && student && !numberAbsent && q.details?.known && !demo
-      ? prompt("증명서에서 확인한 학번을 입력합니다. 일치할 때만 승인됩니다.")
-      : "";
-  if (
-    approve &&
-    student &&
-    !numberAbsent &&
-    q.details?.known &&
-    !demo &&
-    !checkNumber
-  )
-    return;
+    studentApproval && !q.details.idMatched
+      ? printed.value[q.files[0]]
+      : undefined;
+  if (isStudent(q) && q.files?.length) delete printed.value[q.files[0]];
   photo.value = "";
   emit("send", "review", {
     kind,
@@ -104,9 +111,7 @@ function review(q: any, approve: boolean) {
     approve,
     usageChecked: receipt && approve,
     reason,
-    checkNumber,
-    numberAbsent,
-    certificateReviewed: numberAbsent,
+    ...(studentApproval ? { kupidReviewed: true, checkNumber } : {}),
   });
 }
 async function inspect(obj: string) {
@@ -257,23 +262,11 @@ function resolve(q: any) {
         졸업증명서에서 학교명·제목·성명·소속을 확인합니다. 졸업장은 인정하지
         않습니다.
       </p>
-      <template v-if="q.kind === 'verify' && q.details.role === 'student'">
-        <p>
-          학교명·성명·소속과 증명서 제목을 확인합니다. 재학(초과학기
-          포함)·휴학·수료·졸업유예 증빙을 받습니다. 포털 화면은 보완을
-          요청합니다.
-        </p>
-        <label
-          v-if="reviewedFiles(q) && (demo || m.certificateReviewVersion === 3)"
-          class="agree"
-        >
-          <input type="checkbox" v-model="noNumber[q.files[0]]" />
-          <span
-            >증명서 양식에 학번 항목이 없음을 확인했습니다. 가려졌거나 흐린
-            경우에는 보완을 요청합니다.</span
-          >
-        </label>
-      </template>
+      <p v-if="isStudent(q)">
+        KUPID 학적정보에서 학사과정, 성명, 학과와
+        재학·휴학·수료·초과학기·졸업유예 여부를 확인합니다. 대학원 과정은 승인할
+        수 없습니다.
+      </p>
       <p v-if="q.kind === 'attendance'">
         행사 표지와 장소, 촬영 시각을 확인하시기 바랍니다. 자동 심사 범위는 12월
         27일 09:00~28일 06:00입니다.
@@ -331,24 +324,56 @@ function resolve(q: any) {
       >
         열람·송금 후 이탈 신고
       </button>
-      <div class="pair" v-else>
-        <button @click="review(q, false)">보완 요청</button
-        ><button
-          class="primary"
-          :disabled="
-            ((q.kind === 'request' || q.kind === 'verify') &&
-              !reviewedFiles(q)) ||
-            (q.kind === 'verify' &&
-              q.details.role === 'student' &&
-              (!q.details.known ||
-                q.details.conflict ||
-                (q.duplicate && noNumber[q.files?.[0]])))
-          "
-          @click="review(q, true)"
-        >
-          승인
-        </button>
-      </div>
+      <template v-else>
+        <template v-if="isStudent(q)">
+          <small v-if="q.details.conflict || q.duplicate">
+            중복 의심 건은 바로 승인할 수 없습니다.
+          </small>
+          <small v-else-if="!q.details.known"
+            >신청자가 학번을 입력해야 합니다.</small
+          >
+          <small v-else-if="!demo && m.certificateReviewVersion !== 4">
+            학적 심사 서버를 업데이트해야 합니다.
+          </small>
+          <small v-else-if="needsNewProof(q)"
+            >기존 제출 건입니다. KUPID 학적정보 화면으로 보완을
+            요청합니다.</small
+          >
+          <small v-else-if="excluded(q)"
+            >해당 화면은 승인할 수 없습니다. 보완을 요청합니다.</small
+          >
+          <small v-else-if="!reviewedFiles(q)"
+            >증빙을 열어 학부생의 학적정보를 확인합니다.</small
+          >
+          <small v-else-if="q.details.idMatched"
+            >학번이 일치합니다. ‘승인’을 누르면 즉시 처리됩니다.</small
+          >
+          <label v-else
+            >증빙에 표시된 학번
+            <input
+              inputmode="numeric"
+              autocomplete="off"
+              maxlength="10"
+              placeholder="학번 10자리"
+              v-model="printed[q.files[0]]"
+            />
+            <small
+              >학번이 일치하면 즉시 승인됩니다. 학번이나 과정이 보이지 않으면
+              보완을 요청합니다.</small
+            >
+          </label>
+        </template>
+        <div class="pair">
+          <button @click="review(q, false)">보완 요청</button>
+          <button
+            class="primary"
+            :disabled="!canApprove(q)"
+            @click="review(q, true)"
+          >
+            승인
+          </button>
+        </div>
+      </template>
     </section>
     <div v-if="photo || error" class="overlay" @click="photo = error = ''">
       <section>

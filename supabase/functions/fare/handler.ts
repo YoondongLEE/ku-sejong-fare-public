@@ -329,7 +329,7 @@ export async function handle(req: Request) {
         };
       return reply({
         ...(cache.value as Body),
-        certificateReviewVersion: 3,
+        certificateReviewVersion: 4,
         certificateUploadVersion: 2,
         receiptVersion: 2,
         refundVersion: 1,
@@ -380,7 +380,7 @@ export async function handle(req: Request) {
       const data = await call(op, {});
       if (op === "me") {
         data.certificateUploadVersion = 2;
-        data.certificateReviewVersion = 3;
+        data.certificateReviewVersion = 4;
       }
       if (op === "me" && admin && data.role === "admin") {
         data.cleanerConfigured = Boolean(Deno.env.get("FARE_AUTH_CLEANER"));
@@ -471,19 +471,18 @@ export async function handle(req: Request) {
       if (input.usageChecked !== true) throw Error("422");
       b.usageChecked = true;
     }
-    if (
-      op === "review" &&
-      kind === "verify" &&
-      admin &&
-      approve === true &&
-      input.numberAbsent === true
-    ) {
-      if (input.checkNumber || input.certificateReviewed !== true)
-        throw Error("422");
-      b.number_absent = true;
+    if (op === "review" && kind === "verify" && approve === true) {
+      if (input.numberAbsent) throw Error("422");
+      if (input.checkNumber !== undefined) {
+        if (
+          typeof input.checkNumber !== "string" ||
+          !/^(19|20)\d{8}$/.test(input.checkNumber)
+        )
+          throw Error("422");
+        b.check_member = await mac("event1:" + input.checkNumber);
+      }
+      if (input.kupidReviewed === true) b.kupid_reviewed = true;
     }
-    if (op === "review" && kind === "verify" && input.checkNumber)
-      b.check_member = await mac("event1:" + field(input.checkNumber));
     if (op === "retry") {
       await system("retry");
       await clean();
@@ -515,8 +514,13 @@ export async function handle(req: Request) {
         const profile = await call("me", {});
         if (profile.role === "student") {
           if (email.split("@")[1] !== "korea.ac.kr") throw Error("403");
-          if (typeof d.number !== "string" || !/^\d{6,14}$/.test(d.number))
+          if (
+            d.proof !== "kupid" ||
+            typeof d.number !== "string" ||
+            !/^(19|20)\d{8}$/.test(d.number)
+          )
             throw Error("422");
+          b.details.proof = "kupid";
           b.member = await mac("event1:" + field(d.number));
         } else if (profile.role !== "alumni") throw Error("403");
       }
@@ -638,7 +642,10 @@ async function runScan(req: Request) {
           lease,
           issue: result.issue,
           matched: !result.issue,
-          number_absent: result.numberAbsent,
+          kupid:
+            task.kind === "verify" &&
+            task.details?.role === "student" &&
+            task.details?.proof === "kupid",
           check_member: result.checkNumber
             ? await mac("event1:" + result.checkNumber)
             : undefined,

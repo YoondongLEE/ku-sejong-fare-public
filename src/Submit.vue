@@ -115,7 +115,7 @@ function submit() {
         details: {
           name: info.value.name,
           department: info.value.department,
-          ...(alumni ? {} : { number: info.value.number }),
+          ...(alumni ? {} : { number: info.value.number, proof: "kupid" }),
         },
         files,
       },
@@ -263,7 +263,13 @@ function submit() {
     <section v-else-if="view === 'verify'">
       <h2>{{ alumni ? "졸업" : "학적" }} 증빙</h2>
       <CertificateGuide :alumni="alumni" />
-      <p>이름과 학과 또는 전공은 증명서에 적힌 대로 입력합니다.</p>
+      <p v-if="alumni">
+        이름과 학과 또는 전공은 졸업증명서에 적힌 대로 입력합니다.
+      </p>
+      <p v-else>
+        한글 이름과 학과/전공은 학적정보에 표시된 대로 입력합니다. 학과명 뒤의
+        괄호와 그 안의 전공명은 생략할 수 있습니다.
+      </p>
       <label>이름<input required maxlength="30" v-model="info.name" /></label
       ><label
         >소속 학과<input required maxlength="50" v-model="info.department"
@@ -272,17 +278,15 @@ function submit() {
         >학번<input
           required
           inputmode="numeric"
-          pattern="[0-9]{6,14}"
+          pattern="(19|20)[0-9]{8}"
+          maxlength="10"
+          placeholder="학번 10자리"
           v-model="info.number"
       /></label>
       <small v-if="!alumni"
-        >학번은 중복 신청을 확인하는 데 사용합니다. 증명서에도 학번이 있으면
-        입력한 값과 대조합니다.</small
+        >학적정보에 표시된 학번 10자리와 대조하고 중복 신청을 확인합니다.</small
       >
-      <small
-        >PDF는 문서 전체가 보이도록 캡처한 후 JPG, PNG, WebP 이미지로
-        제출합니다.</small
-      >
+      <small>JPG, PNG, WebP 이미지로 제출합니다.</small>
       <Upload v-model="photo" :certificate="m.certificateUploadVersion === 2" />
     </section>
     <section v-else>

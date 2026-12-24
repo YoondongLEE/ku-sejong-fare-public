@@ -75,6 +75,34 @@ try {
     c.height = 2500;
     c.width = 2500;
     const square = await encodeUpload(await capture(), true);
+    c.width = 1125;
+    c.height = 1860;
+    ctx.fillStyle = "white";
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.fillStyle = "black";
+    ctx.font = 'bold 44px "Apple SD Gothic Neo", sans-serif';
+    const portal = (degree) => {
+      for (const [x, y, line] of [
+        [350, 150, "학사행정"],
+        [100, 325, "학적    >    학적정보"],
+        [50, 480, "기본정보"],
+        [520, 640, "홍길동   남"],
+        [520, 820, "2016123456"],
+        [520, 920, "4학기    재학"],
+        [50, 1150, "학과/전공"],
+        [65, 1310, "경영학과"],
+        [50, 1480, "과정"],
+        [65, 1660, degree],
+      ])
+        ctx.fillText(line, x, y);
+    };
+    portal("학사과정");
+    const kupid = await encodeUpload(await capture(), true);
+    ctx.fillStyle = "white";
+    ctx.fillRect(0, 1520, c.width, 340);
+    ctx.fillStyle = "black";
+    ctx.fillText("대학원 석·박사통합과정", 65, 1660);
+    const graduate = await encodeUpload(await capture(), true);
     c.width = 2500;
     c.height = 2500;
     const im = ctx.createImageData(c.width, c.height);
@@ -89,7 +117,17 @@ try {
     c.width = 700;
     c.height = 900;
     const small = await encodeUpload(await capture(), true);
-    return { cert, receipt, noisy, small, student, square, ...extra };
+    return {
+      kupid,
+      graduate,
+      cert,
+      receipt,
+      noisy,
+      small,
+      student,
+      square,
+      ...extra,
+    };
   }, moduleUrl("encodeUpload"));
   assert.equal(images.cert.height, 2500);
   assert.equal(images.receipt.height, 1500);
@@ -121,7 +159,15 @@ try {
     console.log(key, img.width, img.height, img.size, "=>", test.stdout.length);
     if (
       process.env.CHECK_OCR === "1" &&
-      ["cert", "student", "leave", "completion", "enrollment"].includes(key)
+      [
+        "kupid",
+        "graduate",
+        "cert",
+        "student",
+        "leave",
+        "completion",
+        "enrollment",
+      ].includes(key)
     ) {
       const result = spawnSync(
         "python3",
@@ -144,17 +190,20 @@ try {
               name,
               department: "경영학과",
               known: key !== "cert",
+              proof: key === "cert" ? undefined : "kupid",
             },
           },
           [scan],
         );
       console.log("synthetic OCR", decide("홍길동"), decide("홍길순"));
       assert(decide("홍길순").issue);
-      assert.equal(decide("홍길동").issue, "");
-      if (key === "student")
-        assert.equal(decide("홍길동").checkNumber, "2016123456");
-      else if (key !== "cert")
-        assert.equal(decide("홍길동").numberAbsent, true);
+      if (key === "kupid")
+        assert.deepEqual(decide("홍길동"), {
+          issue: "",
+          checkNumber: "2016123456",
+        });
+      else if (key === "cert") assert.equal(decide("홍길동").issue, "");
+      else assert.ok(decide("홍길동").issue);
     }
   }
 } finally {

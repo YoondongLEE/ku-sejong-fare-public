@@ -220,3 +220,143 @@ test("학번 미기재 증명서만 별도 심사하며 중복 학번과 재사�
     await db.close();
   }
 });
+
+test("KUPID 학부 전용, 학번 대조와 동일 증빙에 한한 수동 승인", async () => {
+  const db = new PGlite();
+  const migration = (name) =>
+    readFileSync("supabase/migrations/2026122400" + name + ".sql", "utf8");
+  const call = async (who, op, b = {}) =>
+    (
+      await db.query("select public.fare_guard($1,$1,$2,$3,$4) as d", [
+        who,
+        op,
+        JSON.stringify({ ...b, key: crypto.randomUUID() }),
+        who === "op",
+      ])
+    ).rows[0].d;
+  const job = async (action, payload = {}) =>
+    (
+      await db.query("select public.fare_ocr('op',$1,$2) as d", [
+        action,
+        JSON.stringify(payload),
+      ])
+    ).rows[0].d;
+  const submit = async (
+    user,
+    member,
+    proof = "kupid",
+    digest = crypto.randomUUID(),
+  ) => {
+    await call(user, "join", { role: "student" });
+    const obj = crypto.randomUUID();
+    await call(user, "batch", { items: [{ obj, digest, size: 30000 }] });
+    await call(user, "verify", {
+      files: [obj],
+      details: {
+        name: "김가상",
+        department: "경영학과",
+        proof,
+        idMatched: true,
+      },
+      member,
+    });
+    return obj;
+  };
+  const pending = async (obj) =>
+    (await call("op", "me")).queue.find((v) => v.files?.includes(obj));
+  const review = (v, extra = {}) =>
+    call("op", "review", {
+      kind: "verify",
+      ref: v.ref,
+      created: v.created,
+      approve: true,
+      kupid_reviewed: true,
+      ...extra,
+    });
+  try {
+    await db.exec(
+      [
+        setup,
+        sql,
+        alumniSQL,
+        migration("10_certificates"),
+        "update fare.fare_requests set status='NEEDS_CHANGES' where status='REVIEW';",
+      ].join("\n"),
+    );
+    const old = await submit("old", "hash0", "certificate");
+    await db.exec(migration("11_kupid"));
+    await db.exec(migration("11_kupid"));
+    await assert.rejects(review(await pending(old), { number_absent: true }));
+    await assert.rejects(review(await pending(old), { check_member: "hash0" }));
+    await assert.rejects(submit("invalid", "hash0", "certificate"));
+    await job("switch", { enabled: true });
+    const prior = await job("take");
+    await job("finish", { ...prior, matched: true, check_member: "hash0" });
+    assert.equal((await call("old", "me")).verification, "REVIEW");
+    const digest = crypto.randomUUID();
+    const obj = await submit("under1", "hash1", "kupid", digest);
+    await assert.rejects(review(await pending(obj)));
+    const task = await job("take");
+    await job("finish", {
+      ...task,
+      kupid: true,
+      check_member: "hash1",
+      issue: "이름 확인 필요",
+    });
+    const q = await pending(obj);
+    assert.equal(q.details.idMatched, true);
+    await assert.rejects(review(q, { check_member: "wrong" }));
+    await assert.rejects(review(q, { number_absent: true }));
+    await review(q);
+    assert.equal((await call("under1", "me")).verification, "APPROVED");
+    const bad = await submit("under2", "hash2");
+    await job("finish", {
+      ...(await job("take")),
+      kupid: true,
+      matched: true,
+      check_member: "wrong",
+    });
+    await assert.rejects(review(await pending(bad)));
+    await review(await pending(bad), { check_member: "hash2" });
+    await submit("under3", "hash3");
+    await job("finish", {
+      ...(await job("take")),
+      kupid: true,
+      matched: true,
+      check_member: "hash3",
+    });
+    assert.equal((await call("under3", "me")).verification, "APPROVED");
+    for (const dup of [
+      await submit("under4", "hash3"),
+      await submit("under5", "hash5", "kupid", digest),
+    ]) {
+      const v = await pending(dup);
+      assert.equal((await job("take")).skip, true);
+      await assert.rejects(
+        review(v, { check_member: v.details.conflict ? "hash3" : "hash5" }),
+      );
+    }
+    const gradDoc = await submit("gradStudent", "hash6");
+    await job("finish", {
+      ...(await job("take")),
+      kupid: true,
+      issue: "대학원 과정 · 학부생만 신청 가능",
+    });
+    await assert.rejects(
+      review(await pending(gradDoc), { check_member: "hash6" }),
+    );
+    await call("graduate", "join", { role: "alumni" });
+    const doc = crypto.randomUUID();
+    await call("graduate", "batch", {
+      items: [{ obj: doc, digest: crypto.randomUUID(), size: 30000 }],
+    });
+    await call("graduate", "verify", {
+      files: [doc],
+      details: { name: "김가상", department: "경영학과" },
+    });
+    await job("finish", { ...(await job("take")), matched: true });
+    assert.equal((await call("graduate", "me")).verification, "APPROVED");
+  } finally {
+    await db.close();
+  }
+});
