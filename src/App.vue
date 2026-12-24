@@ -531,12 +531,6 @@ onMounted(async () => {
                   : "역할 등록"
             }}
           </button>
-          <RouterLink
-            v-if="page === 'login' && !adminLogin && !demo"
-            to="/login?next=admin"
-            class="btn"
-            >관리자 로그인</RouterLink
-          >
           <button v-if="page === 'login'" type="button" @click="auth('reset')">
             비밀번호 재설정
           </button>
@@ -684,13 +678,6 @@ onMounted(async () => {
             {{ name }}
           </button>
         </div></template
-      >
-      <RouterLink
-        v-if="!demo && actor !== 'guest'"
-        class="btn"
-        to="/admin"
-        @click="modal = false"
-        >관리자 인증</RouterLink
       >
       <RouterLink
         v-if="actor === 'guest'"

@@ -42,6 +42,46 @@ try {
   }
   const [s, a, d, wide] = await Promise.all([360, 390, 430, 1200].map(page));
   const click = (p, t) => p.getByText(t, { exact: true }).first().click();
+  // Render the production menus while keeping authentication and data local.
+  const menu = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  menu.setDefaultTimeout(8000);
+  await menu.route("**/src/api.ts", (route) =>
+    route.fulfill({
+      contentType: "application/javascript",
+      body: `
+        export * from "/src/api.ts?fixture";
+        import { switchUser } from "/src/api.ts?fixture";
+        export const demo = false;
+        export const account = async () => switchUser("op");
+      `,
+    }),
+  );
+  const adminLinks = menu.locator(
+    'a[href="/admin"], a[href="/login?next=admin"]',
+  );
+  await menu.goto(url + "/login");
+  await menu.getByText("비밀번호 재설정").waitFor();
+  await menu.locator(".switch").click();
+  await menu.getByText("회원가입", { exact: true }).first().waitFor();
+  assert.equal(await adminLinks.count(), 0);
+  await menu.goto(url + "/admin");
+  await menu.locator('a[href="/login?next=admin"]').click();
+  await menu.locator("input[type=email]").fill("admin@example.org");
+  await menu.locator("input[type=password]").fill("mock-only");
+  await menu.locator("form button.primary").click();
+  await menu.getByLabel("관리자 추가 인증").fill("mock-factor");
+  await click(menu, "인증");
+  await menu.locator('nav a[href="/admin"]').waitFor();
+  for (const id of ["s1", "d1"]) {
+    await menu.evaluate((id) => (sessionStorage.actor = id), id);
+    await menu.goto(url);
+    await menu.getByText("교통비 지원 현황").waitFor();
+    await menu.locator(".switch").click();
+    await menu.getByText("로그아웃").waitFor();
+    assert.equal(await adminLinks.count(), 0);
+  }
+  await menu.close();
+  console.log("public menus and direct admin entry OK");
   for (const [p, x] of [
     [s, "학생 A"],
     [a, "관리자"],
