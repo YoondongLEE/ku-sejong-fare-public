@@ -67,6 +67,28 @@ const m = ref<any>({}),
   email = ref(""),
   password = ref("");
 const destination = ref("");
+const adminLogin = computed(
+  () => view.value === "login" && route.query.next === "admin",
+);
+const loginLink = computed(() =>
+  view.value === "admin" ? "/login?next=admin" : "/login",
+);
+const factorInput = ref("");
+const privacyAgreed = ref(false);
+async function unlock() {
+  if (!factorInput.value.trim() || busy.value) return;
+  await run(async () => {
+    factor.value = factorInput.value.trim();
+    factorInput.value = "";
+    try {
+      await sync();
+      if (m.value.role !== "admin") throw Error("관리자 권한을 확인해 주세요.");
+    } catch (e) {
+      factor.value = "";
+      throw e;
+    }
+  });
+}
 const mine = computed(() =>
   m.value.role === "admin"
     ? "/admin"
@@ -118,7 +140,14 @@ const status = computed(() =>
 let seq = 0;
 async function sync() {
   const id = ++seq;
-  const me = verified();
+  const publicInfo = ["guide", "help", "privacy", "login"].includes(view.value);
+  const me =
+    verified() &&
+    !(
+      !demo &&
+      !factor.value &&
+      (view.value === "admin" || (publicInfo && !m.value.role))
+    );
   const data = await api(
     !me
       ? "summary"
@@ -157,6 +186,7 @@ function fail(e: any) {
       e.code === "auth/user-token-expired")
   ) {
     m.value = {};
+    factor.value = "";
     opened.value = null;
   }
   message.value =
@@ -256,13 +286,24 @@ async function auth(action: string) {
       throw Error("학생은 @korea.ac.kr 주소가 필요합니다.");
     if (!demo && action === "signup" && !(await api("summary")).registration)
       throw Error("현재 신규 가입 기간이 아닙니다.");
-    sessionStorage.role = role.value;
+    if (action === "signup" && !privacyAgreed.value)
+      throw Error("개인정보 처리 안내를 확인하고 동의해 주세요.");
+    if (action === "signup") sessionStorage.role = role.value;
+    if (action === "login") {
+      factor.value = "";
+      m.value = {};
+      delete sessionStorage.role;
+    }
     await account(action, email.value, password.value);
     password.value = "";
     if (action === "reset" || action === "resend") {
       message.value = demo
         ? "데모에서는 메일을 보내지 않습니다."
         : "메일함과 스팸함을 확인해 주세요.";
+      return;
+    }
+    if (action === "login" && adminLogin.value && verified()) {
+      await router.replace("/admin");
       return;
     }
     if (!verified()) {
@@ -283,6 +324,8 @@ watch(view, () => {
   message.value = "";
   modal.value = false;
   password.value = "";
+  factorInput.value = "";
+  privacyAgreed.value = false;
   if (ready.value && !busy.value) sync().catch(fail);
 });
 onMounted(async () => {
@@ -376,7 +419,10 @@ onMounted(async () => {
               : "이 역할로는 이용할 수 없어요"
           }}
         </h2>
-        <p>신청은 재학생, 후원은 졸업생 인증이 필요합니다.</p>
+        <p v-if="view === 'admin'">
+          관리자 계정으로 로그인한 뒤 추가 인증을 진행하세요.
+        </p>
+        <p v-else>신청은 재학생, 후원은 졸업생 인증이 필요합니다.</p>
         <button
           v-if="demo"
           class="primary"
@@ -387,9 +433,12 @@ onMounted(async () => {
         >
           데모 역할 선택
         </button>
-        <RouterLink v-if="actor === 'guest'" class="btn" to="/signup"
+        <RouterLink
+          v-if="actor === 'guest' && view !== 'admin'"
+          class="btn"
+          to="/signup"
           >회원가입</RouterLink
-        ><RouterLink v-if="actor === 'guest'" class="btn" to="/login"
+        ><RouterLink v-if="actor === 'guest'" class="btn" :to="loginLink"
           >로그인</RouterLink
         >
         <RouterLink v-else class="btn" :to="mine">내 화면으로</RouterLink>
@@ -401,7 +450,11 @@ onMounted(async () => {
         "
       >
         <section>
-          <h2>고려대학교 세종캠퍼스 교통비지원</h2>
+          <h2>
+            {{
+              adminLogin ? "관리자 로그인" : "고려대학교 세종캠퍼스 교통비지원"
+            }}
+          </h2>
           <p v-if="demo">
             가상 시연 · 실제 이메일이나 비밀번호는 입력하지 마세요. 기존 계정은
             상단 역할 선택을 이용하세요.
@@ -437,6 +490,15 @@ onMounted(async () => {
                 :minlength="page === 'signup' ? signupMinLength : undefined"
                 v-model="password" /></label
           ></template>
+          <label v-if="page === 'signup'" class="agree">
+            <input type="checkbox" required v-model="privacyAgreed" />
+            <span
+              >가입과 이메일 인증을 위한
+              <RouterLink to="/privacy" target="_blank" rel="noopener"
+                >개인정보 처리 안내</RouterLink
+              >를 확인하고 수집·이용에 동의합니다.</span
+            >
+          </label>
           <button class="primary">
             {{
               page === "login"
@@ -446,6 +508,12 @@ onMounted(async () => {
                   : "역할 등록"
             }}
           </button>
+          <RouterLink
+            v-if="page === 'login' && !adminLogin && !demo"
+            to="/login?next=admin"
+            class="btn"
+            >관리자 로그인</RouterLink
+          >
           <button v-if="page === 'login'" type="button" @click="auth('reset')">
             비밀번호 재설정
           </button>
@@ -468,8 +536,20 @@ onMounted(async () => {
         >
       </section>
       <section v-else-if="page === 'factor'">
-        <label>관리자 추가 인증<input type="password" v-model="factor" /></label
-        ><button @click="run(sync)">인증</button>
+        <form @submit.prevent="unlock">
+          <label
+            >관리자 추가 인증<input
+              type="password"
+              autocomplete="off"
+              required
+              v-model="factorInput"
+          /></label>
+          <p>
+            목록만 갱신하려면 대시보드 오른쪽 위의 새로고침 버튼을 사용하세요.
+            브라우저를 새로고침하면 추가 인증이 필요합니다.
+          </p>
+          <button class="primary">인증</button>
+        </form>
       </section>
       <Admin
         @refresh="run(sync)"
@@ -578,7 +658,7 @@ onMounted(async () => {
       ><RouterLink
         v-if="actor === 'guest'"
         class="btn"
-        to="/login"
+        :to="loginLink"
         @click="modal = false"
         >로그인</RouterLink
       ><button v-else @click="choose('guest')">로그아웃</button>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { koreanTime } from "./deadlines";
 import {
   ArrowRight,
   ChevronRight,
@@ -66,6 +67,9 @@ defineEmits(["go"]);
     </p>
     <p v-if="!demo && !m.ended && m.venue && !m.deadline">
       후원 마감일은 아직 정해지지 않았어요.
+    </p>
+    <p v-if="!demo && m.deadline">
+      후원 마감 · {{ koreanTime(m.deadline) }} (한국 시간)
     </p>
     <p v-if="m.registration && !m.intake && !m.ended">
       사전등록은 회원가입과 학적 인증까지예요. 교통비는 행사 시작 후 신청할 수

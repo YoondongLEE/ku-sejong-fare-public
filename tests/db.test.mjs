@@ -369,3 +369,18 @@ test("후원 마감 미정, 중복 자동 승인 방지, 마감과 7일 후 파�
     await db2.close();
   }
 });
+
+test("API 경로에서 조건 없는 UPDATE와 DELETE 방지", async () => {
+  const { rows } = await db.query(
+    "select proname, prosrc from pg_proc where pronamespace='public'::regnamespace and proname in ('fare_api','fare_guard')",
+  );
+  assert.equal(rows.length, 2);
+  for (const { proname, prosrc } of rows) {
+    const writes = prosrc
+      .replace(/--.*$/gm, "")
+      .match(/\b(?:update\s+\w+\s+set|delete\s+from\s+\w+)\b[^;]*/gi);
+    assert.ok(writes?.length);
+    for (const sql of writes)
+      assert.match(sql, /\bwhere\b/i, proname + " " + sql);
+  }
+});

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { koreanTime } from "./deadlines";
 import AutoReview from "./AutoReview.vue";
 const issues = ref(new Map<string, string>());
 const issue = (q: any) =>
@@ -61,6 +62,12 @@ async function inspect(obj: string) {
     emit("refresh");
   }
 }
+function confirmFlag(i: number) {
+  return confirm(
+    ["신청 접수 기능", "후원 예약 기능", "계좌 열람 기능"][i] +
+      (props.m.flags[i] ? "을 중지할까요?" : "을 열까요?"),
+  );
+}
 function resolve(q: any) {
   if (
     confirm(
@@ -80,15 +87,23 @@ function resolve(q: any) {
     />
     <section>
       <h2>운영 관리</h2>
-      <p>업로드 {{ m.uploads }} / {{ m.budget }}장</p>
-      <p>삭제 대기 {{ m.jobs }} · 실패 {{ m.failed }}</p>
-      <button v-if="m.jobs" @click="emit('send', 'retry', {})">
+      <p>누적 업로드 {{ m.uploads }} / {{ m.budget }}장</p>
+      <p>삭제 대기 {{ m.jobs }}건 (예약 포함) · 그중 실패 {{ m.failed }}건</p>
+      <button v-if="m.failed" @click="emit('send', 'retry', {})">
         삭제 재시도
       </button>
+      <p v-if="!demo">후원 마감 · {{ koreanTime(m.deadline) }}</p>
+      <p v-if="!demo">심사 이의 신청 기한 · {{ koreanTime(m.deadline, 5) }}</p>
+      <p v-if="!demo">증빙·계좌 최종 파기 시작 · {{ koreanTime(m.purge) }}</p>
+      <p class="note" v-if="!demo && !m.policy">
+        개인정보 처리 안내를 확정하기 전에는 접수·예약·계좌 열람을 열 수
+        없습니다.
+      </p>
       <div class="flex flex-wrap gap-2">
         <button
           v-for="(k, i) in ['intake', 'booking', 'sharing']"
-          @click="emit('send', 'pause', { [k]: !m.flags[i] })"
+          :disabled="!demo && (!m.policy || m.ended)"
+          @click="confirmFlag(i) && emit('send', 'pause', { [k]: !m.flags[i] })"
         >
           {{ ["접수", "예약", "계좌 열람"][i] }}
           {{ m.flags[i] ? "중지" : "재개" }}

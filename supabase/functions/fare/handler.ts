@@ -115,6 +115,12 @@ async function rpc(
   });
   if (!r.ok) {
     const err = await r.json();
+    if (op === "batch" && !["403", "409", "422", "429"].includes(err.message))
+      console.error(
+        "fare.batch",
+        r.status,
+        /^[A-Z0-9]{5,9}$/.test(err.code || "") ? err.code : "other",
+      );
     throw Error(
       ["403", "409", "422", "429"].includes(err.message)
         ? err.message
@@ -155,7 +161,10 @@ async function storage(obj: string, method: string, data?: Uint8Array) {
         : {}),
     },
   );
-  if (!r.ok) throw Error("503");
+  if (!r.ok) {
+    console.error("fare.storage", method, r.status);
+    throw Error("503");
+  }
   return r;
 }
 const system = (op: string, b = {}) => rpc(null, null, op, b, true);
@@ -234,6 +243,7 @@ async function read(req: Request) {
 }
 let cache: { until: number; value: unknown } | undefined;
 export async function handle(req: Request) {
+  let phase = "init";
   const origin = Deno.env.get("SITE_ORIGIN") || "";
   const headers = {
     "Access-Control-Allow-Origin": origin,
@@ -332,6 +342,7 @@ export async function handle(req: Request) {
       !req.headers.get("content-type")?.startsWith("application/json")
     )
       throw Error("422");
+    phase = "body";
     const input = await read(req);
     if (
       !input ||
@@ -442,7 +453,9 @@ export async function handle(req: Request) {
           method: field(l.method),
         }));
       }
+      phase = "jpeg";
       const images: Uint8Array[] = input.files.map(decode);
+      phase = "digest";
       const items = await Promise.all(
         images.map(async (image) => ({
           obj: crypto.randomUUID(),
@@ -454,15 +467,18 @@ export async function handle(req: Request) {
           ),
         })),
       );
+      phase = "batch";
       const result = await call("batch", { items });
       if (result?.admitted !== true) throw Error("503");
       b.files = items.map((item) => item.obj);
       for (const [i, image] of images.entries()) {
+        phase = "put";
         await storage(items[i].obj, "PUT", image);
         if (op === "verify") await hints(image);
       }
     }
     if (op === "reserve") await system("expire");
+    phase = "commit";
     const out = await call(op, b);
     if (op === "reveal" && out.cipher)
       return reply({ account: await protect(out.cipher, true) });
@@ -475,6 +491,7 @@ export async function handle(req: Request) {
       e instanceof Error && /^(401|403|409|422|429)$/.test(e.message)
         ? Number(e.message)
         : 503;
+    if (status === 503) console.error("fare.failure", phase);
     return reply({ error: status }, status);
   }
 }

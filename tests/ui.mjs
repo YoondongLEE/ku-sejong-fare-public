@@ -82,6 +82,9 @@ try {
     await click(s, "계속하기");
   }
   await s.getByText("이동 방향").waitFor();
+  await wide.goto(url + "/admin");
+  await wide.locator('a[href="/login?next=admin"]').click();
+  await wide.getByText("관리자 로그인", { exact: true }).first().waitFor();
   await wide.goto(url + "/login");
   const passwordInput = wide.locator("input[type=password]");
   assert.equal(await passwordInput.getAttribute("minlength"), null);
@@ -91,6 +94,14 @@ try {
   );
   await wide.goto(url + "/signup");
   await wide.locator("input[type=email]").fill("demo@korea.ac.kr");
+  await passwordInput.fill("mock-only-pass!");
+  await click(wide, "가입하고 이메일 인증");
+  assert(
+    await wide
+      .locator(".agree input")
+      .evaluate((el) => el.validity.valueMissing),
+  );
+  await wide.locator(".agree input").check();
   await passwordInput.fill("mock-only-pass");
   await click(wide, "가입하고 이메일 인증");
   assert.equal(
