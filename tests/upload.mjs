@@ -1,0 +1,146 @@
+// End-to-end, in memory, no live service or personal documents.
+// Set CHECK_OCR=1 with the worker's Tesseract data and Pillow for OCR.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { tmpdir } from "node:os";
+import ts from "typescript";
+import { chromium } from "playwright";
+
+function moduleUrl(name) {
+  const source = readFileSync(
+    new URL("../src/" + name + ".ts", import.meta.url),
+    "utf8",
+  );
+  const js = ts.transpileModule(source, {
+    compilerOptions: {
+      target: ts.ScriptTarget.ES2022,
+      module: ts.ModuleKind.ESNext,
+    },
+  }).outputText;
+  return "data:text/javascript;base64," + Buffer.from(js).toString("base64");
+}
+const browser = await chromium.launch({ channel: "chrome" });
+try {
+  const page = await browser.newPage();
+  const images = await page.evaluate(async (url) => {
+    const { encodeUpload } = await import(url);
+    const c = document.createElement("canvas");
+    c.width = 2200;
+    c.height = 3000;
+    const ctx = c.getContext("2d");
+    ctx.fillStyle = "white";
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.fillStyle = "black";
+    [
+      "졸 업 증 명 서",
+      "성       명       홍 길 동",
+      "소       속       경영학과",
+      "고려대학교",
+      "검증용 가상 자료",
+    ].forEach((s, i) => {
+      ctx.font = (i === 4 ? 30 : 66) + 'px "Apple SD Gothic Neo", sans-serif';
+      ctx.fillText(s, 360, 450 + i * 340);
+    });
+    const capture = async (type = "image/png") =>
+      new File(
+        [await new Promise((resolve) => c.toBlob(resolve, type, 0.98))],
+        "fixture",
+        { type },
+      );
+    const f = await capture();
+    const cert = await encodeUpload(f, true);
+    const receipt = await encodeUpload(f);
+    ctx.fillStyle = "white";
+    ctx.fillRect(0, 0, c.width, 600);
+    ctx.fillStyle = "black";
+    ctx.font = '66px "Apple SD Gothic Neo", sans-serif';
+    ctx.fillText("재 학 증 명 서", 360, 450);
+    ctx.fillText("학 번 : 2016123456", 360, 2150);
+    const student = await encodeUpload(await capture(), true);
+    ctx.fillStyle = "white";
+    ctx.fillRect(0, 0, c.width, c.height);
+    c.height = 2500;
+    c.width = 2500;
+    const square = await encodeUpload(await capture(), true);
+    c.width = 2500;
+    c.height = 2500;
+    const im = ctx.createImageData(c.width, c.height);
+    let seed = 9;
+    for (let i = 0; i < im.data.length; i += 4) {
+      seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+      im.data[i] = im.data[i + 1] = im.data[i + 2] = seed >>> 24;
+      im.data[i + 3] = 255;
+    }
+    ctx.putImageData(im, 0, 0);
+    const noisy = await encodeUpload(await capture("image/jpeg"), true);
+    c.width = 700;
+    c.height = 900;
+    const small = await encodeUpload(await capture(), true);
+    return { cert, receipt, noisy, small, student, square };
+  }, moduleUrl("encodeUpload"));
+  assert.equal(images.cert.height, 2500);
+  assert.equal(images.receipt.height, 1500);
+  assert.equal(images.small.height, 900);
+  assert(images.noisy.height < 2500 && images.noisy.height >= 1200);
+  for (const [key, img] of Object.entries(images)) {
+    assert.equal(Buffer.from(img.url.split(",")[1], "base64").length, img.size);
+    assert(img.size <= 850000);
+    const handler = new URL(
+      "../supabase/functions/fare/handler.ts",
+      import.meta.url,
+    ).href;
+    const test = spawnSync(
+      fileURLToPath(new URL("../node_modules/.bin/deno", import.meta.url)),
+      [
+        "eval",
+        "--no-config",
+        "--no-lock",
+        "--node-modules-dir=none",
+        "import {decode} from " +
+          JSON.stringify(handler) +
+          "; const data=decode(await new Response(Deno.stdin.readable).text()," +
+          (key !== "receipt") +
+          "); await new Response(data).body.pipeTo(Deno.stdout.writable,{preventClose:true});",
+      ],
+      { input: img.url, cwd: tmpdir(), maxBuffer: 2000000 },
+    );
+    assert.equal(test.status, 0, test.stderr.toString().slice(-500));
+    console.log(key, img.width, img.height, img.size, "=>", test.stdout.length);
+    if (process.env.CHECK_OCR === "1" && ["cert", "student"].includes(key)) {
+      const result = spawnSync(
+        "python3",
+        [
+          "-B",
+          "-c",
+          "from worker.service import read_jpeg; import sys,json; print(json.dumps(read_jpeg(sys.stdin.buffer.read(),True)))",
+        ],
+        { input: test.stdout },
+      );
+      assert.equal(result.status, 0, result.stderr.toString());
+      const scan = JSON.parse(result.stdout);
+      const { screen } = await import(moduleUrl("screen"));
+      const decide = (name) =>
+        screen(
+          {
+            kind: "verify",
+            details: {
+              role: key === "cert" ? "alumni" : "student",
+              name,
+              department: "경영학과",
+              known: key === "student",
+            },
+          },
+          [scan],
+        );
+      console.log("synthetic OCR", decide("홍길동"), decide("홍길순"));
+      assert(decide("홍길순").issue);
+      assert.equal(decide("홍길동").issue, "");
+      if (key === "student")
+        assert.equal(decide("홍길동").checkNumber, "2016123456");
+    }
+  }
+} finally {
+  await browser.close();
+}

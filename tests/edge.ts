@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import { handle, protect, decode } from "../supabase/functions/fare/handler.ts";
 import { hints } from "../supabase/functions/fare/ocr.ts";
 import jpeg from "npm:jpeg-js@0.4.4";
@@ -106,5 +107,44 @@ Deno.test(
     assert(done);
     Deno.env.set("FIREBASE_PROJECT_ID", "different");
     await assert.rejects(cleanAuth(system, async () => "test", fake as any));
+  },
+);
+
+Deno.test(
+  "증명서의 압축 화소 보존, 메타데이터 제거, 용량과 해상도 제한",
+  () => {
+    const url = (b: Uint8Array) =>
+      "data:image/jpeg;base64," + Buffer.from(b).toString("base64");
+    const make = (width: number) =>
+      jpeg.encode(
+        { width, height: 160, data: new Uint8Array(width * 160 * 4) },
+        95,
+      ).data;
+    const original = make(2500);
+    const clean = decode(url(original), true);
+    const img = jpeg.decode(clean);
+    assert.equal(img.width, 2500);
+    const scan = (arr: Uint8Array) =>
+      Buffer.from(arr).subarray(
+        Buffer.from(arr).indexOf(Buffer.from([255, 218])),
+      );
+    assert.deepEqual(scan(clean), scan(original));
+    const decorated = Buffer.concat([
+      original.subarray(0, 2),
+      Buffer.from([
+        255, 225, 0, 6, 69, 120, 105, 102, 255, 254, 0, 5, 71, 80, 83,
+      ]),
+      original.subarray(2),
+      Buffer.from("trailer"),
+    ]);
+    assert.deepEqual(decode(url(decorated), true), clean);
+    assert.throws(() => decode(url(original)));
+    assert.throws(() => decode(url(make(2501)), true));
+    assert.throws(() => decode(url(make(99)), true));
+    assert.throws(() => decode(url(original.subarray(0, -2)), true));
+    assert.throws(() => decode(url(new Uint8Array(850001)), true));
+    assert.throws(() =>
+      decode(url(new Uint8Array([255, 216, 255, 225, 255, 255])), true),
+    );
   },
 );

@@ -2,37 +2,36 @@
 import { ref } from "vue";
 import { ImagePlus } from "lucide-vue-next";
 import { demo } from "./api";
+import { encodeUpload } from "./encodeUpload";
+const props = defineProps<{ certificate?: boolean }>();
+const dimensions = ref("");
+const processing = ref(false);
+let selection = 0;
 const data = defineModel<string>({ required: true });
 const err = ref("");
 async function load(e: Event) {
   const input = e.target as HTMLInputElement,
     file = input.files?.[0];
   if (!file) return;
+  const current = ++selection;
+  processing.value = true;
+  input.value = "";
   data.value = "";
+  dimensions.value = "";
   err.value = "";
   try {
-    if (
-      file.size > 12000000 ||
-      !["image/jpeg", "image/png", "image/webp"].includes(file.type)
-    )
-      throw Error();
-    const img = await createImageBitmap(file);
-    const c = document.createElement("canvas"),
-      k = Math.min(1, 1500 / Math.max(img.width, img.height));
-    c.width = img.width * k;
-    c.height = img.height * k;
-    const ctx = c.getContext("2d")!;
-    ctx.fillStyle = "white";
-    ctx.fillRect(0, 0, c.width, c.height);
-    ctx.drawImage(img, 0, 0, c.width, c.height);
-    img.close();
-    const url = c.toDataURL("image/jpeg", 0.8);
-    if (url.length > 920000) throw Error();
-    data.value = url;
-  } catch {
-    err.value = "사진 크기를 줄여 JPG, PNG, WebP로 다시 선택하시기 바랍니다.";
+    const image = await encodeUpload(file, props.certificate);
+    if (current !== selection) return;
+    dimensions.value = `제출 이미지 · ${image.width} × ${image.height}px · ${Math.ceil(image.size / 1000)}KB`;
+    data.value = image.url;
+  } catch (error) {
+    if (current !== selection) return;
+    err.value =
+      error instanceof Error && error.message === "small"
+        ? "사진이 너무 작습니다. 글자가 선명하게 보이는 원본을 선택해 주시기 바랍니다."
+        : "12MB 이내의 JPG, PNG, WebP 사진을 선택해 주시기 바랍니다. 용량이 크면 문서 바깥 여백을 잘라 다시 시도하실 수 있습니다.";
   } finally {
-    input.value = "";
+    if (current === selection) processing.value = false;
   }
 }
 </script>
@@ -44,12 +43,14 @@ async function load(e: Event) {
       accept="image/jpeg,image/png,image/webp"
       class="sr-only"
       @change="load" /></label
+  ><small v-if="processing" role="status">사진을 준비하고 있습니다.</small
   ><img
     v-if="data"
     :src="data"
     class="max-h-72 mx-auto"
     alt="제출 사진 미리보기"
-  /><small v-if="demo && !data"
+  /><small v-if="certificate && data && dimensions">{{ dimensions }}</small
+  ><small v-if="demo && !data"
     >데모에서는 비워 두면 가상 증빙을 사용합니다.</small
   ><small v-if="err">{{ err }}</small>
 </template>

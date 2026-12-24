@@ -280,7 +280,11 @@ function submit() {
           pattern="[0-9]{6,14}"
           v-model="info.number"
       /></label>
-      <Upload v-model="photo" />
+      <p v-if="m.certificateUploadVersion === 2">
+        작은 글자까지 선명하게 보이도록 원본 사진이나 문서를 확대해 캡처한
+        이미지를 권장합니다.
+      </p>
+      <Upload v-model="photo" :certificate="m.certificateUploadVersion === 2" />
     </section>
     <section v-else>
       <h2>현장 사진 상세 화면 제출</h2>

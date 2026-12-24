@@ -1,3 +1,4 @@
+import { certificateJpeg } from "./certificate.ts";
 import { cleanAuth } from "./retention.ts";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@6.1.3";
 import { AwsClient } from "npm:aws4fetch@1.0.20";
@@ -195,15 +196,27 @@ async function clean() {
     await system("deleted", { obj, ok });
   }
 }
-export function decode(file: string) {
+export function decode(file: string, certificate = false) {
   try {
     if (
       typeof file !== "string" ||
-      file.length > 920000 ||
+      file.length > (certificate ? 1133359 : 920000) ||
       !file.startsWith("data:image/jpeg;base64,")
     )
       throw Error();
-    const img = jpeg.decode(bytes(file.split(",")[1]), {
+    const raw = bytes(file.slice(23));
+    if (certificate) {
+      const clean = certificateJpeg(raw);
+      jpeg.decode(clean, {
+        maxResolutionInMP: 6.25,
+        maxMemoryUsageInMB: 150,
+        formatAsRGBA: false,
+        useTArray: true,
+        tolerantDecoding: false,
+      });
+      return clean;
+    }
+    const img = jpeg.decode(raw, {
       maxResolutionInMP: 2.4,
       maxMemoryUsageInMB: 64,
       useTArray: true,
@@ -316,6 +329,7 @@ export async function handle(req: Request) {
         };
       return reply({
         ...(cache.value as Body),
+        certificateUploadVersion: 2,
         receiptVersion: 2,
         refundVersion: 1,
       });
@@ -363,6 +377,7 @@ export async function handle(req: Request) {
     if (["me", "offers"].includes(op) && req.method === "GET") {
       await system("expire");
       const data = await call(op, {});
+      if (op === "me") data.certificateUploadVersion = 2;
       if (op === "me" && admin && data.role === "admin") {
         data.cleanerConfigured = Boolean(Deno.env.get("FARE_AUTH_CLEANER"));
         data.serverOCR = await scanRPC("status").catch(() => ({
@@ -509,7 +524,9 @@ export async function handle(req: Request) {
         }));
       }
       phase = "jpeg";
-      const images: Uint8Array[] = input.files.map(decode);
+      const images: Uint8Array[] = input.files.map((file: string) =>
+        decode(file, op === "verify"),
+      );
       phase = "digest";
       const items = await Promise.all(
         images.map(async (image) => ({
