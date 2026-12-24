@@ -297,7 +297,7 @@ export async function handle(req: Request) {
           until: Date.now() + 15000,
           value: await rpc(null, null, "summary", {}),
         };
-      return reply({ ...(cache.value as Body), receiptVersion: 2 });
+      return reply({ ...(cache.value as Body), receiptVersion: 2, refundVersion: 1 });
     }
     if (
       ![
@@ -406,6 +406,17 @@ export async function handle(req: Request) {
       throw Error("403");
     if (["retry", "file", "pause", "unpaid", "review"].includes(op) && !admin)
       throw Error("403");
+    if (op === "request" || op === "reserve") {
+      if (input.termsAccepted !== true || input.termsVersion !== "refund-v1") {
+        throw Error("422");
+      }
+      b.termsAccepted = true;
+      b.termsVersion = input.termsVersion;
+    }
+    if (op === "review" && kind === "request" && approve) {
+      if (input.usageChecked !== true) throw Error("422");
+      b.usageChecked = true;
+    }
     if (op === "review" && kind === "verify" && input.checkNumber)
       b.check_member = await mac("event1:" + field(input.checkNumber));
     if (op === "retry") {

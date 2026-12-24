@@ -124,6 +124,7 @@ async function start() {
         created,
         checkNumber: result.checkNumber,
         approve: true,
+        usageChecked: kind === "request",
         reason: "AUTO_OCR_V2",
       });
       if (valid()) {
@@ -155,8 +156,9 @@ async function start() {
     <h2>자동 심사</h2>
     <p>
       관리자 기기에서 사진의 글자를 읽고 조건을 충족한 건만 승인합니다. 사진의
-      진위는 판별할 수 없습니다. 중복 의심·판독 실패 건은 직접 검토하시기
-      바랍니다.
+      진위나 사후 환불 여부는 판별할 수 없습니다. 실제 이용 완료 표시가
+      불분명하면 직접 검토 대상으로 남습니다. 중복 의심·판독 실패 건은 직접
+      검토하시기 바랍니다.
     </p>
     <p v-if="demo">데모에서는 가상 증빙을 직접 심사합니다.</p>
     <p v-else-if="m.screenVersion !== 2">

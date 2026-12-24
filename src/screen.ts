@@ -65,7 +65,35 @@ function receiptDate(leg: any, text: string) {
   const h = time[1] ? (hour % 12) + 12 : hour;
   return h >= 20 && h <= 23 && expected.slice(11) === h + ":" + time[3];
 }
-export function screen(q: any, scans: Scan[]): Verdict {
+// Only an explicit completed journey qualifies. A payment or a boarding pass alone is insufficient.
+function used(leg: any, text: string, now: number) {
+  if (
+    /취소|환불|반환|미결제|대기|예정|거절|견본|미탑승|미사용|미이용|미승차|미완료|완료전|완료후|완료시(?!내버스)|완료예|완료아님|완료되지|완료하지|완료안됨|탑승수속|체크인/.test(
+      text,
+    )
+  )
+    return false;
+  if (!/(탑승|승차|이용|운행|하차)완료/.test(text)) return false;
+  const today = new Date(now + 9 * 3600000).toISOString().slice(0, 10);
+  if (leg.paidAt.slice(0, 10) > today) return false;
+  if (["택시", "시내버스", "지하철"].includes(leg.method)) return true;
+  const dates = [
+    ...text.matchAll(
+      /(?:탑승|이용|승차|운행)일(?:시|자)?[:：]?(\d{4})[년.\/-](\d{1,2})[월.\/-](\d{1,2})(?=\d{1,2}:|\D|$)/g,
+    ),
+  ];
+  if (dates.length !== 1) return false;
+  const [, y, m, d] = dates[0];
+  const trip = y + "-" + m.padStart(2, "0") + "-" + d.padStart(2, "0");
+  const date = new Date(trip + "T00:00:00Z");
+  return (
+    Number.isFinite(date.getTime()) &&
+    date.toISOString().slice(0, 10) === trip &&
+    trip >= leg.paidAt.slice(0, 10) &&
+    trip <= today
+  );
+}
+export function screen(q: any, scans: Scan[], now = Date.now()): Verdict {
   if (q.duplicate || q.details?.conflict) return issue("중복 의심");
   if (!scans.length || scans.some((x) => !(x.confidence >= 88) || !x.text))
     return issue("판독 신뢰도 부족");
@@ -124,11 +152,7 @@ export function screen(q: any, scans: Scan[]): Verdict {
     )
       return issue("출발지·도착지 확인 필요");
     const matches = all.flatMap((t, i) => {
-      if (
-        !receiptDate(leg, t) ||
-        /취소|환불|미결제|예매대기|승인거절|견본/.test(t)
-      )
-        return [];
+      if (!receiptDate(leg, t) || !used(leg, t, now)) return [];
       const prices = [
         ...t.matchAll(/(?:결제금액|승인금액|실결제액)[:：₩]?([\d,]+)원/g),
       ];
@@ -148,7 +172,7 @@ export function screen(q: any, scans: Scan[]): Verdict {
         : [];
     });
     if (matches.length !== 1)
-      return issue("영수증 날짜·금액·경로·결제 상태 확인 필요");
+      return issue("실제 이용 완료·날짜·금액·구간·환불 여부 확인 필요");
     all.splice(matches[0], 1);
   }
   return issue("");

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import RefundTerms from "./RefundTerms.vue";
+import { computed, ref, watch } from "vue";
 import ReceiptGuide from "./ReceiptGuide.vue";
 import Upload from "./Upload.vue";
 import { demo } from "./api";
@@ -34,6 +35,14 @@ const localRide = (method: string) =>
   ["택시", "시내버스", "지하철"].includes(method);
 const today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
 const legs = ref(demo ? [leg(), leg(1)] : [leg()]);
+const agreedVersion = ref("");
+watch(
+  [dir, legs],
+  () => {
+    agreedVersion.value = "";
+  },
+  { deep: true },
+);
 const remaining = computed(() =>
   Math.max(
     0,
@@ -56,14 +65,21 @@ const bank = ref(demo ? "가상은행" : ""),
   number = ref(demo ? "DEMO-ONLY" : "");
 const incomplete = computed(
   () =>
-    (props.view === "request" && !remaining.value) ||
+    (props.view === "request" &&
+      (!remaining.value || !props.m.refundTerms?.wording)) ||
     (!demo &&
       (props.view === "request"
         ? legs.value.some((x) => !x.photo)
         : !photo.value)),
 );
 function submit() {
-  if (props.view === "request" && !remaining.value) return;
+  if (
+    props.view === "request" &&
+    (incomplete.value ||
+      !agreedVersion.value ||
+      agreedVersion.value !== props.m.refundTerms?.version)
+  )
+    return;
   const files = demo
     ? []
     : props.view === "request"
@@ -74,6 +90,8 @@ function submit() {
       "send",
       "request",
       {
+        termsAccepted: true,
+        termsVersion: agreedVersion.value,
         direction: dir.value,
         legs: legs.value.map(({ method, route, won, date, time }) => ({
           paidAt: date + "T" + (date === "2026-12-23" ? time : "00:00"),
@@ -199,7 +217,8 @@ function submit() {
             min="1"
             max="99999999"
         /></label>
-        <b>날짜·구간·실결제액이 보이는 영수증</b><Upload v-model="l.photo" />
+        <b>이용 완료 내역과 날짜·구간·실결제액이 보이는 증빙</b
+        ><Upload v-model="l.photo" />
       </section>
       <button
         v-if="legs.length < 3"
@@ -290,6 +309,13 @@ function submit() {
         6시까지(한국 시간) 촬영한 사진을 자동 심사하고, 그 외에는 운영자가
         확인합니다.
       </p>
+    </section>
+    <section v-if="view === 'request'">
+      <RefundTerms
+        party="student"
+        :terms="m.refundTerms"
+        v-model="agreedVersion"
+      />
     </section>
     <label class="agree"
       ><input required type="checkbox" /><span

@@ -2,6 +2,10 @@
 import Report from "./Report.vue";
 import { koreanTime } from "./deadlines";
 import AutoReview from "./AutoReview.vue";
+const selectedFile = ref("");
+const viewed = ref(new Set<string>());
+const reviewedFiles = (q: any) =>
+  q.files?.length && q.files.every((obj: string) => viewed.value.has(obj));
 const issues = ref(new Map<string, string>());
 const issue = (q: any) =>
   issues.value.get([q.kind, q.ref, q.created, q.id].join("/"));
@@ -29,11 +33,17 @@ const queue = computed(() =>
   ),
 );
 function review(q: any, approve: boolean) {
+  const receipt = q.kind === "request";
+  if (approve && receipt && !reviewedFiles(q)) return;
   const reason = approve ? "" : prompt("보완 사유 (개인정보 제외)");
   if (!approve && !reason) return;
   if (
     approve &&
-    !confirm("증빙과 중복 여부를 확인하셨습니까? 승인 후 되돌릴 수 없습니다.")
+    !confirm(
+      receipt
+        ? "모든 구간의 실제 이용 완료와 실결제액을 확인하고 취소·환불 및 중복 건을 제외하셨습니까? 승인 후 되돌릴 수 없습니다."
+        : "증빙과 중복 여부를 확인하셨습니까? 승인 후 되돌릴 수 없습니다.",
+    )
   )
     return;
   const { kind, id, ref, created } = q;
@@ -49,6 +59,7 @@ function review(q: any, approve: boolean) {
     ref,
     created,
     approve,
+    usageChecked: receipt && approve,
     reason,
     checkNumber,
   });
@@ -56,7 +67,9 @@ function review(q: any, approve: boolean) {
 async function inspect(obj: string) {
   try {
     const result = await api("file", { obj });
+    selectedFile.value = obj;
     photo.value = demo ? "demo" : result.image;
+    if (demo) viewed.value.add(obj);
   } catch (e) {
     error.value = e instanceof Error ? e.message : "파일을 열 수 없습니다.";
   } finally {
@@ -155,19 +168,21 @@ function resolve(q: any) {
       </p>
       <p v-if="q.kind === 'request' && q.details.status === 'REVIEW'">
         택시·시내버스·지하철은 12월 26~28일 영수증, 기차·고속버스·비행기는 12월
-        23일 20시 이후 결제인지 확인하시기 바랍니다.
+        23일 20시부터 결제한 표인지 확인합니다. 각 증빙을 열어 실제 이용 완료와
+        금액을 확인합니다. 결제·예매 내역만 있거나 이용 여부가 불분명하면 보완을
+        요청합니다.
       </p>
       <p v-if="issue(q)" class="note">{{ issue(q) }}</p>
       <strong v-if="q.duplicate || q.details?.conflict"
         >중복 의심 · 원본 확인 필요</strong
       >
-      <div class="flex gap-2">
+      <div class="flex flex-wrap gap-2">
         <button
           v-for="(o, i) in q.files"
           :disabled="m.quotaLocked"
           @click="inspect(o)"
         >
-          증빙 {{ Number(i) + 1 }}
+          증빙 {{ Number(i) + 1 }}{{ viewed.has(o) ? " · 열람함" : "" }}
         </button>
       </div>
       <button v-if="q.details?.status === 'DISPUTED'" @click="resolve(q)">
@@ -181,12 +196,28 @@ function resolve(q: any) {
       </button>
       <div class="pair" v-else>
         <button @click="review(q, false)">보완 요청</button
-        ><button class="primary" @click="review(q, true)">승인</button>
+        ><button
+          class="primary"
+          :disabled="q.kind === 'request' && !reviewedFiles(q)"
+          @click="review(q, true)"
+        >
+          승인
+        </button>
       </div>
     </section>
     <div v-if="photo || error" class="overlay" @click="photo = error = ''">
       <section>
-        <img v-if="photo && photo !== 'demo'" :src="photo" alt="심사 증빙" />
+        <img
+          v-if="photo && photo !== 'demo'"
+          :key="selectedFile"
+          :src="photo"
+          alt="심사 증빙"
+          @load="viewed.add(selectedFile)"
+          @error="
+            photo = '';
+            error = '증빙을 표시할 수 없습니다. 다시 열어 주시기 바랍니다.';
+          "
+        />
         <p v-else>
           {{ error || "가상 심사 자료 · 실제 이미지는 저장되지 않습니다." }}
         </p>

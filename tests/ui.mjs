@@ -51,22 +51,40 @@ try {
     await click(p, x);
   }
   const refresh = (p) => p.getByLabel("새로고침").click();
-  await s.locator("input[type=checkbox]").check();
+  await s.getByLabel(/개인정보 처리 안내를 확인하고/).check();
+  const agreement = s.getByLabel(/실제 이용한 교통비만 신청/);
+  assert(await agreement.evaluate((el) => el.validity.valueMissing));
+  await agreement.check();
+  await click(s, "귀가");
+  assert(!(await agreement.isChecked()));
+  await click(s, "오는 길");
+  await agreement.check();
+  await s
+    .locator(".refund-terms")
+    .screenshot({ path: "/tmp/ku-refund-student.png" });
   await click(s, "교통비 신청하기");
   await s.getByText("심사 대기", { exact: true }).waitFor();
   await refresh(a);
-  await a
-    .locator("section")
-    .filter({ hasText: "15,300원" })
-    .getByText("승인", { exact: true })
-    .click();
+  const reportRow = a.locator("section").filter({ hasText: "15,300원" });
+  const approveReceipt = reportRow.getByText("승인", { exact: true });
+  assert(await approveReceipt.isDisabled());
+  for (const i of [1, 2]) {
+    await reportRow.getByText("증빙 " + i, { exact: true }).click();
+    await a
+      .getByText("가상 심사 자료 · 실제 이미지는 저장되지 않습니다.")
+      .waitFor();
+    await a.locator(".overlay").getByText("닫기").click();
+    assert.equal(await approveReceipt.isDisabled(), i === 1);
+  }
+  await approveReceipt.click();
   await a.getByText("15,300원", { exact: false }).waitFor({ state: "hidden" });
   await refresh(d);
-  await d
-    .locator("section")
-    .filter({ hasText: "15,300원" })
-    .getByText("후원 예약하기")
-    .click();
+  const offer = d.locator("section").filter({ hasText: "15,300원" });
+  await offer.getByText("후원 조건 확인하기").click();
+  assert(await offer.getByText("후원 예약하기").isDisabled());
+  await offer.getByLabel(/후원자로서/).check();
+  await offer.screenshot({ path: "/tmp/ku-refund-alumni.png" });
+  await offer.getByText("후원 예약하기").click();
   await d.getByText("학생 동의 대기 중").waitFor();
   await refresh(s);
   await click(s, "이 동문에게 계좌 제공 동의");
@@ -159,7 +177,7 @@ try {
   await a.getByText(/졸업생 · 김가상/).waitFor({ state: "hidden" });
   await refresh(wide);
   await click(wide, "계속하기");
-  await wide.getByText("후원 예약하기").first().waitFor();
+  await wide.getByText("후원 조건 확인하기").first().waitFor();
   for (const p of [s, a, d, wide])
     assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth));
   console.log("signup, gallery, identity and alumni review OK");

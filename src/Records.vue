@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import RefundTerms from "./RefundTerms.vue";
 import ContactLink from "./ContactLink.vue";
 import { computed, ref, onUnmounted } from "vue";
 import { demo } from "./api";
@@ -28,14 +29,33 @@ function remaining(date: string) {
     ? Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0")
     : "만료 · 새로고침";
 }
-function act(op: string, r: any, msg?: string) {
-  if (msg && !confirm(msg)) return;
+const selected = ref<number>();
+const agreedVersion = ref("");
+function selectOffer(id?: number) {
+  agreedVersion.value = "";
+  selected.value = id;
+}
+function reserve(r: any) {
+  if (
+    r.id !== selected.value ||
+    !agreedVersion.value ||
+    agreedVersion.value !== props.m.refundTerms?.version ||
+    !props.m.booking ||
+    active.value
+  )
+    return;
+  if (!confirm("#" + r.id + " 신청을 15분 동안 예약하시겠습니까?")) return;
   emit(
     "send",
-    op,
-    { id: r.id, rid: r.rid },
-    op === "reserve" ? "/sponsorships" : "",
+    "reserve",
+    { id: r.id, termsAccepted: true, termsVersion: agreedVersion.value },
+    "/sponsorships",
   );
+  selectOffer();
+}
+function act(op: string, r: any, msg?: string) {
+  if (msg && !confirm(msg)) return;
+  emit("send", op, { id: r.id, rid: r.rid }, "");
 }
 </script>
 <template>
@@ -70,14 +90,41 @@ function act(op: string, r: any, msg?: string) {
         <p>{{ r.methods }}</p>
         <h2>{{ r.amount.toLocaleString() }}원</h2>
       </div>
-      <p v-if="r.reason">{{ r.reason }}</p>
-      <button
-        v-if="view === 'fare' && r.status === 'OPEN'"
-        :disabled="!!active || !m.booking"
-        @click="act('reserve', r, '15분 동안 이 신청을 예약하시겠습니까?')"
+      <RouterLink v-if="r.status === 'RECEIVED'" class="btn" to="/help"
+        >취소·환불 신고 안내</RouterLink
       >
-        후원 예약하기
-      </button>
+      <p v-if="r.reason">{{ r.reason }}</p>
+      <template v-if="view === 'fare' && r.status === 'OPEN'">
+        <button
+          v-if="selected !== r.id"
+          :disabled="!!active || !m.booking"
+          @click="selectOffer(r.id)"
+        >
+          후원 조건 확인하기
+        </button>
+        <template v-else>
+          <RefundTerms
+            party="alumni"
+            :terms="m.refundTerms"
+            v-model="agreedVersion"
+          />
+          <div class="pair">
+            <button @click="selectOffer()">닫기</button>
+            <button
+              class="primary"
+              :disabled="
+                !!active ||
+                !m.booking ||
+                !agreedVersion ||
+                agreedVersion !== m.refundTerms?.version
+              "
+              @click="reserve(r)"
+            >
+              후원 예약하기
+            </button>
+          </div>
+        </template>
+      </template>
       <RouterLink class="btn" v-if="r.status === 'NEEDS_CHANGES'" to="/request"
         >보완하기</RouterLink
       >

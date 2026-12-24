@@ -6,9 +6,11 @@ const source = ts.transpile(readFileSync("src/screen.ts", "utf8"), {
   module: ts.ModuleKind.ESNext,
   target: ts.ScriptTarget.ES2022,
 });
-const { screen } = await import(
+const { screen: classify } = await import(
   "data:text/javascript;base64," + Buffer.from(source).toString("base64")
 );
+const screen = (q, scans) =>
+  classify(q, scans, Date.parse("2026-12-30T12:00:00+09:00"));
 const scan = (text, confidence = 95) => ({ text, confidence });
 test("증명서 대조 및 수동 분기", () => {
   const q = {
@@ -42,10 +44,14 @@ test("영수증 구간별 일대일 매칭, 취소 및 불일치 보류", () => 
   };
   const q = { kind: "request", details: { status: "REVIEW", legs: [leg] } };
   const t =
-    "결제일 2026.12.27 열차 서울 조치원 결제금액 13,000원 승인번호 12345678";
+    "결제일 2026.12.27 탑승일 2026.12.27 탑승완료 열차 서울 조치원 결제금액 13,000원 승인번호 12345678";
   assert.equal(screen(q, [scan(t)]).issue, "");
   for (const s of [
     t + " 취소",
+    t + " 환불 완료",
+    t.replace("탑승완료", "탑승예정"),
+    t.replace("탑승완료", ""),
+    t.replace("탑승일 2026.12.27", "탑승일 2026.12.31"),
     t.replace("13,", "12,"),
     t.replace("27", "28"),
     t.replace("서울", "천안"),
@@ -89,7 +95,10 @@ test("23일 결제 시각과 탑승일 구분 및 26~28일 시내 교통", () =>
       },
       [
         scan(
-          when + " " + method + " 서울 세종 결제금액 3000원 승인번호 123456",
+          when +
+            " 이용완료 " +
+            method +
+            " 서울 세종 결제금액 3000원 승인번호 123456",
         ),
       ],
     ).issue;
@@ -106,7 +115,10 @@ test("23일 결제 시각과 탑승일 구분 및 26~28일 시내 교통", () =>
       "결제일 2026-12-22 탑승일 2026-12-27",
     ])
       assert.ok(check(method, at, t));
-    assert.equal(check(method, "2026-12-29T00:00", "승인일 2026-12-29"), "");
+    assert.equal(
+      check(method, "2026-12-29T00:00", "승인일 2026-12-29 탑승일 2026-12-29"),
+      "",
+    );
   }
   for (const method of ["택시", "시내버스", "지하철"])
     for (const d of [25, 26, 27, 28, 29])
