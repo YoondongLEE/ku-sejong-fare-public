@@ -1,8 +1,9 @@
 """Synthetic in-memory name line checks, no customer documents."""
+import io
 import unittest
 from unittest.mock import patch
 from PIL import Image, ImageDraw
-from worker.service import name_crops, recognize, spaced_label
+from worker.service import graduation_page, name_crops, read_jpeg, recognize, spaced_label
 
 
 class NameRows(unittest.TestCase):
@@ -13,7 +14,6 @@ class NameRows(unittest.TestCase):
             draw.rectangle((x, 120, x+28, 150), fill=0)
 
     def test_all_strokes_and_no_ambiguous_rows(self):
-        import io
         anchor = (100, 120, 204, 151)
         self.assertEqual(list(name_crops(self.page, [])), [])
         self.assertEqual(list(name_crops(self.page, [anchor,(100,210,204,241)])), [])
@@ -56,6 +56,35 @@ class NameRows(unittest.TestCase):
             reading = recognize(b'',scored=True,anchors=boxes)
             self.assertEqual(boxes,expected)
             self.assertEqual(set(reading),{'text','confidence','scores'})
+
+    def test_keep_ambiguous_or_invalid_first_passes(self):
+        for warning in ('졸업예정', '재학증명서', '발급취소', '성명김가상이름박가상'):
+            self.assertFalse(graduation_page(['졸업증명서', warning]))
+        self.assertFalse(graduation_page(['학적정보', '기본정보']))
+
+    @patch("worker.service.recognize")
+    def test_graduation_preserves_gray_strokes_at_two_scales(self, ocr):
+        page = self.page.copy()
+        ImageDraw.Draw(page).rectangle((330, 120, 358, 150), fill=210)
+        buf = io.BytesIO()
+        page.save(buf, format='JPEG', quality=95)
+        passes = []
+
+        def scan(data, mode=3, scored=False, anchors=None, lang='kor'):
+            if mode in (6, 11):
+                with Image.open(io.BytesIO(data)) as image:
+                    scale = image.width // page.width
+                    passes.append((mode, scale, image.getpixel((340*scale, 130*scale))))
+            if mode == 6:
+                anchors.append((200, 240, 408, 302))
+            return dict(text='졸 업 증 명 서', confidence=93, scores=[93]*5)
+
+        ocr.side_effect = scan
+        result = read_jpeg(buf.getvalue(), True)
+        self.assertEqual(len(result['variants']), 2)
+        self.assertEqual([(mode, scale) for mode, scale, _ in passes[-2:]], [(6, 2), (11, 1)])
+        self.assertTrue(all(abs(value-210) <= 2 for _, _, value in passes[-2:]))
+        self.assertIn('row', result['focus'])
 
 
 if __name__ == '__main__':

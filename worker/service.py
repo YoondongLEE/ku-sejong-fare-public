@@ -9,7 +9,7 @@ import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import quote, urlsplit
 from urllib.request import Request, HTTPRedirectHandler, build_opener, ProxyHandler
-from PIL import Image, ImageOps, ImageFilter
+from PIL import Image, ImageOps
 
 ENDPOINT = "https://api.example.invalid/functions/v1/fare/scan"
 METADATA = "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/identity?audience="
@@ -189,21 +189,31 @@ def name_crops(gray, anchors):
             continue
         if kind == 'value':
             # Tesseract's line layout sometimes drops a short name entirely.
-            # Normalize the ink height and thicken fine strokes for raw-line OCR.
+            # Normalize at two scales without merging adjacent strokes.
             ink_box = im.point(lambda v: 255 if v < 155 else 0).getbbox()
             if ink_box:
                 ink = im.crop(ink_box)
                 if h*0.6 <= ink.height <= 1.4*h and 1.3 <= ink.width/ink.height <= 9:
-                    w = round(ink.width * 40 * 0.88 / ink.height)
-                    raw = ink.resize((w,40),Image.Resampling.LANCZOS)
-                    bold = raw.filter(ImageFilter.MinFilter(3))
-                    yield 'word', png(ImageOps.expand(bold,border=(7,16),fill=255))
-                    # Also retain a thin-stroke version for heavier typefaces.
+                    w = round(ink.width * 48 * 0.9 / ink.height)
+                    raw = ink.resize((w,48),Image.Resampling.LANCZOS)
+                    yield 'word', png(ImageOps.expand(raw,border=(12,16),fill=255))
                     normal = ink.resize((round(ink.width*32*0.9/ink.height),32),Image.Resampling.LANCZOS)
                     yield 'normal', png(ImageOps.expand(normal,border=(6,13),fill=255))
-        w = round(crop.width * 68 / crop.height)
-        scaled = crop.resize((w,68),Image.Resampling.LANCZOS)
+        # Keep fine strokes in the longer labelled line at a larger scale.
+        height = 88 if kind == 'row' else 68
+        w = round(crop.width * height / crop.height)
+        scaled = crop.resize((w,height),Image.Resampling.LANCZOS)
         yield kind, png(ImageOps.expand(scaled,border=12,fill=255))
+
+
+def graduation_page(texts):
+    # Keep the original passes for manual review if they reveal an invalid
+    # document, another title or multiple names (see certificate in screen.ts).
+    warning = (r'제적|자퇴|견본|예시|샘플|미납|졸업예정|수료예정|발급취소|사본확인용|미재학'
+               r'|(?:재학|휴학|수료|졸업유예)증명서|학사학위취득유예확인서')
+    return (any('졸업증명서' in text for text in texts)
+            and not any(re.search(warning, text) or len(re.findall('성명|이름', text)) > 1
+                        for text in texts))
 
 
 def read_jpeg(data, certificate=False):
@@ -216,7 +226,8 @@ def read_jpeg(data, certificate=False):
         gray = enhanced(data)
         with Image.open(io.BytesIO(data)) as source:
             ratio = gray.height / source.height
-        anchors = [tuple(round(n * ratio) for n in box) for box in anchors]
+        original_anchors = [tuple(round(n * ratio) for n in box) for box in anchors]
+        anchors = original_anchors.copy()
         corrected = png(gray)
         result['variants'] = [recognize(corrected, mode, True, anchors) for mode in (6, 11)]
         # KUPID has no 성명 label. Use a second language model for its
@@ -228,6 +239,16 @@ def read_jpeg(data, certificate=False):
             result.update(recognize(data, 6, True))
             result['academicBest'] = recognize(corrected, 6, True, lang='kor_best')
             return result
+        if graduation_page(texts):
+            # Clipping midtones can erase thin strokes. Use the native scale
+            # for sparse headings and the enlarged image for small body text.
+            with Image.open(io.BytesIO(data)) as source:
+                native = source.convert('L')
+            gray = native.resize(gray.size, Image.Resampling.LANCZOS)
+            anchors = original_anchors
+            block = recognize(png(gray), 6, True, anchors)
+            sparse = recognize(png(native), 11, True)
+            result['variants'] = [block, sparse]
         focused = {}
         if not anchors:
             hit = spaced_label(gray)
