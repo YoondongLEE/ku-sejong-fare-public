@@ -70,7 +70,7 @@ export async function local() {
         b.files = items.map((x) => x.obj);
         if (op === "request") b.cipher = "가상은행 · DEMO-ONLY · 김가상";
         if (op === "verify") {
-          b.member = who;
+          if (b.details.number) b.member = who;
           delete b.details.number;
         }
       }

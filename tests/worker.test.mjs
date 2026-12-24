@@ -4,6 +4,10 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 const sql = readFileSync("supabase/migrations/202612240008_worker.sql", "utf8");
+const alumniSQL = readFileSync(
+  "supabase/migrations/202612240009_alumni.sql",
+  "utf8",
+);
 test("판독 대기열 권한, 중단, 동시 접근, 학번 대조, 기술 실패와 한도", async () => {
   const db = new PGlite();
   const job = async (action, b = {}, actor = "op") =>
@@ -30,7 +34,7 @@ test("판독 대기열 권한, 중단, 동시 접근, 학번 대조, 기술 실�
     return obj;
   };
   try {
-    await db.exec(setup + "\n" + sql);
+    await db.exec([setup, sql, alumniSQL, alumniSQL].join("\n"));
     assert.equal(
       (
         await db.query(
@@ -74,6 +78,28 @@ test("판독 대기열 권한, 중단, 동시 접근, 학번 대조, 기술 실�
     await job("finish", { ...al, matched: true, check_member: "wrong" });
     assert.ok((await job("status")).issues[al.files[0]]);
     assert.equal((await call("d3", "me", {})).verification, "REVIEW");
+    // An older pending application must not bind an unverified number to a profile.
+    await db.exec(
+      "update fare.scan_work set issue=null where issue is not null",
+    );
+    const legacy = await job("take");
+    assert.equal((await job("context", legacy)).details.role, "alumni");
+    await job("finish", { ...legacy, matched: true });
+    assert.equal((await call("d3", "me", {})).verification, "APPROVED");
+    assert.equal(
+      (await db.query("select member from fare.profiles where uid='d3'"))
+        .rows[0].member,
+      null,
+    );
+    await call("guest", "join", { role: "alumni" });
+    await call("guest", "verify", {
+      files: [await file("guest")],
+      details: { name: "김가상", department: "검증학과" },
+    });
+    const alumni = await job("take");
+    assert.equal((await job("context", alumni)).details.known, false);
+    await job("finish", { ...alumni, matched: true });
+    assert.equal((await call("guest", "me", {})).verification, "APPROVED");
     await call("s2", "attendance", { files: [await file("s2")] });
     const photo = await job("take");
     await job("finish", { ...photo, failed: true });

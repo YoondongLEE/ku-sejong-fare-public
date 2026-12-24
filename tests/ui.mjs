@@ -268,15 +268,20 @@ try {
   await click(wide, "가입하고 이메일 인증");
   await click(wide, "가상 인증 완료");
   await wide.getByText("졸업 증빙", { exact: true }).waitFor();
+  assert.equal(await wide.getByLabel(/학번|입학 연도/).count(), 0);
   await wide.locator(".agree input").last().check();
   await click(wide, "심사 요청하기");
   await wide.getByText("심사 대기 중").waitFor();
   await refresh(a);
-  await a
+  const alumniCard = a
     .locator("section")
-    .filter({ hasText: "졸업생 · 김가상" })
-    .getByText("승인", { exact: true })
-    .click();
+    .filter({ hasText: "졸업생 · 김가상" });
+  const approveAlumni = alumniCard.getByText("승인", { exact: true });
+  await approveAlumni.waitFor();
+  assert.equal(await approveAlumni.isDisabled(), true);
+  await alumniCard.getByText("증빙 1", { exact: true }).click();
+  await click(a, "닫기");
+  await approveAlumni.click();
   await a.getByText(/졸업생 · 김가상/).waitFor({ state: "hidden" });
   await refresh(wide);
   await click(wide, "계속하기");

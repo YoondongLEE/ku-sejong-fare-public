@@ -11,10 +11,8 @@ const info = ref({
   name: demo ? "김가상" : "",
   department: demo ? "경영학과" : "",
   number: demo ? "2026123456" : "",
-  year: "",
 });
-const photo = ref(""),
-  unknown = ref(false);
+const photo = ref("");
 const dir = ref(
   ["오는 길", "귀가"].find(
     (d) =>
@@ -114,8 +112,9 @@ function submit() {
       "verify",
       {
         details: {
-          ...info.value,
-          number: unknown.value ? "" : info.value.number,
+          name: info.value.name,
+          department: info.value.department,
+          ...(alumni ? {} : { number: info.value.number }),
         },
         files,
       },
@@ -265,26 +264,16 @@ function submit() {
       <p>
         {{
           alumni
-            ? "졸업증명서 또는 졸업장"
-            : "재학증명서 또는 학교 앱 학적 화면"
-        }}에서 이름·소속·학번·학적은 남기고 주민등록번호·주소·얼굴·바코드는
-        가려야 합니다.
+            ? "졸업증명서에 나온 이름과 학과를 그대로 입력합니다. 학교명과 졸업증명서 제목도 보여야 합니다. 학번은 필요하지 않습니다. 졸업장은 담당자가 직접 확인합니다."
+            : "재학증명서 또는 학교 앱 학적 화면에서 이름·소속·학번·학적이 보여야 합니다."
+        }}
+        주민등록번호·주소·얼굴·바코드는 가려야 합니다.
       </p>
       <label>이름<input required maxlength="30" v-model="info.name" /></label
       ><label
         >소속 학과<input required maxlength="50" v-model="info.department"
       /></label>
-      <label class="agree" v-if="alumni"
-        ><input type="checkbox" v-model="unknown" />학번을 모르겠습니다</label
-      >
-      <label v-if="unknown"
-        >입학 연도<input
-          required
-          inputmode="numeric"
-          pattern="[0-9]{4}"
-          v-model="info.year"
-      /></label>
-      <label v-else
+      <label v-if="!alumni"
         >학번<input
           required
           inputmode="numeric"

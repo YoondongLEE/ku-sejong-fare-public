@@ -23,7 +23,6 @@ test("졸업증명서 판독 조건과 직접 검토 사유", () => {
   const text = "고려대학교 졸업증명서 성명 홍길동 학번 2016123456 경영학과";
   assert.deepEqual(screen(q, [scan(text, 88)]), {
     issue: "",
-    checkNumber: "2016123456",
   });
   assert.equal(screen(q, [scan(text, 87)]).issue, "판독 신뢰도 부족");
   assert.equal(
@@ -31,9 +30,11 @@ test("졸업증명서 판독 조건과 직접 검토 사유", () => {
     "중복 의심",
   );
   assert.ok(screen(q, [scan(text.replace("홍길동", "김가상"))]).issue);
-  assert.ok(
-    screen({ ...q, details: { ...details, known: false } }, [scan(text)]).issue,
-  );
+  const noNumber = text.replace("학번 2016123456 ", "");
+  const alumni = { ...q, details: { ...details, known: false } };
+  assert.deepEqual(screen(alumni, [scan(noNumber)]), { issue: "" });
+  for (const field of ["고려대학교", "졸업증명서", "홍길동", "경영학과"])
+    assert.ok(screen(alumni, [scan(noNumber.replace(field, ""))]).issue);
 });
 test("증명서 대조 및 수동 분기", () => {
   const q = {
@@ -156,13 +157,13 @@ test("한 증명서의 세 판독에서 항목별 점수만 대조합니다", ()
     kind: "verify",
     details: {
       known: true,
-      role: "alumni",
+      role: "student",
       name: "홍길동",
       department: "경영학과",
     },
   };
   const text =
-    "고려대학교 졸 업 증 명 서 성 명 : 홍 길 동 학 번 : 2016123456 경영학과 꼬리말";
+    "고려대학교 재 학 증 명 서 성 명 : 홍 길 동 학 번 : 2016123456 경영학과 꼬리말";
   const reading = (value = text, weak = "꼬리말") => ({
     text: value,
     confidence: 65,
@@ -188,7 +189,7 @@ test("한 증명서의 세 판독에서 항목별 점수만 대조합니다", ()
   );
   for (const other of [
     text + " 견본",
-    text + " 재학증명서",
+    text + " 졸업증명서",
     text.replace("2016123456", "2016123457"),
     text + " 학번 2016123456",
   ])
@@ -207,4 +208,30 @@ test("한 증명서의 세 판독에서 항목별 점수만 대조합니다", ()
     ]).issue,
     /신뢰도/,
   );
+});
+
+test("학번이 없는 졸업증명서는 네 항목을 확인하고 재학생은 학번이 필요합니다", () => {
+  const details = {
+    known: false,
+    role: "alumni",
+    name: "김가상",
+    department: "국어국문학과",
+  };
+  const read = (text) => ({
+    text,
+    confidence: 61,
+    scores: text.split(/\s+/).map(() => 95),
+  });
+  const input = read(
+    "고려대학교 졸업증명서 성 명 (한글) : 김 가 상\n국어국문학과",
+  );
+  const check = (x, d = details) =>
+    screen({ kind: "verify", details: d }, [{ ...x, variants: [x, x] }]);
+  assert.deepEqual(check(input), { issue: "" });
+  assert.deepEqual(check(input, { ...details, known: true }), { issue: "" });
+  assert.ok(check(input, { ...details, conflict: true }).issue);
+  assert.ok(check(input, { ...details, role: "student" }).issue);
+  assert.ok(check(read(input.text.replace("김 가 상", "김 가"))).issue);
+  assert.ok(check(read(input.text.replace("성 명", "담당자"))).issue);
+  assert.ok(check({ ...input, scores: input.scores.map(() => 87) }).issue);
 });

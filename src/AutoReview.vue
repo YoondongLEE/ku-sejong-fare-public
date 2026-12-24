@@ -73,7 +73,7 @@ async function start() {
       q.duplicate ||
       q.details?.conflict ||
       !q.files?.length ||
-      (q.kind === "verify" && !q.details.known)
+      (q.kind === "verify" && q.details.role !== "alumni" && !q.details.known)
     ) {
       props.issues.set(k, "중복 의심 또는 증빙 정보 부족");
       later(50);

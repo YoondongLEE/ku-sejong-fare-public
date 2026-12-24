@@ -98,9 +98,10 @@ type Reading = { text: string; confidence: number; scores?: number[] };
 type Scan = Reading & { variants?: Reading[] };
 const minimum = 88;
 
-function certificate(d: any, scan: Scan): Verdict {
-  if (!d?.known || !d.name || !d.department)
-    return issue("학번 또는 소속 확인 필요");
+function certificate(d: any, scan: Scan, legacy = false): Verdict {
+  if (!d?.name || !d.department) return issue("이름 또는 소속 확인 필요");
+  const student = d.role === "student";
+  if (student && !d.known) return issue("학번 확인 필요");
   if (!["student", "alumni"].includes(d.role))
     return issue("학적 상태 확인 필요");
   const name = compact(d.name),
@@ -109,10 +110,11 @@ function certificate(d: any, scan: Scan): Verdict {
     !name ||
     !department ||
     !Array.isArray(scan.variants) ||
-    scan.variants.length !== 2
+    scan.variants.length !== (legacy ? 0 : 2)
   )
     return issue("증명서 판독 정보 확인 필요");
   const fields = { 학교: -1, 증명서: -1, 이름: -1, 학과: -1, 학번: -1 };
+  let nameLabel = false;
   const ids = new Set<string>();
   const titles = new Set<string>();
   for (const pass of [scan, ...scan.variants]) {
@@ -166,14 +168,19 @@ function certificate(d: any, scan: Scan): Verdict {
         return issue("학적 상태 불일치");
       record("증명서", m.index!, m[0].length);
     }
-    const numbers = [...s.matchAll(/학번[:：]?(\d{6,14})(?!\d)/g)];
+    const numbers = student
+      ? [...s.matchAll(/학번[:：]?(\d{6,14})(?!\d)/g)]
+      : [];
     for (const m of numbers) {
       ids.add(m[1]);
       if (numbers.length > 1 || ids.size > 1)
         return issue("학번 판독 결과 불일치");
       record("학번", m.index! + m[0].length - m[1].length, m[1].length);
     }
-    const labels = [...s.matchAll(/(?:성명|이름)[:：]?/g)];
+    const labels = [
+      ...s.matchAll(/(?:성명|이름)(?:[(（]한글[)）])?[:：·.ㆍ|]?/g),
+    ];
+    if (labels.length) nameLabel = true;
     if (labels.length > 1) return issue("성명 중복 확인 필요");
     for (const m of labels) {
       const start = m.index! + m[0].length;
@@ -182,7 +189,9 @@ function certificate(d: any, scan: Scan): Verdict {
         /^(?:$|[^\p{L}\p{N}]|학번|소속|학과|생년|주민|성별|전공|대학|학위|입학|졸업|국적|주소|학적|발급번호|증서번호)/u;
       if (
         s.startsWith(name, start) &&
-        (lineEnds.has(start + name.length) || boundary.test(rest))
+        (lineEnds.has(start + name.length) ||
+          rest.startsWith(department) ||
+          boundary.test(rest))
       )
         record("이름", start, name.length);
       else if (
@@ -195,7 +204,11 @@ function certificate(d: any, scan: Scan): Verdict {
   const missing = [],
     weak = [];
   for (const [key, value] of Object.entries(fields)) {
-    if (value < 0) missing.push(key);
+    if (key === "학번" && !student) continue;
+    if (value < 0)
+      missing.push(
+        key === "이름" ? (nameLabel ? "성명 대조" : "성명 항목") : key,
+      );
     else if (value < minimum) weak.push(key + "(" + Math.floor(value) + "점)");
   }
   return missing.length || weak.length
@@ -207,7 +220,9 @@ function certificate(d: any, scan: Scan): Verdict {
           .filter(Boolean)
           .join(" / "),
       )
-    : { issue: "", checkNumber: [...ids][0] };
+    : student
+      ? { issue: "", checkNumber: [...ids][0] }
+      : issue("");
 }
 
 export function screen(q: any, scans: Scan[], now = Date.now()): Verdict {
@@ -224,28 +239,17 @@ export function screen(q: any, scans: Scan[], now = Date.now()): Verdict {
     s = all[0],
     d = q.details;
   if (q.kind === "verify" && scans.length === 1) {
-    if (!d.known || !d.name || !d.department)
-      return issue("학번 또는 소속 확인 필요");
-    const id = [...s.matchAll(/학번[:：]?(\d{6,14})(?!\d)/g)];
-    if (
-      id.length !== 1 ||
-      !s.includes(compact(d.department)) ||
-      !["성명", "이름"].some((t) =>
-        s.replace(/[:：]/g, "").includes(t + compact(d.name)),
-      ) ||
-      !s.includes("고려대학교")
-    )
-      return issue("학교·이름·학과·학번 확인 필요");
-    if (/제적|수료|자퇴|견본|예시|샘플|미납/.test(s))
-      return issue("증명서 원본 확인 필요");
-    const grad = s.includes("졸업증명서"),
-      student = /재학증명서|휴학증명서|졸업유예증명서/.test(s);
-    if (
-      grad === student ||
-      !(d.role === "student" ? student : d.role === "alumni" && grad)
-    )
-      return issue("학적 상태 확인 필요");
-    return { issue: "", checkNumber: id[0][1] };
+    const { text, confidence } = scans[0];
+    return certificate(
+      d,
+      {
+        text,
+        confidence,
+        scores: (text.match(/\S+/g) ?? []).map(() => confidence),
+        variants: [],
+      },
+      true,
+    );
   }
 
   if (q.kind === "attendance" && scans.length === 1) {

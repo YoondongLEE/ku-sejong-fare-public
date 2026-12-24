@@ -57,7 +57,8 @@ const queue = computed(() =>
 );
 function review(q: any, approve: boolean) {
   const receipt = q.kind === "request";
-  if (approve && receipt && !reviewedFiles(q)) return;
+  const alumni = q.kind === "verify" && q.details.role === "alumni";
+  if (approve && (receipt || alumni) && !reviewedFiles(q)) return;
   const reason = approve ? "" : prompt("보완 사유 (개인정보 제외)");
   if (!approve && !reason) return;
   if (
@@ -65,16 +66,18 @@ function review(q: any, approve: boolean) {
     !confirm(
       receipt
         ? "모든 구간의 실제 이용 완료와 실결제액을 확인하고 취소·환불 및 중복 건을 제외하셨습니까? 승인 후 되돌릴 수 없습니다."
-        : "증빙과 중복 여부를 확인하셨습니까? 승인 후 되돌릴 수 없습니다.",
+        : alumni
+          ? "고려대학교 졸업 증빙에서 성명과 학과, 졸업 사실 및 중복 여부를 확인하셨습니까? 승인 후 되돌릴 수 없습니다."
+          : "증빙과 중복 여부를 확인하셨습니까? 승인 후 되돌릴 수 없습니다.",
     )
   )
     return;
   const { kind, id, ref, created } = q;
   const checkNumber =
-    approve && q.details?.known && !demo
+    approve && !alumni && q.details?.known && !demo
       ? prompt("증명서에서 확인한 학번을 입력합니다. 일치할 때만 승인됩니다.")
       : "";
-  if (approve && q.details?.known && !demo && !checkNumber) return;
+  if (approve && !alumni && q.details?.known && !demo && !checkNumber) return;
   photo.value = "";
   emit("send", "review", {
     kind,
@@ -224,10 +227,15 @@ function resolve(q: any) {
         {{ q.details.role === "student" ? "재학생" : "졸업생" }} ·
         {{ q.details.name }} · {{ q.details.department }} ·
         {{
-          q.details.known
-            ? "학번 입력됨"
-            : "입학 " + q.details.year + "년 · 중복 수동 확인"
+          q.details.role === "alumni"
+            ? "학번 대조 제외"
+            : q.details.known
+              ? "학번 입력됨"
+              : "학번 확인 필요"
         }}
+      </p>
+      <p v-if="q.kind === 'verify' && q.details.role === 'alumni'">
+        증빙을 열어 학교명·졸업 사실·성명·학과를 확인하면 승인할 수 있습니다.
       </p>
       <p v-if="q.kind === 'attendance'">
         행사 표지와 장소, 촬영 시각을 확인하시기 바랍니다. 자동 심사 범위는 12월
@@ -290,7 +298,11 @@ function resolve(q: any) {
         <button @click="review(q, false)">보완 요청</button
         ><button
           class="primary"
-          :disabled="q.kind === 'request' && !reviewedFiles(q)"
+          :disabled="
+            (q.kind === 'request' ||
+              (q.kind === 'verify' && q.details.role === 'alumni')) &&
+            !reviewedFiles(q)
+          "
           @click="review(q, true)"
         >
           승인

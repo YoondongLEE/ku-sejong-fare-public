@@ -482,10 +482,12 @@ export async function handle(req: Request) {
           name: field(d.name),
           department: field(d.department, 50),
         };
-        if (/^\d{6,14}$/.test(d.number))
+        const profile = await call("me", {});
+        if (profile.role === "student") {
+          if (typeof d.number !== "string" || !/^\d{6,14}$/.test(d.number))
+            throw Error("422");
           b.member = await mac("event1:" + field(d.number));
-        else if (/^\d{4}$/.test(d.year)) b.details.year = field(d.year);
-        else throw Error("422");
+        } else if (profile.role !== "alumni") throw Error("403");
       }
       if (op === "request") {
         const a = input.account || {};
