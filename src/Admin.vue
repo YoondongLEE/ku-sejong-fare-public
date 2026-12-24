@@ -55,10 +55,14 @@ const queue = computed(() =>
         : labels[q.kind] === filter.value),
   ),
 );
+const noNumber = ref<Record<string, boolean>>({});
 function review(q: any, approve: boolean) {
   const receipt = q.kind === "request";
   const alumni = q.kind === "verify" && q.details.role === "alumni";
-  if (approve && (receipt || alumni) && !reviewedFiles(q)) return;
+  const student = q.kind === "verify" && q.details.role === "student";
+  const numberAbsent =
+    approve && student && noNumber.value[q.files[0]] === true;
+  if (approve && (receipt || q.kind === "verify") && !reviewedFiles(q)) return;
   const reason = approve ? "" : prompt("보완 사유 (개인정보 제외)");
   if (!approve && !reason) return;
   if (
@@ -67,17 +71,30 @@ function review(q: any, approve: boolean) {
       receipt
         ? "모든 구간의 실제 이용 완료와 실결제액을 확인하고 취소·환불 및 중복 건을 제외하셨습니까? 승인 후 되돌릴 수 없습니다."
         : alumni
-          ? "고려대학교 졸업 증빙에서 성명과 학과, 졸업 사실 및 중복 여부를 확인하셨습니까? 승인 후 되돌릴 수 없습니다."
-          : "증빙과 중복 여부를 확인하셨습니까? 승인 후 되돌릴 수 없습니다.",
+          ? "고려대학교 졸업증명서에서 성명과 학과, 졸업 사실 및 중복 여부를 확인하셨습니까? 승인 후 되돌릴 수 없습니다."
+          : student
+            ? "고려대학교 학적 증명서의 제목·성명·소속과 중복 여부를 확인하셨습니까? " +
+              (numberAbsent
+                ? "학번이 인쇄되지 않은 양식만 이 방식으로 승인합니다."
+                : "다음 단계에서 학번을 대조합니다.")
+            : "증빙과 중복 여부를 확인하셨습니까? 승인 후 되돌릴 수 없습니다.",
     )
   )
     return;
   const { kind, id, ref, created } = q;
   const checkNumber =
-    approve && !alumni && q.details?.known && !demo
+    approve && student && !numberAbsent && q.details?.known && !demo
       ? prompt("증명서에서 확인한 학번을 입력합니다. 일치할 때만 승인됩니다.")
       : "";
-  if (approve && !alumni && q.details?.known && !demo && !checkNumber) return;
+  if (
+    approve &&
+    student &&
+    !numberAbsent &&
+    q.details?.known &&
+    !demo &&
+    !checkNumber
+  )
+    return;
   photo.value = "";
   emit("send", "review", {
     kind,
@@ -88,6 +105,8 @@ function review(q: any, approve: boolean) {
     usageChecked: receipt && approve,
     reason,
     checkNumber,
+    numberAbsent,
+    certificateReviewed: numberAbsent,
   });
 }
 async function inspect(obj: string) {
@@ -235,8 +254,26 @@ function resolve(q: any) {
         }}
       </p>
       <p v-if="q.kind === 'verify' && q.details.role === 'alumni'">
-        증빙을 열어 학교명·졸업 사실·성명·학과를 확인하면 승인할 수 있습니다.
+        졸업증명서에서 학교명·제목·성명·소속을 확인합니다. 졸업장은 인정하지
+        않습니다.
       </p>
+      <template v-if="q.kind === 'verify' && q.details.role === 'student'">
+        <p>
+          학교명·성명·소속과 증명서 제목을 확인합니다. 재학(초과학기
+          포함)·휴학·수료·졸업유예 증빙을 받습니다. 포털 화면은 보완을
+          요청합니다.
+        </p>
+        <label
+          v-if="reviewedFiles(q) && (demo || m.certificateReviewVersion === 3)"
+          class="agree"
+        >
+          <input type="checkbox" v-model="noNumber[q.files[0]]" />
+          <span
+            >증명서 양식에 학번 항목이 없음을 확인했습니다. 가려졌거나 흐린
+            경우에는 보완을 요청합니다.</span
+          >
+        </label>
+      </template>
       <p v-if="q.kind === 'attendance'">
         행사 표지와 장소, 촬영 시각을 확인하시기 바랍니다. 자동 심사 범위는 12월
         27일 09:00~28일 06:00입니다.
@@ -299,9 +336,13 @@ function resolve(q: any) {
         ><button
           class="primary"
           :disabled="
-            (q.kind === 'request' ||
-              (q.kind === 'verify' && q.details.role === 'alumni')) &&
-            !reviewedFiles(q)
+            ((q.kind === 'request' || q.kind === 'verify') &&
+              !reviewedFiles(q)) ||
+            (q.kind === 'verify' &&
+              q.details.role === 'student' &&
+              (!q.details.known ||
+                q.details.conflict ||
+                (q.duplicate && noNumber[q.files?.[0]])))
           "
           @click="review(q, true)"
         >

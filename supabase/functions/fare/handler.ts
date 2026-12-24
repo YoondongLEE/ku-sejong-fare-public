@@ -329,6 +329,7 @@ export async function handle(req: Request) {
         };
       return reply({
         ...(cache.value as Body),
+        certificateReviewVersion: 3,
         certificateUploadVersion: 2,
         receiptVersion: 2,
         refundVersion: 1,
@@ -377,7 +378,10 @@ export async function handle(req: Request) {
     if (["me", "offers"].includes(op) && req.method === "GET") {
       await system("expire");
       const data = await call(op, {});
-      if (op === "me") data.certificateUploadVersion = 2;
+      if (op === "me") {
+        data.certificateUploadVersion = 2;
+        data.certificateReviewVersion = 3;
+      }
       if (op === "me" && admin && data.role === "admin") {
         data.cleanerConfigured = Boolean(Deno.env.get("FARE_AUTH_CLEANER"));
         data.serverOCR = await scanRPC("status").catch(() => ({
@@ -467,6 +471,17 @@ export async function handle(req: Request) {
       if (input.usageChecked !== true) throw Error("422");
       b.usageChecked = true;
     }
+    if (
+      op === "review" &&
+      kind === "verify" &&
+      admin &&
+      approve === true &&
+      input.numberAbsent === true
+    ) {
+      if (input.checkNumber || input.certificateReviewed !== true)
+        throw Error("422");
+      b.number_absent = true;
+    }
     if (op === "review" && kind === "verify" && input.checkNumber)
       b.check_member = await mac("event1:" + field(input.checkNumber));
     if (op === "retry") {
@@ -499,6 +514,7 @@ export async function handle(req: Request) {
         };
         const profile = await call("me", {});
         if (profile.role === "student") {
+          if (email.split("@")[1] !== "korea.ac.kr") throw Error("403");
           if (typeof d.number !== "string" || !/^\d{6,14}$/.test(d.number))
             throw Error("422");
           b.member = await mac("event1:" + field(d.number));
@@ -622,6 +638,7 @@ async function runScan(req: Request) {
           lease,
           issue: result.issue,
           matched: !result.issue,
+          number_absent: result.numberAbsent,
           check_member: result.checkNumber
             ? await mac("event1:" + result.checkNumber)
             : undefined,

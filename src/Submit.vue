@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import RefundTerms from "./RefundTerms.vue";
 import { computed, ref, watch } from "vue";
+import CertificateGuide from "./CertificateGuide.vue";
 import ReceiptGuide from "./ReceiptGuide.vue";
 import Upload from "./Upload.vue";
 import { demo } from "./api";
@@ -261,14 +262,8 @@ function submit() {
     </template>
     <section v-else-if="view === 'verify'">
       <h2>{{ alumni ? "졸업" : "학적" }} 증빙</h2>
-      <p>
-        {{
-          alumni
-            ? "졸업증명서에 나온 이름과 학과를 그대로 입력합니다. 학교명과 졸업증명서 제목도 보여야 합니다. 학번은 필요하지 않습니다. 졸업장은 담당자가 직접 확인합니다."
-            : "재학증명서 또는 학교 앱 학적 화면에서 이름·소속·학번·학적이 보여야 합니다."
-        }}
-        주민등록번호·주소·얼굴·바코드는 가려야 합니다.
-      </p>
+      <CertificateGuide :alumni="alumni" />
+      <p>이름과 학과 또는 전공은 증명서에 적힌 대로 입력합니다.</p>
       <label>이름<input required maxlength="30" v-model="info.name" /></label
       ><label
         >소속 학과<input required maxlength="50" v-model="info.department"
@@ -280,10 +275,14 @@ function submit() {
           pattern="[0-9]{6,14}"
           v-model="info.number"
       /></label>
-      <p v-if="m.certificateUploadVersion === 2">
-        작은 글자까지 선명하게 보이도록 원본 사진이나 문서를 확대해 캡처한
-        이미지를 권장합니다.
-      </p>
+      <small v-if="!alumni"
+        >학번은 중복 신청을 확인하는 데 사용합니다. 증명서에도 학번이 있으면
+        입력한 값과 대조합니다.</small
+      >
+      <small
+        >PDF는 문서 전체가 보이도록 캡처한 후 JPG, PNG, WebP 이미지로
+        제출합니다.</small
+      >
       <Upload v-model="photo" :certificate="m.certificateUploadVersion === 2" />
     </section>
     <section v-else>

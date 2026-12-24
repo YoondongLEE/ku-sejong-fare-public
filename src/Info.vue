@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import RefundTerms from "./RefundTerms.vue";
 import ContactLink from "./ContactLink.vue";
+import CertificateGuide from "./CertificateGuide.vue";
 import ReceiptGuide from "./ReceiptGuide.vue";
 import { koreanTime } from "./deadlines";
 import { ref } from "vue";
@@ -35,19 +36,16 @@ const student = ref(true);
       시간)부터 가능합니다. 학생총회는 오후 1시에 시작합니다.
     </p>
     <h2>1. 이메일과 학적 인증</h2>
-    <p>
-      {{
-        student
-          ? "고려대학교 재학생은 @korea.ac.kr 이메일로 가입합니다. 휴학생과 졸업유예생도 신청할 수 있습니다. 재학증명서나 학적 화면이 필요합니다."
-          : "개인 이메일로 가입한 후 졸업증명서나 졸업장을 제출합니다. 졸업증명서는 학교명·증명서 제목·성명·학과를 확인합니다. 학번은 필요하지 않습니다. 졸업장은 담당자가 직접 확인합니다."
-      }}
-      사이트 전용 비밀번호를 설정한 뒤 메일의 링크를 눌러 인증합니다.
+    <p v-if="student">
+      고려대학교 재학생은 @korea.ac.kr 이메일로 가입합니다.
+      휴학생·수료생·초과학기생·졸업유예생도 ‘재학생’을 선택합니다.
     </p>
+    <p v-else>졸업생은 개인 이메일로 가입할 수 있습니다.</p>
     <p>
-      <template v-if="student">이름·학번·학과·학적이 보여야 합니다. </template>
-      주민등록번호와 주소는 검은색으로 완전히 가려야 합니다. 자동 심사로
-      확인하기 어려운 건은 운영자가 직접 검토합니다.
+      사이트 전용 비밀번호를 설정하고 이메일 인증을 완료한 뒤 증명서 이미지를
+      제출합니다.
     </p>
+    <CertificateGuide :alumni="!student" />
     <template v-if="student"
       ><h2>2. 현장 인증과 교통비 신청</h2>
       <p>
@@ -110,8 +108,8 @@ const student = ref(true);
     </p>
     <p>
       가입·자격 심사를 위해 이메일, 이름, 학적, 학과, 재학생 학번, 증명 이미지를
-      처리합니다. 재학생 학번은 중복 확인용 파생값으로 관리합니다. 졸업생은
-      학번과 입학 연도를 입력하지 않습니다.
+      처리합니다. 재학생 학번은 중복 확인용 파생값으로 관리하며 증명서에 학번이
+      있으면 대조합니다. 졸업생은 학번과 입학 연도를 입력하지 않습니다.
     </p>
     <h3>심사와 보관</h3>
     <p>

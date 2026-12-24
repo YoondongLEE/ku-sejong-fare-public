@@ -156,6 +156,13 @@ def name_crops(gray, anchors):
     if any(abs((t+b)-(y+bottom)) > h or abs(l-x) > 2*h for l,t,r,b in candidates):
         return
     top, end = max(0, y-h//3), min(gray.height, bottom+h//3)
+    # Ignore only a continuous dark viewer margin outside the page. A
+    # suffix or a bar inside the page must still be read with the name.
+    light = gray.point(lambda v: 255 if v > 235 else 0).getbbox()
+    page_end = light[2] if light else gray.width
+    if (right < page_end < gray.width and
+            gray.crop((page_end+min(3,gray.width-page_end-1),top,gray.width,end)).getextrema()[1] < 95):
+        gray = gray.crop((0,0,page_end,gray.height))
     row = gray.crop((max(0,x-h//2), top, gray.width, end))
     # Shrink only wide horizontal whitespace, never remove printed strokes.
     def packed(im, threshold):

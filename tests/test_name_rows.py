@@ -24,6 +24,17 @@ class NameRows(unittest.TestCase):
                 self.assertEqual(groups, 6 if kind == 'row' else 4)
         self.assertEqual(len(list(name_crops(self.page, [anchor]))),2)
 
+    def test_black_viewer_edge_does_not_become_part_of_the_name(self):
+        anchor = (100, 120, 204, 151)
+        draw = ImageDraw.Draw(self.page)
+        draw.rectangle((500,0,799,919),fill=255)
+        plain = dict(name_crops(self.page, [anchor]))
+        self.assertIn("word", plain)
+        draw.rectangle((720,0,799,919),fill=0)
+        self.assertEqual(dict(name_crops(self.page, [anchor])), plain)
+        draw.rectangle((530,120,555,150),fill=0)
+        self.assertNotEqual(dict(name_crops(self.page, [anchor])), plain)
+
     @patch("worker.service.recognize")
     def test_spaced_label_requires_explicit_high_confidence(self, ocr):
         for text,score,found in [('소 속',95,False),('성 명',87,False),('성 명',94,True)]:

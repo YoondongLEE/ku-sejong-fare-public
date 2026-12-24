@@ -129,6 +129,9 @@ const posterText =
           /></b>
         </button>
       </div>
+      <small
+        >휴학생·수료생·초과학기생·졸업유예생도 ‘재학생’을 선택합니다.</small
+      >
     </div>
   </div>
   <div class="ledger">

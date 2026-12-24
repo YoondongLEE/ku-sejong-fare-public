@@ -1,5 +1,5 @@
 // Never trust OCR output from an applicant. Run only on retrieved evidence.
-type Verdict = { issue: string; checkNumber?: string };
+type Verdict = { issue: string; checkNumber?: string; numberAbsent?: true };
 const compact = (s: string) => s.normalize("NFC").replace(/\s/g, "");
 const issue = (issue: string): Verdict => ({ issue });
 export function inWindow(text: string) {
@@ -195,6 +195,7 @@ function certificate(d: any, scan: Scan, legacy = false): Verdict {
   let nameLabel = false;
   const ids = new Set<string>();
   const titles = new Set<string>();
+  let numberPrinted = false;
   for (const pass of [scan, ...scan.variants]) {
     const parsed = scoredText(pass);
     if (!parsed) return issue("증명서 판독 정보 확인 필요");
@@ -206,7 +207,9 @@ function certificate(d: any, scan: Scan, legacy = false): Verdict {
       lineEnds.add(offset);
     }
     if (
-      /제적|수료|자퇴|견본|예시|샘플|미납|졸업예정|발급취소|사본확인용/.test(s)
+      /제적|자퇴|견본|예시|샘플|미납|졸업예정|수료예정|발급취소|사본확인용|미재학|재학증명서발급신청/.test(
+        s,
+      )
     )
       return issue("증명서 원본 확인 필요");
     function record(field: keyof typeof fields, index: number, length: number) {
@@ -225,13 +228,16 @@ function certificate(d: any, scan: Scan, legacy = false): Verdict {
     literal("학교", "고려대학교");
     literal("학과", department);
     for (const m of s.matchAll(
-      /졸업증명서|재학증명서|휴학증명서|졸업유예증명서/g,
+      /졸업증명서|재학증명서|휴학증명서|수료증명서|졸업유예증명서|학사학위취득유예확인서/g,
     )) {
       titles.add(m[0]);
       if (titles.size > 1 || (m[0] === "졸업증명서") !== (d.role === "alumni"))
         return issue("학적 상태 불일치");
-      record("증명서", m.index!, m[0].length);
+      // A file name on the PDF viewer toolbar is not a title in the document.
+      if (!/^\.(pdf|jpg|png|jpeg)/i.test(s.slice(m.index! + m[0].length)))
+        record("증명서", m.index!, m[0].length);
     }
+    if (/학번|(?:^|\D)(?:19|20)\d{8}(?!\d)/.test(s)) numberPrinted = true;
     const numbers = student
       ? [...s.matchAll(/학번[:：]?(\d{6,14})(?!\d)/g)]
       : [];
@@ -286,7 +292,7 @@ function certificate(d: any, scan: Scan, legacy = false): Verdict {
   const missing = [],
     weak = [];
   for (const [key, value] of Object.entries(fields)) {
-    if (key === "학번" && !student) continue;
+    if (key === "학번" && (!student || !numberPrinted)) continue;
     if (value < 0) missing.push(key === "이름" ? nameReason : key);
     else if (value < minimum) weak.push(key + "(" + Math.floor(value) + "점)");
   }
@@ -300,7 +306,9 @@ function certificate(d: any, scan: Scan, legacy = false): Verdict {
           .join(" / "),
       )
     : student
-      ? { issue: "", checkNumber: [...ids][0] }
+      ? numberPrinted
+        ? { issue: "", checkNumber: [...ids][0] }
+        : { issue: "", numberAbsent: true }
       : issue("");
 }
 

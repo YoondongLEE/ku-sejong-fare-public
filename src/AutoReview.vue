@@ -123,6 +123,8 @@ async function start() {
         ref,
         created,
         checkNumber: result.checkNumber,
+        numberAbsent: result.numberAbsent,
+        certificateReviewed: result.numberAbsent,
         approve: true,
         usageChecked: kind === "request",
         reason: "AUTO_OCR_V2",

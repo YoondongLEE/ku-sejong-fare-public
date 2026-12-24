@@ -221,6 +221,12 @@ try {
     const review = a.locator("section").filter({
       hasText: title === "학적 증빙" ? "학번 입력됨" : "행사 표지와",
     });
+    if (title === "학적 증빙") {
+      assert(await review.getByText("승인", { exact: true }).isDisabled());
+      await review.getByText("증빙 1", { exact: true }).click();
+      await click(a, "닫기");
+      await review.getByLabel(/학번 항목이 없음/).check();
+    }
     await review.getByText("승인", { exact: true }).click();
     await review.waitFor({ state: "hidden" });
     await refresh(s);
@@ -239,6 +245,9 @@ try {
   );
   await wide.goto(url + "/guide");
   await wide.getByText(/고려대학교 재학생은 @korea/).waitFor();
+  await wide.getByText("휴학증명서", { exact: true }).waitFor();
+  await wide.getByText("수료증명서", { exact: true }).waitFor();
+  await wide.getByText("재학생·초과학기생", { exact: true }).waitFor();
   await wide.goto(url + "/signup");
   await wide.getByText(/고려대학교 재학생은 @korea/).waitFor();
   await wide.locator("input[type=email]").fill("demo@korea.ac.kr");

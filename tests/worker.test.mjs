@@ -121,3 +121,102 @@ test("판독 대기열 권한, 중단, 동시 접근, 학번 대조, 기술 실�
     await db.close();
   }
 });
+
+test("학번 미기재 증명서만 별도 심사하며 중복 학번과 재사용 사진은 차단", async () => {
+  const db = new PGlite();
+  const migration = readFileSync(
+    "supabase/migrations/202612240010_certificates.sql",
+    "utf8",
+  );
+  const call = async (who, op, b = {}) =>
+    (
+      await db.query("select public.fare_guard($1,$1,$2,$3,$4) as d", [
+        who,
+        op,
+        JSON.stringify({ ...b, key: crypto.randomUUID() }),
+        who === "op",
+      ])
+    ).rows[0].d;
+  const job = async (action, payload = {}) =>
+    (
+      await db.query("select public.fare_ocr('op',$1,$2) as d", [
+        action,
+        JSON.stringify(payload),
+      ])
+    ).rows[0].d;
+  const submit = async (user, member, digest = crypto.randomUUID()) => {
+    await call(user, "join", { role: "student" });
+    const obj = crypto.randomUUID();
+    await call(user, "batch", { items: [{ obj, digest, size: 30000 }] });
+    await call(user, "verify", {
+      files: [obj],
+      details: { name: "김가상", department: "경영학과" },
+      member,
+    });
+    return obj;
+  };
+  try {
+    await db.exec(
+      [
+        setup,
+        sql,
+        alumniSQL,
+        "update fare.fare_requests set status='NEEDS_CHANGES' where status='REVIEW';",
+      ].join("\n"),
+    );
+    await job("switch", { enabled: true });
+    const digest = crypto.randomUUID();
+    const obj = await submit("st1", "hash1", digest);
+    const lease = await job("take");
+    await job("finish", { ...lease, issue: "확인 필요 · 학번" });
+    await db.exec(migration);
+    const retry = await job("take");
+    assert.equal(retry.files[0], obj);
+    await db.exec(migration);
+    assert.ok((await job("context", retry)).obj);
+    await job("finish", { ...retry, matched: true, number_absent: true });
+    assert.equal((await call("st1", "me")).verification, "APPROVED");
+    assert.equal(
+      (await db.query("select member from fare.profiles where uid='st1'"))
+        .rows[0].member,
+      "hash1",
+    );
+    await submit("st2", "hash1");
+    assert.ok((await job("take")).skip);
+    await submit("st3", "hash3", digest);
+    assert.ok((await job("take")).skip);
+    for (const uid of ["st4", "st5", "st6"]) {
+      await submit(uid, uid);
+      const t = await job("take");
+      await job("finish", {
+        ...t,
+        matched: true,
+        ...(uid === "st4"
+          ? {}
+          : { check_member: "wrong", number_absent: uid === "st5" }),
+      });
+      assert.equal((await call(uid, "me")).verification, "REVIEW");
+    }
+    const q = (await call("op", "me")).queue.filter((x) => x.kind === "verify");
+    const review = (v, actor = "op") =>
+      call(actor, "review", {
+        kind: "verify",
+        ref: v.ref,
+        created: v.created,
+        approve: true,
+        number_absent: true,
+      });
+    assert.equal(q.length, 5);
+    for (const x of q.filter((x) => x.duplicate || x.details.conflict))
+      await assert.rejects(review(x));
+    const clean = q.find((x) => !x.duplicate && !x.details.conflict);
+    await assert.rejects(review(clean, "st4"));
+    await review(clean);
+    assert.equal(
+      (await call("op", "me")).queue.filter((x) => x.kind === "verify").length,
+      4,
+    );
+  } finally {
+    await db.close();
+  }
+});

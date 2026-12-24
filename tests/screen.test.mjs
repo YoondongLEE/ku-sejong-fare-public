@@ -299,3 +299,56 @@ test("띄어 쓴 성명 표제와 짧은 이름 칸을 구분하고 잘린 이�
     check({ row, word: [read("박가상", 81), read("박가상", 87)] }).issue,
   );
 });
+
+test("학번 미기재 학적 증명, 입력 학번 필요, 졸업 및 포털과 구분", () => {
+  const details = {
+    role: "student",
+    known: true,
+    name: "김가상",
+    department: "경영학과",
+  };
+  const check = (title, overrides = {}, extra = "") =>
+    screen({ kind: "verify", details: { ...details, ...overrides } }, [
+      scan(
+        title +
+          "\n성 명 김 가 상\n소 속 경영대학 경영학과\n2024년 3월 31일\n고 려 대 학 교\n" +
+          extra,
+      ),
+    ]);
+  for (const title of [
+    "재 학 증 명 서",
+    "초과학기 재학증명서",
+    "휴학증명서",
+    "수 료 증 명 서",
+    "학년수료증명서",
+    "학사학위취득 유예확인서",
+    "졸업유예증명서",
+  ]) {
+    assert.deepEqual(check(title), { issue: "", numberAbsent: true });
+    for (const d of [
+      { role: "alumni" },
+      { known: false },
+      { conflict: true },
+      { name: "이학생" },
+      { department: "수학과" },
+    ])
+      assert.ok(check(title, d).issue);
+  }
+  for (const t of [
+    "마이페이지 사용자정보",
+    "재학증명서.pdf",
+    "졸업증명서",
+    "제적증명서",
+    "졸업예정증명서",
+    "수료예정증명서",
+    "졸업장",
+    "재학증명서 수료증명서",
+  ])
+    assert.ok(check(t).issue);
+  for (const tag of ["학번 : ???", "학 번 123", "학번 가림"])
+    assert.ok(check("재학증명서", {}, tag).issue);
+  assert.deepEqual(check("휴학증명서", {}, "학번 2016123456"), {
+    issue: "",
+    checkNumber: "2016123456",
+  });
+});

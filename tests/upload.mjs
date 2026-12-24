@@ -56,7 +56,18 @@ try {
     ctx.fillRect(0, 0, c.width, 600);
     ctx.fillStyle = "black";
     ctx.font = '66px "Apple SD Gothic Neo", sans-serif';
-    ctx.fillText("재 학 증 명 서", 360, 450);
+    const extra = {};
+    for (const [key, title] of Object.entries({
+      leave: "휴 학 증 명 서",
+      completion: "수 료 증 명 서",
+      enrollment: "재 학 증 명 서",
+    })) {
+      ctx.fillStyle = "white";
+      ctx.fillRect(0, 0, c.width, 600);
+      ctx.fillStyle = "black";
+      ctx.fillText(title, 360, 450);
+      extra[key] = await encodeUpload(await capture(), true);
+    }
     ctx.fillText("학 번 : 2016123456", 360, 2150);
     const student = await encodeUpload(await capture(), true);
     ctx.fillStyle = "white";
@@ -78,7 +89,7 @@ try {
     c.width = 700;
     c.height = 900;
     const small = await encodeUpload(await capture(), true);
-    return { cert, receipt, noisy, small, student, square };
+    return { cert, receipt, noisy, small, student, square, ...extra };
   }, moduleUrl("encodeUpload"));
   assert.equal(images.cert.height, 2500);
   assert.equal(images.receipt.height, 1500);
@@ -108,7 +119,10 @@ try {
     );
     assert.equal(test.status, 0, test.stderr.toString().slice(-500));
     console.log(key, img.width, img.height, img.size, "=>", test.stdout.length);
-    if (process.env.CHECK_OCR === "1" && ["cert", "student"].includes(key)) {
+    if (
+      process.env.CHECK_OCR === "1" &&
+      ["cert", "student", "leave", "completion", "enrollment"].includes(key)
+    ) {
       const result = spawnSync(
         "python3",
         [
@@ -129,7 +143,7 @@ try {
               role: key === "cert" ? "alumni" : "student",
               name,
               department: "경영학과",
-              known: key === "student",
+              known: key !== "cert",
             },
           },
           [scan],
@@ -139,6 +153,8 @@ try {
       assert.equal(decide("홍길동").issue, "");
       if (key === "student")
         assert.equal(decide("홍길동").checkNumber, "2016123456");
+      else if (key !== "cert")
+        assert.equal(decide("홍길동").numberAbsent, true);
     }
   }
 } finally {
