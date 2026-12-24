@@ -188,6 +188,12 @@ function focusedName(focus: NonNullable<Scan["focus"]>, name: string) {
   return { matches, conflict, label };
 }
 
+// Only a separator between Hangul syllables can stand for a middle dot.
+// Preserve the length so text offsets still refer to the same OCR scores.
+function departmentDots(value: string) {
+  return value.replace(/(?<=[가-힣])[.．ㆍ•・･](?=[가-힣])/gu, "·");
+}
+
 // Match complete names for every department. Both "학과" and "과" are
 // possible endings: the 학 in 공학과 can be part of the program name.
 function subjectForms(part: string) {
@@ -223,6 +229,34 @@ function departmentPart(value: string, department: string) {
   )
     return;
   if (parts && matches(parts[2])) return parts[2];
+}
+
+// For a weaker grade-layout name, require a second model to read the same
+// complete name in the first profile row and the same student number below.
+function confirmsProfileName(pass: Reading, name: string, number: string) {
+  const parsed = scoredText(pass);
+  if (!parsed || !/^[가-힣]{2,6}$/u.test(name)) return false;
+  const parts = pass.text.normalize("NFC").split(/기\s*본\s*정\s*보/u);
+  if (parts.length !== 2) return false;
+  const [row, ...rest] = parts[1].trim().split(/\r?\n/u);
+  const full = compact(row);
+  if (
+    full !== name &&
+    compact(row.replace(/\s+(?:[^\p{L}\p{N}\s]\s*)?[남여]\s*$/u, "")) !== name
+  )
+    return false;
+  // A stray glyph from the adjacent profile photo can share the ID row.
+  const ids = rest
+    .slice(0, 4)
+    .flatMap(
+      (line) => compact(line).match(/(?<!\d)(?:19|20)\d{8}(?!\d)/g) ?? [],
+    );
+  if (ids.length !== 1 || ids[0] !== number) return false;
+  const start = compact(parts[0]).length + 4;
+  const scores = parsed.scores.slice(start, start + name.length);
+  return (
+    scores.reduce((sum, v) => sum + v, 0) / name.length >= agreedNameMinimum
+  );
 }
 
 // A worker-only layout links a name, number, and the status beside the grade.
@@ -296,7 +330,7 @@ function gradeRecord(
   }
   for (const v of program ? [program] : pages) {
     if (!v) continue;
-    const m = v.s.match(
+    const m = departmentDots(v.s).match(
       /학과[\/／]?전공[:：]?([^:：]{1,80}?)과정[:：]?(학부학사과정|학사과정|학부과정|학부)(?=주민등록번호|지도교수|은행명|계좌번호|$|[^가-힣])/,
     );
     if (!m) continue;
@@ -346,7 +380,17 @@ function gradeRecord(
   if (!p.desktop && (school < minimum || title < minimum))
     missing.push("학사행정·학적정보");
   if (!number) missing.push("학번");
-  if (minimumScore(person) < minimum) missing.push("이름");
+  const nameScore = minimumScore(person);
+  if (
+    nameScore < minimum &&
+    !(
+      nameScore >= agreedNameMinimum &&
+      number &&
+      scan.academicBest &&
+      confirmsProfileName(scan.academicBest, name, number.s)
+    )
+  )
+    missing.push("이름");
   if (minimumScore(status) < minimum) missing.push("학적상태");
   if (deptScore < minimum && !corroborated)
     missing.push(
@@ -509,8 +553,8 @@ function academicRecord(name: string, department: string, scan: Scan): Verdict {
     );
     if (degree)
       mark("학사과정", idEnd + dept.index! + dept[0].length, degree[0].length);
-    const value = dept[1];
-    const valueStart = idEnd + dept.index! + dept[0].indexOf(value);
+    const value = departmentDots(dept[1]);
+    const valueStart = idEnd + dept.index! + dept[0].indexOf(dept[1]);
     const part = departmentPart(value, department);
     if (part) mark("학과", valueStart + value.indexOf(part), part.length);
   }
@@ -553,7 +597,7 @@ function certificate(d: any, scan: Scan, legacy = false): Verdict {
     return issue("증명서 판독 정보 확인 필요");
   if (student) {
     if (d.proof !== "kupid") return issue("KUPID 학적정보 재제출 필요");
-    return academicRecord(name, department, scan);
+    return academicRecord(name, departmentDots(department), scan);
   }
   const fields = { 학교: -1, 증명서: -1, 이름: -1, 학과: -1 };
   let nameMinimum = minimum;

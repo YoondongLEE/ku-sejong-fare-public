@@ -598,3 +598,67 @@ test("모든 학과에서 과·학과·전공·학부 표기와 괄호만 달라
   ])
     assert.ok(check("가상학부 체육과학전공", invalid));
 });
+
+test("학년 화면의 80점대 이름은 두 번째 모델의 성명 전체와 같은 학번이 필요합니다", () => {
+  const department = "예술·디자인학부 시각디자인전공";
+  const q = { ...student, details: { ...student.details, department } };
+  const text = portal
+    .replace("4학기", "2학년")
+    .replace("경영학과(경영)", department.replace("·", "."));
+  const best = text
+    .replace("홍길동 남", "홍 길 동 _ 남\nOTHER")
+    .replace("2016123456", "ㅁ 2016123456|");
+  const layout = {
+    desktop: false,
+    grade: "2학년",
+    name: portalRead("홍길동", "홍길동", 84),
+    status: portalRead("재학"),
+    digits: portalRead("2016123456"),
+    original: portalRead("2016123456"),
+  };
+  const check = (academicBest, overrides = {}, page = text) =>
+    screen(q, [
+      {
+        ...portalRead(page),
+        variants: [portalRead(page), portalRead(page)],
+        portal: { ...layout, ...overrides },
+        academicBest,
+      },
+    ]);
+  const ok = { issue: "", checkNumber: "2016123456" };
+  assert.deepEqual(check(portalRead(best)), ok);
+  assert.deepEqual(
+    check(portalRead(best), { name: portalRead("홍길동", "홍길동", 80) }),
+    ok,
+  );
+  assert.match(check(undefined).issue, /이름/);
+  assert.match(
+    check(portalRead(best), { name: portalRead("홍길동", "홍길동", 79) }).issue,
+    /이름/,
+  );
+  assert.match(
+    check(portalRead(best), { name: portalRead("홍길순") }).issue,
+    /성명/,
+  );
+  assert.match(check(portalRead(text, "홍길동", 79)).issue, /이름/);
+  for (const bad of [
+    best.replace("길", "준"),
+    best.replace("동", "동희"),
+    best.replace("기본정보", "연락처"),
+    best.replace("2016123456", "2016123457"),
+    best.replace("2016123456", "20161234560"),
+    best.replace("OTHER", "2016123457"),
+  ])
+    assert.ok(check(portalRead(bad)).issue);
+  for (const dot of ["ㆍ", "•", "・", "·"]) {
+    const page = text.replace(".", dot);
+    assert.deepEqual(check(portalRead(page), {}, page), ok);
+    const semester = portalRead(page.replace("2학년", "4학기"));
+    assert.equal(
+      verifyPortal(semester, semester, semester, undefined, q).issue,
+      "",
+    );
+  }
+  const different = text.replace("시각", "산업");
+  assert.match(check(portalRead(different), {}, different).issue, /학과/);
+});
