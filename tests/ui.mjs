@@ -52,7 +52,7 @@ try {
         export * from "/src/api.ts?fixture";
         import { switchUser } from "/src/api.ts?fixture";
         export const demo = false;
-        export const account = async () => switchUser("op");
+        export const account = async (_, email) => switchUser(email.split("@")[0]);
       `,
     }),
   );
@@ -64,18 +64,56 @@ try {
   await menu.locator(".switch").click();
   await menu.getByText("회원가입", { exact: true }).first().waitFor();
   assert.equal(await adminLinks.count(), 0);
-  await menu.goto(url + "/admin");
-  await menu.locator('a[href="/login?next=admin"]').click();
-  await menu.locator("input[type=email]").fill("admin@example.org");
-  await menu.locator("input[type=password]").fill("mock-only");
-  await menu.locator("form button.primary").click();
-  await menu.getByLabel("관리자 추가 인증").fill("mock-factor");
-  await click(menu, "인증");
-  await menu.locator('nav a[href="/admin"]').waitFor();
+  const login = async (id) => {
+    await menu.locator("input[type=email]").fill(id + "@example.org");
+    await menu.locator("input[type=password]").fill("mock-only");
+    await menu.locator("form button.primary").click();
+  };
+  let challenge = true;
+  await menu.route("**/api", (route) => {
+    const { who, op } = route.request().postDataJSON();
+    if (op === "me" && (who === "denied" || (who === "op" && challenge)))
+      return route.fulfill({
+        status: 403,
+        json: {
+          error:
+            who === "op" && challenge === true ? "ADMIN_FACTOR_REQUIRED" : 403,
+        },
+      });
+    return route.continue();
+  });
+  for (const entry of ["/login", "/admin"]) {
+    await menu.evaluate(() => sessionStorage.clear());
+    await menu.goto(url + entry);
+    if (entry === "/admin")
+      await menu.locator('a[href="/login?next=admin"]').click();
+    await login("op");
+    await menu.getByLabel("관리자 추가 인증").fill("mock-factor");
+    assert.equal(menu.url(), url + "/admin");
+    assert.equal(await menu.getByRole("alert").count(), 0);
+    assert.equal(await menu.getByText("역할 등록").count(), 0);
+    challenge = "invalid";
+    await click(menu, "인증");
+    await menu.getByRole("alert").waitFor();
+    assert.equal(await adminLinks.count(), 0);
+    await menu.getByLabel("관리자 추가 인증").fill("valid-mock-factor");
+    challenge = false;
+    await click(menu, "인증");
+    await menu.locator('nav a[href="/admin"]').waitFor();
+    challenge = true;
+    await menu.reload();
+    await menu.getByLabel("관리자 추가 인증").waitFor();
+  }
+  await menu.evaluate(() => sessionStorage.clear());
+  await menu.goto(url + "/login");
+  await login("denied");
+  await menu.getByRole("alert").waitFor();
+  assert.equal(menu.url(), url + "/login");
   for (const id of ["s1", "d1"]) {
-    await menu.evaluate((id) => (sessionStorage.actor = id), id);
-    await menu.goto(url);
-    await menu.getByText("교통비 지원 현황").waitFor();
+    await menu.evaluate(() => sessionStorage.clear());
+    await menu.goto(url + "/login");
+    await login(id);
+    await menu.waitForURL(url + (id === "s1" ? "/my" : "/sponsorships"));
     await menu.locator(".switch").click();
     await menu.getByText("로그아웃").waitFor();
     assert.equal(await adminLinks.count(), 0);

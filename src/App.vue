@@ -21,6 +21,7 @@ import Records from "./Records.vue";
 import Admin from "./Admin.vue";
 import Info from "./Info.vue";
 import {
+  AdminFactorRequired,
   actor,
   role,
   api,
@@ -158,7 +159,9 @@ async function sync() {
           m.value.verification === "APPROVED"
         ? "offers"
         : "me",
-  );
+  ).catch((error) => {
+    if (id === seq) throw error;
+  });
   if (id !== seq) return;
   if (
     me &&
@@ -179,7 +182,15 @@ async function sync() {
       opened.value = null;
   }
 }
-function fail(e: any) {
+async function fail(e: any) {
+  if (e instanceof AdminFactorRequired && actor.value !== "guest") {
+    m.value = {};
+    factor.value = "";
+    opened.value = null;
+    message.value = "";
+    await router.replace("/admin");
+    return;
+  }
   if (
     actor.value !== "guest" &&
     !demo &&
@@ -207,7 +218,7 @@ async function run(fn: () => Promise<void>) {
   try {
     await fn();
   } catch (e) {
-    fail(e);
+    await fail(e);
   } finally {
     busy.value = false;
   }
@@ -322,9 +333,11 @@ async function auth(action: string) {
     }
     if (action === "refresh" && sessionStorage.role && !(await api("me")).role)
       await api("join", { role: role.value });
-    await router.push("/verify");
-    await sync();
-    if (m.value.verification === "APPROVED") await router.push(mine.value);
+    // Resolve the account before rendering the public role registration form.
+    m.value = await api("me");
+    await router.replace(
+      m.value.verification === "APPROVED" ? mine.value : "/verify",
+    );
   });
 }
 watch(view, () => {

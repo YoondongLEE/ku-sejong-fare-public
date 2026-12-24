@@ -12,6 +12,29 @@ const { screen: classify } = await import(
 const screen = (q, scans) =>
   classify(q, scans, Date.parse("2026-12-30T12:00:00+09:00"));
 const scan = (text, confidence = 95) => ({ text, confidence });
+test("졸업증명서 판독 조건과 직접 검토 사유", () => {
+  const details = {
+    known: true,
+    role: "alumni",
+    name: "홍길동",
+    department: "경영학과",
+  };
+  const q = { kind: "verify", details };
+  const text = "고려대학교 졸업증명서 성명 홍길동 학번 2016123456 경영학과";
+  assert.deepEqual(screen(q, [scan(text, 88)]), {
+    issue: "",
+    checkNumber: "2016123456",
+  });
+  assert.equal(screen(q, [scan(text, 87)]).issue, "판독 신뢰도 부족");
+  assert.equal(
+    screen({ ...q, duplicate: true }, [scan(text)]).issue,
+    "중복 의심",
+  );
+  assert.ok(screen(q, [scan(text.replace("홍길동", "김가상"))]).issue);
+  assert.ok(
+    screen({ ...q, details: { ...details, known: false } }, [scan(text)]).issue,
+  );
+});
 test("증명서 대조 및 수동 분기", () => {
   const q = {
     kind: "verify",

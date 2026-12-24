@@ -166,13 +166,18 @@ async function start() {
     </p>
     <template v-else>
       <p>
+        <template v-if="!on">
+          새 신청은 검토 목록에 먼저 표시됩니다. ‘자동 심사 시작’을 누르면 대기
+          중인 건과 새로 들어오는 건을 차례로 판독합니다.
+        </template>
         이 탭을 보는 동안만 실행됩니다. 중지 전에 전송한 승인은 완료될 수
         있습니다.
       </p>
       <p aria-live="polite">
-        {{ status || "자동 심사 꺼짐" }} · 승인 {{ approved }}건 · 직접 검토
-        {{ queue.filter((q: any) => issues.has(key(q))).length }}건
+        {{ on ? "자동 심사 중" : "자동 심사 꺼짐" }} · 승인 {{ approved }}건 ·
+        직접 검토 {{ queue.filter((q: any) => issues.has(key(q))).length }}건
       </p>
+      <p v-if="status">{{ status }}</p>
       <button v-if="on" @click="stop()">자동 심사 중지</button>
       <button v-else :disabled="!ready" @click="start">자동 심사 시작</button>
     </template>

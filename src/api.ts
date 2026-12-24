@@ -5,6 +5,7 @@ export const actor = ref(demo ? sessionStorage.actor || "guest" : "guest");
 export const role = ref(sessionStorage.role || "student");
 
 export const factor = ref("");
+export class AdminFactorRequired extends Error {}
 let auth: import("firebase/auth").Auth;
 let sdk: typeof import("firebase/auth");
 export async function init() {
@@ -100,6 +101,12 @@ export async function api(op: string, b: Record<string, unknown> = {}) {
               : { key: crypto.randomUUID(), ...b },
           ),
   });
+  if (
+    op === "me" &&
+    res.status === 403 &&
+    (await res.json().catch(() => null))?.error === "ADMIN_FACTOR_REQUIRED"
+  )
+    throw new AdminFactorRequired();
   if (res.status === 429 && (await res.json()).error === "R2_LOCKED")
     throw Error(
       "증빙 업로드와 열람이 일시 중지되었습니다. 운영자 승인 후 재개됩니다.",
@@ -109,7 +116,7 @@ export async function api(op: string, b: Record<string, unknown> = {}) {
       (
         {
           401: "다시 로그인하시기 바랍니다.",
-          403: "권한 또는 인증 정보를 확인하시기 바랍니다. 관리자라면 추가 인증을 진행해야 합니다.",
+          403: "권한 또는 인증 정보를 확인하시기 바랍니다.",
           409: "이미 처리됐거나 중복된 요청입니다. 새로고침하시기 바랍니다.",
           422: "입력값과 증빙을 확인하시기 바랍니다.",
           429: "사용 한도에 도달했습니다. 잠시 후 다시 시도하거나 운영자에게 문의하시기 바랍니다.",

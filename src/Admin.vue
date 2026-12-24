@@ -172,7 +172,10 @@ function resolve(q: any) {
         금액을 확인합니다. 결제·예매 내역만 있거나 이용 여부가 불분명하면 보완을
         요청합니다.
       </p>
-      <p v-if="issue(q)" class="note">{{ issue(q) }}</p>
+      <p v-if="issue(q)" class="note">직접 검토 · {{ issue(q) }}</p>
+      <p v-else-if="!demo && q.details?.status !== 'DISPUTED'">
+        자동 심사 결과 대기 중
+      </p>
       <strong v-if="q.duplicate || q.details?.conflict"
         >중복 의심 · 원본 확인 필요</strong
       >

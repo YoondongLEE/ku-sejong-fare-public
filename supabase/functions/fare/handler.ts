@@ -325,9 +325,11 @@ export async function handle(req: Request) {
     )
       throw Error("403");
     const { who, email, mail } = await identify(req);
-    const admin =
-      env("ADMIN_UIDS").split(",").includes(who) &&
-      req.headers.get("x-admin") === env("ADMIN_FACTOR");
+    const listed = env("ADMIN_UIDS").split(",").includes(who);
+    const factor = req.headers.get("x-admin");
+    if (listed && op === "me" && req.method === "GET" && !factor)
+      return reply({ error: "ADMIN_FACTOR_REQUIRED" }, 403);
+    const admin = listed && factor === env("ADMIN_FACTOR");
     const call = (action: string, body: Body) =>
       rpc(
         who,
