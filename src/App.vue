@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ContactLink from "./ContactLink.vue";
 import { koreanTime } from "./deadlines";
 import { computed, ref, watch, onMounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
@@ -290,7 +291,7 @@ async function auth(action: string) {
       role.value === "student" &&
       !/^[^@\s]+@korea\.ac\.kr$/i.test(email.value)
     )
-      throw Error("학생은 @korea.ac.kr 주소가 필요합니다.");
+      throw Error("고려대학교 재학생은 @korea.ac.kr 주소가 필요합니다.");
     if (!demo && action === "signup" && !(await api("summary")).registration)
       throw Error("현재 신규 가입 기간이 아닙니다.");
     if (action === "signup" && !privacyAgreed.value)
@@ -370,7 +371,12 @@ onMounted(async () => {
   <header>
     <div class="wrap between">
       <RouterLink to="/" class="brand"
-        ><span aria-hidden="true">高</span>고대 교통비 지원</RouterLink
+        ><img
+          src="/korea-university.png"
+          width="265"
+          height="348"
+          alt="고려대학교"
+        />고대 교통비 지원</RouterLink
       >
       <nav>
         <div class="wrap">
@@ -490,8 +496,8 @@ onMounted(async () => {
             <p>
               {{
                 role === "student"
-                  ? "안암·세종 모두 @korea.ac.kr 메일만 가능"
-                  : "개인 이메일 사용 가능 · 졸업 증빙 필수"
+                  ? "고려대학교 재학생은 @korea.ac.kr 이메일로 가입합니다."
+                  : "졸업생은 개인 이메일로 가입할 수 있습니다. 졸업 증빙이 필요합니다."
               }}
             </p></template
           >
@@ -640,7 +646,10 @@ onMounted(async () => {
           운영자 승인 후 다시 제출할 수 있습니다. 기존 신청 내역과 수령 확인,
           신고는 계속 이용할 수 있습니다.
         </p>
-        <RouterLink class="btn" to="/help">문의 및 신고</RouterLink>
+        <ContactLink :contact="m.contact" v-if="!demo" class="btn"
+          >카카오톡 오픈채팅으로 문의하기</ContactLink
+        >
+        <RouterLink class="btn" to="/help">신고 안내</RouterLink>
       </section>
       <template v-else
         ><p class="note" v-if="status === 'NEEDS_CHANGES'">
@@ -651,7 +660,8 @@ onMounted(async () => {
     </fieldset>
     <footer>
       <RouterLink to="/privacy">개인정보 처리 안내</RouterLink> ·
-      <RouterLink to="/help">문의 및 신고</RouterLink>
+      <RouterLink to="/help">신고 안내</RouterLink>
+      <template v-if="!demo"> · <ContactLink :contact="m.contact" /></template>
       <p>
         {{ demo ? "데모 · 가상 데이터 전용" : "동문 자율 운영" }} · 학교 공식
         서비스가 아닙니다.

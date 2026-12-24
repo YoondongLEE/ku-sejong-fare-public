@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ContactLink from "./ContactLink.vue";
 import ReceiptGuide from "./ReceiptGuide.vue";
 import { koreanTime } from "./deadlines";
 import { ref } from "vue";
@@ -17,8 +18,8 @@ const student = ref(true);
     </div>
     <p>
       증빙의 글자를 관리자 기기에서 자동으로 대조할 수 있습니다. 정보가
-      불분명하면 운영자가 확인합니다. 결과에 이의가 있다면 문의처로 신청 번호를
-      보내 주시기 바랍니다.
+      불분명하면 운영자가 확인합니다. 심사 결과에 이의가 있으면 카카오톡
+      오픈채팅으로 재검토를 요청할 수 있습니다.
     </p>
     <p>
       {{
@@ -36,7 +37,7 @@ const student = ref(true);
     <p>
       {{
         student
-          ? "안암·세종 재학생은 @korea.ac.kr 메일로 가입합니다. 휴학생과 졸업유예생도 신청할 수 있습니다. 재학증명서나 학적 화면이 필요합니다."
+          ? "고려대학교 재학생은 @korea.ac.kr 이메일로 가입합니다. 휴학생과 졸업유예생도 신청할 수 있습니다. 재학증명서나 학적 화면이 필요합니다."
           : "개인 이메일로 가입한 후 졸업증명서나 졸업장을 제출합니다. 학번을 모르면 입학 연도로 수동 심사를 받습니다."
       }}
       사이트 전용 비밀번호를 설정한 뒤 메일의 링크를 눌러 인증합니다.
@@ -171,16 +172,16 @@ const student = ref(true);
       이의 신청 기한 · {{ koreanTime(m.deadline, 5) }} (한국 시간)
     </p>
     <p>
-      개인정보 열람·정정·삭제와 처리정지 요청도 아래 문의처로 보내 주시기
-      바랍니다. 심사 이의 신청 기한은 개인정보 요청에 적용되지 않습니다.
+      개인정보 열람·정정·삭제와 처리정지도 카카오톡 오픈채팅으로 요청할 수
+      있습니다. 심사 이의 신청 기한은 개인정보 관련 요청에 적용되지 않습니다.
     </p>
     <p>
-      신청 번호가 있으면 함께 적어 주시기 바랍니다. 계좌번호, 비밀번호, 증명
-      사진은 이메일로 보내면 안 됩니다.
+      문의할 때 신청 번호가 있으면 함께 적어 주시기 바랍니다. 계좌번호,
+      비밀번호, 증빙 사진은 채팅으로 보내면 안 됩니다.
     </p>
-    <a v-if="!demo && m.contact" class="btn" :href="'mailto:' + m.contact">{{
-      m.contact
-    }}</a>
-    <p v-else>{{ demo ? "시연용 화면입니다." : "문의처 확인 중" }}</p>
+    <ContactLink :contact="m.contact" v-if="!demo" class="btn primary"
+      >카카오톡 오픈채팅으로 문의하기</ContactLink
+    >
+    <p v-else>시연용 화면입니다.</p>
   </section>
 </template>

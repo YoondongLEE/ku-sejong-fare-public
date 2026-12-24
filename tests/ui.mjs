@@ -19,6 +19,11 @@ try {
     await p.goto(url);
     await p.getByText("교통비 지원 현황").waitFor();
     await p.evaluate(() => document.fonts.ready);
+    await p.locator(".brand img").evaluate((img) => img.decode());
+    assert.equal(
+      await p.locator(".brand img").getAttribute("src"),
+      "/korea-university.png",
+    );
     const poster = p.getByRole("button", { name: "학생총회 포스터 크게 보기" });
     assert.equal(
       await poster.locator("img").evaluate((img) => img.naturalWidth),
@@ -111,7 +116,10 @@ try {
     await wide.getByText("비밀번호 재설정").getAttribute("type"),
     "button",
   );
+  await wide.goto(url + "/guide");
+  await wide.getByText(/고려대학교 재학생은 @korea/).waitFor();
   await wide.goto(url + "/signup");
+  await wide.getByText(/고려대학교 재학생은 @korea/).waitFor();
   await wide.locator("input[type=email]").fill("demo@korea.ac.kr");
   await passwordInput.fill("mock-only-pass!");
   await click(wide, "가입하고 이메일 인증");
@@ -130,7 +138,10 @@ try {
   await passwordInput.fill("mock-only-pass!");
   await wide.locator("input[type=email]").fill("demo@korea.ac.kr.example.org");
   await click(wide, "가입하고 이메일 인증");
-  await wide.getByText(/학생은 @korea/).waitFor();
+  await wide
+    .getByRole("alert")
+    .filter({ hasText: /고려대학교 재학생은 @korea/ })
+    .waitFor();
   await click(wide, "졸업생");
   await wide.locator("input[type=email]").fill("demo@example.org");
   await click(wide, "가입하고 이메일 인증");

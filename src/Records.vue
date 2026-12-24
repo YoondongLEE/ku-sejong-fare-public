@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ContactLink from "./ContactLink.vue";
 import { computed, ref, onUnmounted } from "vue";
 import { demo } from "./api";
 const props = defineProps<{ m: any; view: string; opened: any }>();
@@ -168,7 +169,12 @@ function act(op: string, r: any, msg?: string) {
         미입금·오류 신고
       </button>
       <p v-if="r.status === 'DISPUTED'">
-        재배정이 잠겼습니다. <RouterLink to="/help">운영자 문의</RouterLink>
+        재배정이 중단되었습니다.
+        <ContactLink :contact="m.contact" v-if="!demo" /><RouterLink
+          v-else
+          to="/help"
+          >신고 안내</RouterLink
+        >
       </p>
     </section>
   </div>

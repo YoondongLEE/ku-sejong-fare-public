@@ -167,9 +167,6 @@ const posterText =
       <p v-else-if="!m.deadline">후원 마감일은 아직 정해지지 않았습니다.</p>
       <p v-else>후원 마감 · {{ koreanTime(m.deadline) }} (한국 시간)</p>
       <p v-if="!m.closes">후원이 마감되면 신규 신청도 종료됩니다.</p>
-      <p v-if="!demo && m.contact">
-        문의 <a :href="'mailto:' + m.contact">{{ m.contact }}</a>
-      </p>
     </details>
     <RouterLink to="/guide"
       >신청 및 후원 방법 <ArrowRight :size="18"

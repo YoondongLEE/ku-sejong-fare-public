@@ -121,18 +121,10 @@ header > .wrap {
   font: 800 23px/1 var(--serif);
   letter-spacing: -0.065em;
 }
-.brand span {
-  width: 37px;
-  height: 39px;
-  display: grid;
-  place-items: center;
-  background: var(--ku);
-  color: #fff6e3;
-  outline: 1px solid #e9ce97;
-  outline-offset: -4px;
-  font-size: 23px;
-  letter-spacing: 0;
-  line-height: 1;
+.brand img {
+  height: 50px;
+  width: auto;
+  flex-shrink: 0;
 }
 .switch,
 .bell,
@@ -431,7 +423,7 @@ body:has(dialog[open]) {
   gap: 7%;
   border-bottom: 1px solid var(--line);
 }
-.help-lines a:not(p a),
+.help-lines > a,
 summary {
   display: flex;
   align-items: center;
@@ -468,6 +460,14 @@ footer {
 footer a {
   display: inline-block;
   padding: 12px 6px;
+}
+.contact-link:not(.btn) {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  vertical-align: middle;
+  color: var(--ku);
+  font-weight: 650;
 }
 footer p {
   font-size: 12px;
@@ -628,10 +628,8 @@ input[type="checkbox"] {
     font-size: 20px;
     gap: 9px;
   }
-  .brand span {
-    width: 31px;
-    height: 33px;
-    font-size: 19px;
+  .brand img {
+    height: 40px;
   }
   header {
     border-top-width: 3px;
@@ -734,7 +732,7 @@ input[type="checkbox"] {
   .help-lines {
     display: block;
   }
-  .help-lines a:not(p a),
+  .help-lines > a,
   summary {
     min-height: 55px;
     font-size: 15px;
