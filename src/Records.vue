@@ -41,8 +41,8 @@ function act(op: string, r: any, msg?: string) {
   <div class="stack">
     <template v-if="view === 'fare'">
       <p class="note">
-        증빙 심사를 마친 신청입니다. 한 번에 한 건만 예약할 수 있어요. 예약 후
-        학생 동의를 기다려 주세요.
+        증빙 심사를 마친 신청입니다. 한 번에 한 건만 예약할 수 있습니다. 예약 후
+        학생이 동의하면 계좌를 확인할 수 있습니다.
       </p>
       <RouterLink class="btn primary" to="/sponsorships">{{
         active ? "진행 중인 후원 확인" : "내 후원 내역"
@@ -73,7 +73,7 @@ function act(op: string, r: any, msg?: string) {
       <button
         v-if="view === 'fare' && r.status === 'OPEN'"
         :disabled="!!active || !m.booking"
-        @click="act('reserve', r, '15분 동안 이 신청을 예약할까요?')"
+        @click="act('reserve', r, '15분 동안 이 신청을 예약하시겠습니까?')"
       >
         후원 예약하기
       </button>
@@ -85,7 +85,7 @@ function act(op: string, r: any, msg?: string) {
         <p v-if="student">
           예약 {{ r.alias }}의 동문 1인에게 직접 이체를 위해
           예금주·은행·계좌번호를 제공합니다. 이체 후 즉시 폐기 조건이며 거절하면
-          이 매칭이 해제됩니다. 열람 전까지 철회할 수 있어요.
+          이 매칭이 해제됩니다. 열람 전까지 철회할 수 있습니다.
         </p>
         <button
           class="primary"
@@ -102,7 +102,7 @@ function act(op: string, r: any, msg?: string) {
             act(
               'reveal',
               r,
-              '열람 후에는 예약을 취소할 수 없습니다. 이체 후 계좌 정보를 즉시 폐기해 주세요.',
+              '열람 후에는 예약을 취소할 수 없습니다. 이체 후 계좌 정보를 즉시 폐기하시기 바랍니다.',
             )
           "
         >
@@ -126,7 +126,7 @@ function act(op: string, r: any, msg?: string) {
           {{
             demo
               ? "가상 시연입니다. 실제 송금 금지."
-              : "은행 앱의 기존 이체 내역을 먼저 확인하세요. 중복 송금에 주의하세요."
+              : "은행 앱에서 기존 이체 내역을 먼저 확인합니다. 중복 송금에 주의하시기 바랍니다."
           }}
         </p>
         <button
@@ -135,11 +135,11 @@ function act(op: string, r: any, msg?: string) {
             act(
               'sent',
               r,
-              '송금 완료를 표시하면 계좌를 다시 볼 수 없습니다. 계속할까요?',
+              '송금 완료를 표시하면 계좌를 다시 볼 수 없습니다. 계속하시겠습니까?',
             )
           "
         >
-          송금했어요
+          송금 완료 표시
         </button>
       </template>
       <button
@@ -149,7 +149,7 @@ function act(op: string, r: any, msg?: string) {
           act(
             'receive',
             r,
-            '은행 앱에서 전액 입금을 확인하셨나요? 확인 후 되돌릴 수 없습니다.',
+            '은행 앱에서 전액 입금을 확인하셨습니까? 확인 후 되돌릴 수 없습니다.',
           )
         "
       >
@@ -158,7 +158,11 @@ function act(op: string, r: any, msg?: string) {
       <button
         v-if="['REVEALED', 'SENT'].includes(r.status)"
         @click="
-          act('dispute', r, '미입금 또는 이체 오류로 신고하고 매칭을 잠글까요?')
+          act(
+            'dispute',
+            r,
+            '미입금 또는 이체 오류로 신고하고 매칭을 잠그시겠습니까?',
+          )
         "
       >
         미입금·오류 신고

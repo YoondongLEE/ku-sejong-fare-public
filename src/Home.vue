@@ -1,129 +1,195 @@
 <script setup lang="ts">
-import { koreanTime } from "./deadlines";
+import { computed, ref } from "vue";
 import {
   ArrowRight,
-  ChevronRight,
-  BookOpen,
-  Megaphone,
-  TicketCheck,
-  HeartHandshake,
-  Clock3,
+  ArrowUpRight,
+  ChevronDown,
+  ZoomIn,
+  X,
 } from "lucide-vue-next";
 import { demo } from "./api";
-defineProps<{ m: any }>();
+import { koreanTime } from "./deadlines";
+const props = defineProps<{ m: any }>();
 defineEmits(["go"]);
+const poster = ref<HTMLDialogElement>();
+const status = computed(() =>
+  props.m.ended
+    ? "접수 마감"
+    : props.m.intake
+      ? "신청 접수 중"
+      : props.m.registration
+        ? "사전등록 중"
+        : "접수 대기",
+);
+const event = computed(() => {
+  const venue = demo
+    ? "2026년 12월 27일(일) 13시 · 고려대학교 세종캠퍼스 테니스장"
+    : props.m.venue;
+  const [date, ...place] = (venue || "").split(" · ");
+  return { date, place: place.join(" · ") };
+});
+const opens = computed(() =>
+  props.m.starts
+    ? new Intl.DateTimeFormat("ko-KR", {
+        timeZone: "Asia/Seoul",
+        month: "long",
+        day: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+        hour12: true,
+      }).format(new Date(props.m.starts))
+    : "미정",
+);
+const posterText =
+  "民族高大. 고대의 기개로 세종의 정신으로. 이 탁류의 역사를 정화시키지 못한다면 우리는 후세의 영원한 저주를 면치 못하리라. 고려대학교 세종캠퍼스 학생총회";
 </script>
+
 <template>
-  <div class="hero">
-    <div class="status">
-      <i></i
-      >{{
-        m.ended
-          ? "접수 마감"
-          : m.intake
-            ? "신청 접수 중"
-            : m.registration
-              ? "사전등록 중"
-              : "접수 대기"
-      }}
-    </div>
-    <h1>고려대학교 세종캠퍼스<br /><em>교통비지원</em></h1>
-    <p>동문 자율 운영 · 비공식 서비스</p>
-  </div>
-  <details class="notice">
-    <summary class="between">
-      <Megaphone /><strong>공지</strong
-      ><span>{{
-        demo
-          ? "12월 27일 행사 교통비 지원 안내 (예시)"
-          : m.venue || "행사 공고 확인 전입니다"
-      }}</span
-      ><ChevronRight />
-    </summary>
-    <p>
-      {{
-        demo
-          ? "미확정 예시 · 12월 27일 13시 · 세종캠퍼스 교내 테니스장. 데모는 가상 접수 기간으로 운영합니다."
-          : m.venue
-      }}
-      <a
-        v-if="!demo && m.notice"
-        :href="m.notice"
-        rel="noopener"
-        target="_blank"
-        >행사 공고 보기</a
+  <div class="cover">
+    <figure>
+      <button
+        class="poster"
+        aria-label="학생총회 포스터 크게 보기"
+        @click="poster?.showModal()"
       >
-    </p>
-    <p v-if="!demo && m.closes">
-      신청 마감
-      {{
-        new Date(m.closes).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })
-      }}
-      (한국 시간)
-    </p>
-    <p v-if="m.ended">후원이 마감되었습니다.</p>
-    <p v-else-if="!demo && m.venue && !m.closes">
-      후원이 마감되면 신규 신청도 종료돼요.
-    </p>
-    <p v-if="!demo && !m.ended && m.venue && !m.deadline">
-      후원 마감일은 아직 정해지지 않았어요.
-    </p>
-    <p v-if="!demo && m.deadline">
-      후원 마감 · {{ koreanTime(m.deadline) }} (한국 시간)
-    </p>
-    <p v-if="m.registration && !m.intake && !m.ended">
-      지금은 회원가입과 학적 인증을 할 수 있어요.
-    </p>
-    <p v-if="m.cap">1인당 왕복 합산 최대 {{ m.cap.toLocaleString() }}원</p>
-    <p v-if="!demo && m.contact">문의 {{ m.contact }}</p>
-  </details>
-  <p class="note" v-if="!demo && m.registration && !m.intake && m.starts">
-    현장 인증·교통비 신청·후원 예약은 {{ koreanTime(m.starts) }}(한국 시간)부터
-    시작해요. 행사는 13시에 시작해요.
+        <img
+          src="/sejong-assembly.jpg"
+          :alt="posterText"
+          width="1280"
+          height="960"
+          fetchpriority="high"
+        />
+      </button>
+      <figcaption>
+        <button @click="poster?.showModal()">
+          <ZoomIn :size="15" /> 포스터 크게 보기
+        </button>
+        <a
+          v-if="!demo && m.notice"
+          :href="m.notice"
+          target="_blank"
+          rel="noopener noreferrer"
+          >총학생회 공지 <ArrowUpRight :size="15"
+        /></a>
+      </figcaption>
+    </figure>
+    <div class="invitation">
+      <div class="status">
+        <span>{{ status }}</span>동문 자율 운영
+      </div>
+      <h1>세종캠퍼스 학생총회<br /><em>교통비 지원</em></h1>
+      <p class="intro">총회에 참석하는 후배들의 교통비를 동문이 지원합니다.</p>
+      <dl class="schedule">
+        <div v-if="event.date">
+          <dt>{{ event.place ? "총회 일시" : "총회 안내" }}</dt>
+          <dd>{{ event.date }}</dd>
+        </div>
+        <div v-if="event.place">
+          <dt>장소</dt>
+          <dd>{{ event.place }}</dd>
+        </div>
+        <div v-if="!demo && m.starts && !m.ended">
+          <dt>신청·후원</dt>
+          <dd>{{ opens }}부터</dd>
+        </div>
+        <div v-if="m.cap">
+          <dt>지원 한도</dt>
+          <dd>
+            1인당 왕복 합산 최대 <b>{{ m.cap.toLocaleString("ko-KR") }}원</b>
+          </dd>
+        </div>
+      </dl>
+      <div class="actions">
+        <button class="primary" @click="$emit('go', 'student')">
+          <span>재학생</span>
+          <b
+            >{{
+              m.intake
+                ? "교통비 신청하기"
+                : m.registration
+                  ? "사전 인증하기"
+                  : m.ended
+                    ? "내 요청 보기"
+                    : "신청 안내 보기"
+            }}
+            <ArrowRight
+          /></b>
+        </button>
+        <button @click="$emit('go', 'alumni')">
+          <span>졸업생</span>
+          <b
+            >{{
+              m.booking
+                ? "동문 후원하기"
+                : m.registration && !m.intake && !m.role
+                  ? "사전 인증하기"
+                  : "후원 내역 보기"
+            }}
+            <ArrowRight
+          /></b>
+        </button>
+      </div>
+    </div>
+  </div>
+  <div class="ledger">
+    <div class="ledger-title">
+      <h2>교통비 지원 현황</h2>
+      <small>수령 확인 기준</small>
+    </div>
+    <dl class="stats" :class="{ large: m.total >= 1000000 }">
+      <div
+        v-for="[name, value, unit] in [
+          ['누적 지원금', m.total, '원'],
+          ['지원 완료', m.count, '건'],
+          ['매칭 대기', m.waiting, '건'],
+        ]"
+        :key="name"
+      >
+        <dt>{{ name }}</dt>
+        <dd>
+          {{ (value ?? 0).toLocaleString("ko-KR") }}<small>{{ unit }}</small>
+        </dd>
+      </div>
+    </dl>
+  </div>
+  <div class="help-lines">
+    <details>
+      <summary>신청 기간과 지급 기준 <ChevronDown :size="18" /></summary>
+      <p v-if="m.registration && !m.intake">
+        지금은 회원가입과 학적 인증을 할 수 있습니다.
+        <template v-if="m.starts"
+          >현장 인증과 교통비 신청, 후원 예약은 {{ opens }}부터
+          가능합니다.</template
+        >
+      </p>
+      <p v-if="m.closes">신청 마감 · {{ koreanTime(m.closes) }} (한국 시간)</p>
+      <p v-if="m.ended">후원이 마감되었습니다.</p>
+      <p v-else-if="!m.deadline">후원 마감일은 아직 정해지지 않았습니다.</p>
+      <p v-else>후원 마감 · {{ koreanTime(m.deadline) }} (한국 시간)</p>
+      <p v-if="!m.closes">후원이 마감되면 신규 신청도 종료됩니다.</p>
+      <p v-if="!demo && m.contact">
+        문의 <a :href="'mailto:' + m.contact">{{ m.contact }}</a>
+      </p>
+    </details>
+    <RouterLink to="/guide"
+      >신청 및 후원 방법 <ArrowRight :size="18"
+    /></RouterLink>
+  </div>
+  <p class="terms">
+    동문 후원으로 운영되어 지급이 보장되지 않습니다. 마감까지 매칭되지 않은
+    신청은 자동으로 종료됩니다.
   </p>
-  <p class="note">
-    동문 후원으로 운영되어 지급이 보장되지 않아요. 후원 마감까지 매칭되지 않은
-    신청은 종료됩니다.
-  </p>
-  <div class="actions">
-    <button @click="$emit('go', 'student')">
-      <span>재학생</span
-      ><b
-        >{{
-          m.intake
-            ? "교통비 신청하기"
-            : m.registration
-              ? "사전 인증하기"
-              : "신청 안내 보기"
-        }}
-        <ArrowRight /></b
-      ><TicketCheck class="art" />
-    </button>
-    <button @click="$emit('go', 'alumni')">
-      <span>졸업생</span
-      ><b>{{ m.booking ? "동문 후원하기" : "후원 내역 보기" }} <ArrowRight /></b
-      ><HeartHandshake class="art" />
-    </button>
-  </div>
-  <div class="between stattitle">
-    <h2>교통비 지원 현황</h2>
-    <small class="flex items-center gap-1"
-      ><Clock3 :size="14" /> 수령 확인 기준</small
-    >
-  </div>
-  <div class="stats">
-    <div>
-      <span>누적 지원금</span
-      ><b>{{ (m.total ?? 0).toLocaleString() }}<small>원</small></b>
-    </div>
-    <div>
-      <span>지원 완료</span><b>{{ m.count ?? 0 }}<small>건</small></b>
-    </div>
-    <div>
-      <span>매칭 대기</span><b>{{ m.waiting ?? 0 }}<small>건</small></b>
-    </div>
-  </div>
-  <RouterLink class="guide between" to="/guide"
-    ><BookOpen /><b>처음이신가요?</b><span>이용 안내</span><ChevronRight
-  /></RouterLink>
+  <dialog
+    ref="poster"
+    aria-label="고려대학교 세종캠퍼스 학생총회 포스터"
+    @click.self="poster?.close()"
+  >
+    <button aria-label="닫기" @click="poster?.close()"><X :size="24" /></button>
+    <img
+      src="/sejong-assembly.jpg"
+      :alt="posterText"
+      width="1280"
+      height="960"
+    />
+  </dialog>
 </template>

@@ -28,8 +28,8 @@ function download() {
       <strong>{{ m.frozenAt ? "최종" : "중간 집계" }}</strong>
     </div>
     <p>
-      신청·지원·후원 인원은 계정별로 한 번만 계산해요. 지원금과 후원 인원은
-      학생의 수령 확인 기준이에요.
+      신청·지원·후원 인원은 계정별로 한 번만 계산합니다. 지원금과 후원 인원은
+      학생의 수령 확인 기준입니다.
     </p>
     <dl>
       <div v-for="[key, label, unit] in columns" :key="key" class="between">
@@ -43,7 +43,7 @@ function download() {
     </dl>
     <p v-if="!m.frozenAt">
       후원 마감 30일 후 통계 확정 · {{ koreanTime(m.deadline, 30) }}. Firebase
-      일반 계정 수는 삭제 시작 전에 집계해요.
+      일반 계정 수는 삭제 시작 전에 집계합니다.
     </p>
     <p v-else>
       통계 확정 · {{ koreanTime(m.frozenAt) }}<br />Firebase 계정 정리 ·
@@ -54,8 +54,8 @@ function download() {
       }}
     </p>
     <p v-if="m.cleanerConfigured === false && !m.authFinished" class="note">
-      Firebase 계정 자동 삭제 권한이 설정되지 않았어요. 계정 정리일 전에 운영
-      설정을 확인해 주세요.
+      Firebase 계정 자동 삭제 권한이 설정되지 않았습니다. 계정 정리일 전에 운영
+      설정을 확인하시기 바랍니다.
     </p>
     <button @click="download">엑셀 다운로드</button>
   </section>

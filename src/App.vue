@@ -3,7 +3,6 @@ import { koreanTime } from "./deadlines";
 import { computed, ref, watch, onMounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {
-  BusFront,
   House,
   BookOpen,
   ClipboardList,
@@ -83,7 +82,8 @@ async function unlock() {
     factorInput.value = "";
     try {
       await sync();
-      if (m.value.role !== "admin") throw Error("관리자 권한을 확인해 주세요.");
+      if (m.value.role !== "admin")
+        throw Error("관리자 권한을 확인하시기 바랍니다.");
     } catch (e) {
       factor.value = "";
       throw e;
@@ -192,12 +192,12 @@ function fail(e: any) {
   }
   message.value =
     e.code === "auth/too-many-requests"
-      ? "메일 한도 초과 · 나중에 다시 시도해 주세요."
+      ? "메일 한도 초과 · 잠시 후 다시 시도하시기 바랍니다."
       : e.code
-        ? "인증 실패 · 메일 주소와 비밀번호를 확인하세요."
+        ? "인증에 실패했습니다. 메일 주소와 비밀번호를 확인하시기 바랍니다."
         : e.message?.match(/[가-힣]/)
           ? e.message
-          : "연결 오류 · 새로고침 후 내역을 확인해 주세요.";
+          : "연결 오류 · 새로고침 후 내역을 확인하시기 바랍니다.";
 }
 async function run(fn: () => Promise<void>) {
   if (busy.value) return;
@@ -234,11 +234,17 @@ function go(r: string) {
   role.value = r;
   const path = r === "student" ? "/request" : "/fare";
   if (!demo && !m.value.intake && r === "student") {
-    router.push(m.value.registration ? "/verify" : "/guide");
+    router.push(
+      m.value.ended ? "/my" : m.value.registration ? "/verify" : "/guide",
+    );
     return;
   }
   if (!demo && !m.value.booking && r === "alumni") {
-    router.push("/sponsorships");
+    router.push(
+      m.value.registration && !m.value.intake && !m.value.role
+        ? "/verify"
+        : "/sponsorships",
+    );
     return;
   }
   if (demo && m.value.role !== r) {
@@ -275,7 +281,7 @@ async function auth(action: string) {
     action === "signup" &&
     Array.from(password.value).length < signupMinLength
   ) {
-    message.value = `비밀번호를 ${signupMinLength}자 이상 입력해 주세요.`;
+    message.value = `비밀번호를 ${signupMinLength}자 이상 입력해야 합니다.`;
     return;
   }
   await run(async () => {
@@ -288,7 +294,7 @@ async function auth(action: string) {
     if (!demo && action === "signup" && !(await api("summary")).registration)
       throw Error("현재 신규 가입 기간이 아닙니다.");
     if (action === "signup" && !privacyAgreed.value)
-      throw Error("개인정보 처리 안내를 확인하고 동의해 주세요.");
+      throw Error("개인정보 처리 안내를 확인하고 동의해야 합니다.");
     if (action === "signup") sessionStorage.role = role.value;
     if (action === "login") {
       factor.value = "";
@@ -300,7 +306,7 @@ async function auth(action: string) {
     if (action === "reset" || action === "resend") {
       message.value = demo
         ? "데모에서는 메일을 보내지 않습니다."
-        : "메일함과 스팸함을 확인해 주세요.";
+        : "메일함과 스팸함을 확인하시기 바랍니다.";
       return;
     }
     if (action === "login" && adminLogin.value && verified()) {
@@ -310,7 +316,7 @@ async function auth(action: string) {
     if (!verified()) {
       await router.push("/verify-email");
       if (action === "refresh")
-        message.value = "인증 링크를 누른 후 다시 확인하세요.";
+        message.value = "인증 링크를 누른 후 다시 확인하시기 바랍니다.";
       return;
     }
     if (action === "refresh" && sessionStorage.role && !(await api("me")).role)
@@ -364,8 +370,18 @@ onMounted(async () => {
   <header>
     <div class="wrap between">
       <RouterLink to="/" class="brand"
-        ><span><BusFront /></span>고대 교통비지원</RouterLink
+        ><span aria-hidden="true">高</span>고대 교통비 지원</RouterLink
       >
+      <nav>
+        <div class="wrap">
+          <RouterLink
+            v-for="[url, name, icon] in nav"
+            :to="url"
+            :class="{ selected: route.path === url }"
+            ><component :is="icon" />{{ name }}</RouterLink
+          >
+        </div>
+      </nav>
       <button
         class="switch"
         @click="
@@ -387,7 +403,7 @@ onMounted(async () => {
       /></RouterLink>
     </div>
   </header>
-  <main class="wrap">
+  <main class="wrap" :class="{ front: !view }">
     <div v-if="message" role="alert" class="note between sticky top-1 z-20">
       {{ message
       }}<button @click="message = ''" aria-label="닫기"><X /></button>
@@ -416,12 +432,12 @@ onMounted(async () => {
         <h2>
           {{
             page === "guest"
-              ? "먼저 인증해 주세요"
-              : "이 역할로는 이용할 수 없어요"
+              ? "로그인이 필요합니다."
+              : "현재 계정으로는 이용할 수 없습니다."
           }}
         </h2>
         <p v-if="view === 'admin'">
-          관리자 계정으로 로그인한 뒤 추가 인증을 진행하세요.
+          관리자 계정으로 로그인한 뒤 추가 인증을 진행합니다.
         </p>
         <p v-else>신청은 재학생, 후원은 졸업생 인증이 필요합니다.</p>
         <button
@@ -453,12 +469,12 @@ onMounted(async () => {
         <section>
           <h2>
             {{
-              adminLogin ? "관리자 로그인" : "고려대학교 세종캠퍼스 교통비지원"
+              adminLogin ? "관리자 로그인" : "고려대학교 세종캠퍼스 교통비 지원"
             }}
           </h2>
           <p v-if="demo">
-            가상 시연 · 실제 이메일이나 비밀번호는 입력하지 마세요. 기존 계정은
-            상단 역할 선택을 이용하세요.
+            가상 시연 · 가상 이메일과 비밀번호만 사용합니다. 기존 계정은
+            상단에서 역할을 선택하면 됩니다.
           </p>
           <template v-if="page !== 'login'"
             ><div class="pair">
@@ -525,8 +541,9 @@ onMounted(async () => {
       </form>
       <section v-else-if="page === 'verify-email'">
         <p>
-          메일의 인증 링크를 누른 뒤 돌아오세요. 메일이 없으면 스팸함을
-          확인하세요. 다른 기기에서는 다시 로그인하세요.
+          메일의 인증 링크를 누른 뒤 이 화면으로 돌아오면 됩니다. 메일이 보이지
+          않으면 스팸함을 확인하시기 바랍니다. 다른 기기에서는 다시 로그인해야
+          합니다.
         </p>
         <RouterLink v-if="actor === 'guest'" class="btn primary" to="/login"
           >다시 로그인</RouterLink
@@ -546,7 +563,7 @@ onMounted(async () => {
               v-model="factorInput"
           /></label>
           <p>
-            목록만 갱신하려면 대시보드 오른쪽 위의 새로고침 버튼을 사용하세요.
+            대시보드 오른쪽 위의 새로고침 버튼을 누르면 목록만 갱신됩니다.
             브라우저를 새로고침하면 추가 인증이 필요합니다.
           </p>
           <button class="primary">인증</button>
@@ -601,8 +618,8 @@ onMounted(async () => {
         <h2>
           {{
             m.ended
-              ? "교통비 접수가 마감됐어요"
-              : "지금은 현장 인증과 교통비 신청을 받지 않아요"
+              ? "교통비 접수가 마감되었습니다."
+              : "지금은 현장 인증과 교통비 신청을 받지 않습니다."
           }}
         </h2>
         <p
@@ -621,7 +638,7 @@ onMounted(async () => {
         <h2>증빙 접수가 일시 중지되었습니다</h2>
         <p>
           운영자 승인 후 다시 제출할 수 있습니다. 기존 신청 내역과 수령 확인,
-          신고는 계속 이용할 수 있어요.
+          신고는 계속 이용할 수 있습니다.
         </p>
         <RouterLink class="btn" to="/help">문의 및 신고</RouterLink>
       </section>
@@ -641,16 +658,6 @@ onMounted(async () => {
       </p>
     </footer>
   </main>
-  <nav>
-    <div class="wrap">
-      <RouterLink
-        v-for="[url, name, icon] in nav"
-        :to="url"
-        :class="{ selected: route.path === url }"
-        ><component :is="icon" />{{ name }}</RouterLink
-      >
-    </div>
-  </nav>
   <div v-if="modal" class="overlay" @click.self="modal = false">
     <section role="dialog">
       <div class="between">
@@ -659,8 +666,8 @@ onMounted(async () => {
       </div>
       <template v-if="demo"
         ><p>
-          가상 데이터로만 진행하세요. 탭마다 다른 역할로 같은 신청을 확인할 수
-          있어요.
+          가상 데이터만 사용합니다. 탭마다 다른 역할로 같은 신청을 확인할 수
+          있습니다.
         </p>
         <div class="pair flex-wrap">
           <button v-for="(name, id) in users" @click="choose(String(id))">

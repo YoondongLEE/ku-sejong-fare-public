@@ -23,7 +23,7 @@ const ready = computed(
 let job = 0,
   worker: Awaited<ReturnType<typeof import("./reader").reader>> | undefined;
 let timer: ReturnType<typeof setTimeout>;
-function stop(text = "자동 심사를 중지했어요.") {
+function stop(text = "자동 심사를 중지했습니다.") {
   ++job;
   on.value = false;
   clearTimeout(timer);
@@ -41,7 +41,7 @@ async function start() {
     !ready.value ||
     on.value ||
     !confirm(
-      "이 탭을 열어 둔 동안 판독 조건을 통과한 건은 바로 승인됩니다. 위조 증빙도 통과할 수 있어요. 자동 심사를 시작할까요?",
+      "이 탭을 열어 둔 동안 판독 조건을 통과한 건은 바로 승인됩니다. 위조 증빙도 통과할 수 있습니다. 자동 심사를 시작하시겠습니까?",
     )
   )
     return;
@@ -83,7 +83,7 @@ async function start() {
     let timeout = setTimeout(() => {
       if (valid()) {
         props.issues.set(k, "시간 초과");
-        stop("판독 시간이 초과되어 중지했어요.");
+        stop("판독 시간이 초과되어 중지했습니다.");
       }
     }, 100000);
     try {
@@ -137,7 +137,7 @@ async function start() {
       props.issues.set(k, "자동 확인 실패 · 직접 검토 필요");
       if (!message.startsWith("입력값") && !message.startsWith("이미 처리"))
         stop(
-          "판독 또는 연결 실패로 중지했어요. 사용 한도와 인증 상태를 확인하세요.",
+          "판독 또는 연결 실패로 중지했습니다. 사용 한도와 인증 상태를 확인하시기 바랍니다.",
         );
     } finally {
       clearTimeout(timeout);
@@ -154,14 +154,18 @@ async function start() {
   <section class="stack">
     <h2>자동 심사</h2>
     <p>
-      관리자 기기에서 사진의 글자를 읽고 조건을 충족한 건만 승인해요. 사진의
-      진위는 판별할 수 없어요. 중복 의심·판독 실패 건은 직접 검토해 주세요.
+      관리자 기기에서 사진의 글자를 읽고 조건을 충족한 건만 승인합니다. 사진의
+      진위는 판별할 수 없습니다. 중복 의심·판독 실패 건은 직접 검토하시기
+      바랍니다.
     </p>
-    <p v-if="demo">데모에서는 가상 증빙을 직접 심사해요.</p>
-    <p v-else-if="m.screenVersion !== 1">DB 심사 설정을 먼저 적용해 주세요.</p>
+    <p v-if="demo">데모에서는 가상 증빙을 직접 심사합니다.</p>
+    <p v-else-if="m.screenVersion !== 2">
+      DB 심사 설정을 먼저 적용하시기 바랍니다.
+    </p>
     <template v-else>
       <p>
-        이 탭을 보는 동안만 실행돼요. 중지 전에 전송한 승인은 완료될 수 있어요.
+        이 탭을 보는 동안만 실행됩니다. 중지 전에 전송한 승인은 완료될 수
+        있습니다.
       </p>
       <p aria-live="polite">
         {{ status || "자동 심사 꺼짐" }} · 승인 {{ approved }}건 · 직접 검토

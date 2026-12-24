@@ -50,7 +50,7 @@ export async function account(action: string, email: string, password: string) {
     if (action === "refresh") delete sessionStorage.pending;
     return;
   }
-  if (!auth) throw Error("인증 설정을 확인해 주세요.");
+  if (!auth) throw Error("인증 설정을 확인하시기 바랍니다.");
   if (action === "logout") {
     await sdk.signOut(auth);
     actor.value = "guest";
@@ -64,7 +64,7 @@ export async function account(action: string, email: string, password: string) {
   if (action === "login")
     await sdk.signInWithEmailAndPassword(auth, email, password);
   const user = auth.currentUser;
-  if (!user) throw Error("다시 로그인해 주세요.");
+  if (!user) throw Error("다시 로그인하시기 바랍니다.");
   actor.value = user.uid;
   if (action === "signup" || action === "resend") {
     auth.languageCode = "ko";
@@ -108,13 +108,14 @@ export async function api(op: string, b: Record<string, unknown> = {}) {
     throw Error(
       (
         {
-          401: "다시 로그인해 주세요.",
-          403: "권한 또는 인증 정보를 확인해 주세요. 관리자라면 추가 인증을 진행해 주세요.",
-          409: "이미 처리됐거나 중복된 요청입니다. 새로고침해 주세요.",
-          422: "입력값과 증빙을 확인해 주세요.",
-          429: "사용 한도에 도달했습니다. 잠시 후 다시 시도하거나 문의해 주세요.",
+          401: "다시 로그인하시기 바랍니다.",
+          403: "권한 또는 인증 정보를 확인하시기 바랍니다. 관리자라면 추가 인증을 진행해야 합니다.",
+          409: "이미 처리됐거나 중복된 요청입니다. 새로고침하시기 바랍니다.",
+          422: "입력값과 증빙을 확인하시기 바랍니다.",
+          429: "사용 한도에 도달했습니다. 잠시 후 다시 시도하거나 운영자에게 문의하시기 바랍니다.",
         } as Record<number, string>
-      )[res.status] || "연결에 실패했습니다. 내역 확인 후 다시 시도해 주세요.",
+      )[res.status] ||
+        "연결에 실패했습니다. 내역 확인 후 다시 시도하시기 바랍니다.",
     );
   return res.json();
 }

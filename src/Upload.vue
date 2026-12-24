@@ -30,7 +30,7 @@ async function load(e: Event) {
     if (url.length > 920000) throw Error();
     data.value = url;
   } catch {
-    err.value = "사진 크기를 줄여 JPG, PNG, WebP로 다시 선택해 주세요.";
+    err.value = "사진 크기를 줄여 JPG, PNG, WebP로 다시 선택하시기 바랍니다.";
   } finally {
     input.value = "";
   }

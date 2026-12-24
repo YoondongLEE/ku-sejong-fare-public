@@ -109,7 +109,7 @@ function submit() {
 <template>
   <form autocomplete="off" @submit.prevent="submit" class="stack">
     <p v-if="demo" class="note">
-      가상 시연 전용입니다. 실제 개인정보나 사진은 입력하지 마세요.
+      가상 시연 전용입니다. 가상의 개인정보와 사진만 사용합니다.
     </p>
     <template v-if="view === 'request'">
       <section>
@@ -129,13 +129,13 @@ function submit() {
             {{ d }}
           </button>
         </div>
-        <p>방향별 1회 · 귀가부터 신청할 수 있어요.</p>
+        <p>방향별 1회 · 귀가부터 신청할 수 있습니다.</p>
         <ReceiptGuide />
         <p>
           왕복 합산 1인 최대 {{ m.cap.toLocaleString() }}원 · 남은 한도
           {{ remaining.toLocaleString() }}원
         </p>
-        <p v-if="!remaining">지원 한도를 모두 사용했어요.</p>
+        <p v-if="!remaining">지원 한도를 모두 사용했습니다.</p>
       </section>
       <section v-for="(l, i) in legs" :key="i">
         <div class="between">
@@ -232,8 +232,8 @@ function submit() {
             placeholder="숫자만 입력"
         /></label>
         <p>
-          예약 후 동의한 동문 한 명에게만 공개됩니다. 내 요청에서 알림을 확인해
-          주세요.
+          예약 후 동의한 동문 한 명에게만 공개됩니다. 내 요청에서 알림을 확인할
+          수 있습니다.
         </p>
       </section>
       <div class="between">
@@ -248,8 +248,8 @@ function submit() {
           alumni
             ? "졸업증명서 또는 졸업장"
             : "재학증명서 또는 학교 앱 학적 화면"
-        }}에서 이름·소속·학번·학적은 남기고 주민번호·주소·얼굴·바코드는 가려
-        주세요.
+        }}에서 이름·소속·학번·학적은 남기고 주민등록번호·주소·얼굴·바코드는
+        가려야 합니다.
       </p>
       <label>이름<input required maxlength="30" v-model="info.name" /></label
       ><label
@@ -275,14 +275,14 @@ function submit() {
       <Upload v-model="photo" />
     </section>
     <section v-else>
-      <h2>현장 사진의 상세 화면을 올려 주세요</h2>
+      <h2>현장 사진 상세 화면 제출</h2>
       <p>
         귀가 후에도 가능합니다. 갤러리에서 행사 표지가 나온 사진을 열고 위로
-        쓸어 올리거나 ⓘ를 누르세요.
+        쓸어 올리거나 ⓘ를 누르면 상세 정보가 표시됩니다.
       </p>
       <div class="note">
-        사진과 함께 촬영 날짜·시각 및 촬영 장소가 모두 보이도록 캡처하세요. 다른
-        사람의 얼굴과 무관한 위치 정보는 가려 주세요.
+        사진과 함께 촬영 날짜·시각 및 촬영 장소가 모두 보이도록 캡처합니다. 다른
+        사람의 얼굴과 무관한 위치 정보는 가려야 합니다.
       </div>
       <Upload v-model="photo" />
       <p>

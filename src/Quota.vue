@@ -39,12 +39,12 @@ function approve(q: Metric) {
     labels[q.metric] +
     " · " +
     (change
-      ? q.ceiling + "%에서 " + q.next + "%로 차단 기준을 올릴까요?"
-      : q.next + "% 기준으로 잠금을 해제할까요?");
+      ? q.ceiling + "%에서 " + q.next + "%로 차단 기준을 올리시겠습니까?"
+      : q.next + "% 기준으로 잠금을 해제하시겠습니까?");
   if (
     !confirm(
       prompt +
-        "\n사용량은 초기화되지 않습니다. 다른 앱을 포함한 계정 전체 사용량을 확인하세요. 잠긴 항목을 모두 승인해야 재개됩니다.",
+        "\n사용량은 초기화되지 않습니다. 다른 앱을 포함한 계정 전체 사용량을 확인하시기 바랍니다. 잠긴 항목을 모두 승인해야 재개됩니다.",
     )
   )
     return;
@@ -72,8 +72,9 @@ function approve(q: Metric) {
       :class="{ warn: percent(q) >= 60, high: percent(q) >= 70 || !!q.lockId }"
     >
       <div class="between">
-        <b>{{ labels[q.metric] }}</b
-        ><b>{{ level(q) }} · {{ Math.floor(percent(q) * 100) / 100 }}%</b>
+        <b>{{ labels[q.metric] }}</b><b
+          >{{ level(q) }} · {{ Math.floor(percent(q) * 100) / 100 }}%</b
+        >
       </div>
       <div class="bar">
         <div :style="{ width: Math.min(100, percent(q)) + '%' }"></div>
@@ -93,7 +94,7 @@ function approve(q: Metric) {
         >
         <small v-if="!owner">지정된 소유자만 승인할 수 있습니다.</small>
         <small v-else-if="q.next > 95"
-          >95% 보호 상한입니다. 사용량이 줄어든 뒤 승인하세요.</small
+          >95% 보호 상한입니다. 사용량이 줄어든 뒤 승인할 수 있습니다.</small
         >
         <button class="primary" v-else @click="approve(q)">
           {{

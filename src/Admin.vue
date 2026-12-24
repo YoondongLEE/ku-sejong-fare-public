@@ -33,13 +33,13 @@ function review(q: any, approve: boolean) {
   if (!approve && !reason) return;
   if (
     approve &&
-    !confirm("증빙과 중복 여부를 확인했나요? 승인 후 되돌릴 수 없습니다.")
+    !confirm("증빙과 중복 여부를 확인하셨습니까? 승인 후 되돌릴 수 없습니다.")
   )
     return;
   const { kind, id, ref, created } = q;
   const checkNumber =
     approve && q.details?.known && !demo
-      ? prompt("증명서에서 확인한 학번을 입력하세요. 일치할 때만 승인됩니다.")
+      ? prompt("증명서에서 확인한 학번을 입력합니다. 일치할 때만 승인됩니다.")
       : "";
   if (approve && q.details?.known && !demo && !checkNumber) return;
   photo.value = "";
@@ -66,13 +66,13 @@ async function inspect(obj: string) {
 function confirmFlag(i: number) {
   return confirm(
     ["신청 접수 기능", "후원 예약 기능", "계좌 열람 기능"][i] +
-      (props.m.flags[i] ? "을 중지할까요?" : "을 열까요?"),
+      (props.m.flags[i] ? "을 중지하시겠습니까?" : "을 여시겠습니까?"),
   );
 }
 function resolve(q: any) {
   if (
     confirm(
-      "양측에 미송금을 확인했습니까? 이전 예약을 종료하고 새 예약을 허용합니다.",
+      "양측 모두 송금이 이루어지지 않았다고 확인했습니까? 이전 예약을 종료하고 새 예약을 허용합니다.",
     )
   )
     emit("send", "unpaid", { id: q.id, rid: q.details.rid, both: true });
@@ -142,8 +142,8 @@ function resolve(q: any) {
         }}
       </p>
       <p v-if="q.kind === 'attendance'">
-        행사 표지와 장소, 촬영 시각을 확인하세요. 자동 심사 범위는 12월 27일
-        09:00~28일 06:00입니다.
+        행사 표지와 장소, 촬영 시각을 확인하시기 바랍니다. 자동 심사 범위는 12월
+        27일 09:00~28일 06:00입니다.
       </p>
       <p v-if="q.kind === 'request'">
         {{ q.details.direction }} · {{ q.details.amount.toLocaleString() }}원
@@ -155,7 +155,7 @@ function resolve(q: any) {
       </p>
       <p v-if="q.kind === 'request' && q.details.status === 'REVIEW'">
         택시·시내버스·지하철은 12월 26~28일 영수증, 기차·고속버스·비행기는 12월
-        23일 20시 이후 결제인지 확인하세요.
+        23일 20시 이후 결제인지 확인하시기 바랍니다.
       </p>
       <p v-if="issue(q)" class="note">{{ issue(q) }}</p>
       <strong v-if="q.duplicate || q.details?.conflict"

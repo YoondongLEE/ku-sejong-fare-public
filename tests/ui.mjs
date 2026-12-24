@@ -19,6 +19,18 @@ try {
     await p.goto(url);
     await p.getByText("교통비 지원 현황").waitFor();
     await p.evaluate(() => document.fonts.ready);
+    const poster = p.getByRole("button", { name: "학생총회 포스터 크게 보기" });
+    assert.equal(
+      await poster.locator("img").evaluate((img) => img.naturalWidth),
+      1280,
+    );
+    await poster.click();
+    const enlarged = p.getByRole("dialog", {
+      name: "고려대학교 세종캠퍼스 학생총회 포스터",
+    });
+    await enlarged.waitFor();
+    await p.keyboard.press("Escape");
+    await enlarged.waitFor({ state: "hidden" });
     await p.screenshot({ path: "/tmp/ku" + width + ".png" });
     assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth));
     return p;
@@ -57,7 +69,7 @@ try {
   await refresh(d);
   await click(d, "계좌 확인하기");
   await d.getByText(/DEMO-ONLY/).waitFor();
-  await click(d, "송금했어요");
+  await click(d, "송금 완료 표시");
   await d.getByText("송금 표시 완료").waitFor();
   await refresh(s);
   await click(s, "수령 확인");
@@ -74,7 +86,7 @@ try {
   console.log("three sessions, mobile & desktop OK");
   await s.locator(".switch").click();
   await click(s, "학생 B · 미인증");
-  for (const title of ["학적 증빙", "현장 사진의 상세 화면을 올려 주세요"]) {
+  for (const title of ["학적 증빙", "현장 사진 상세 화면 제출"]) {
     await s.getByText(title, { exact: true }).waitFor();
     await s.locator("input[type=checkbox]").check();
     await click(s, "심사 요청하기");
