@@ -85,6 +85,23 @@ const posterText =
             1인당 왕복 합산 최대 <b>{{ m.cap.toLocaleString("ko-KR") }}원</b>
           </dd>
         </div>
+        <div v-if="m.verifiedCounts">
+          <dt>인증 완료</dt>
+          <dd class="verified-counts">
+            <span
+              >재학생
+              <b
+                >{{ m.verifiedCounts.students.toLocaleString("ko-KR") }}명</b
+              ></span
+            >
+            <span
+              >졸업생
+              <b
+                >{{ m.verifiedCounts.alumni.toLocaleString("ko-KR") }}명</b
+              ></span
+            >
+          </dd>
+        </div>
       </dl>
       <div class="actions">
         <button class="primary" @click="$emit('go', 'student')">

@@ -18,6 +18,11 @@ try {
     p.setDefaultTimeout(8000);
     await p.goto(url);
     await p.getByText("교통비 지원 현황").waitFor();
+    await p.getByText("인증 완료", { exact: true }).waitFor();
+    assert.deepEqual(
+      await p.locator(".verified-counts span").allTextContents(),
+      ["재학생 99명", "졸업생 2명"],
+    );
     await p.evaluate(() => document.fonts.ready);
     await p.locator(".brand img").evaluate((img) => img.decode());
     assert.equal(

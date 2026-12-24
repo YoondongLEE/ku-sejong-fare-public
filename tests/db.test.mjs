@@ -55,6 +55,17 @@ test("RLS, RPC 차단, 미승인·가짜 관리자 차단", async () => {
   await assert.rejects(call("s1", "pause", { intake: false }, true));
   await assert.rejects(call("d1", "file", { obj: uuid() }));
 });
+test("공개 인증 수에는 승인된 재학생과 졸업생만 포함", async () => {
+  const counts = { students: 99, alumni: 2 };
+  for (const data of [
+    await summary(),
+    await call("s1", "me"),
+    await call("d1", "me"),
+  ]) {
+    assert.deepEqual(data.verifiedCounts, counts);
+    assert.equal(data.stats, undefined);
+  }
+});
 test("보완, 원본 차단, 삭제 실패와 재시도, 현장 승인", async () => {
   const submit = async () =>
     call("s2", "verify", {
@@ -63,7 +74,9 @@ test("보완, 원본 차단, 삭제 실패와 재시도, 현장 승인", async (
       member: "unique",
     });
   await submit();
+  assert.equal((await summary()).verifiedCounts.students, 99);
   const q = await review("verify", false);
+  assert.equal((await summary()).verifiedCounts.students, 99);
   assert.equal((await call("s2", "me")).verification, "NEEDS_CHANGES");
   const obj = q.files[0];
   await assert.rejects(call("op", "file", { obj }));
@@ -76,6 +89,10 @@ test("보완, 원본 차단, 삭제 실패와 재시도, 현장 승인", async (
   await review("verify");
   await call("s2", "attendance", { files: [await file("s2")] });
   await review("attendance");
+  assert.deepEqual((await summary()).verifiedCounts, {
+    students: 100,
+    alumni: 2,
+  });
   assert.equal((await call("s2", "me")).attendance, "APPROVED");
 });
 test("신청 마감 미지정 시 후원 종료 전까지 수동 접수 가능", async () => {
@@ -439,6 +456,10 @@ test("관리자 전용 중복 제거 통계, 마감 30일 보존 및 계정 파�
     const archived = await rpc("op", "me");
     assert(archived.frozenAt);
     assert.deepEqual(archived.stats, admin.stats);
+    assert.deepEqual((await rpc(null, "summary")).verifiedCounts, {
+      students: admin.stats.students,
+      alumni: admin.stats.alumni,
+    });
     assert.deepEqual(await rpc(null, "authPlan"), { keep: ["op"] });
     assert.equal(
       (await x.query("select count(*)::int n from fare.profiles")).rows[0].n,

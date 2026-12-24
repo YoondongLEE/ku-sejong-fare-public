@@ -323,6 +323,15 @@ body:has(dialog[open]) {
   color: var(--ku);
   font-weight: 700;
 }
+.verified-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  font-variant-numeric: tabular-nums;
+}
+.verified-counts span {
+  white-space: nowrap;
+}
 .actions,
 .pair {
   display: grid;
