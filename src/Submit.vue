@@ -14,6 +14,7 @@ const info = ref({
   number: demo ? "2026123456" : "",
 });
 const photo = ref("");
+const vision = ref(false);
 const dir = ref(
   ["오는 길", "귀가"].find(
     (d) =>
@@ -35,6 +36,12 @@ const localRide = (method: string) =>
 const today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
 const legs = ref(demo ? [leg(), leg(1)] : [leg()]);
 const agreedVersion = ref("");
+watch(
+  () => [photo.value, ...legs.value.map((l) => l.photo)],
+  () => {
+    vision.value = false;
+  },
+);
 watch(
   [dir, legs],
   () => {
@@ -79,6 +86,7 @@ function submit() {
       agreedVersion.value !== props.m.refundTerms?.version)
   )
     return;
+  const consent = vision.value && !demo ? { vision: "vision-v1" } : {};
   const files = demo
     ? []
     : props.view === "request"
@@ -103,6 +111,7 @@ function submit() {
           number: number.value,
           holder: holder.value,
         },
+        ...consent,
         files,
       },
       "/my",
@@ -117,11 +126,12 @@ function submit() {
           department: info.value.department,
           ...(alumni ? {} : { number: info.value.number, proof: "kupid" }),
         },
+        ...consent,
         files,
       },
       "/verify",
     );
-  else emit("send", "attendance", { files }, "/attendance");
+  else emit("send", "attendance", { files, ...consent }, "/attendance");
 }
 </script>
 <template>
@@ -301,15 +311,15 @@ function submit() {
         상세 정보를 확인합니다.
       </p>
       <div class="note">
-        사진과 촬영 연월일, 시각, 장소가 한 화면에 보이도록 캡처합니다.
-        다른 사람의 얼굴과 불필요한 위치 정보는 가립니다.
+        사진과 촬영 연월일, 시각, 장소가 한 화면에 보이도록 캡처합니다. 다른
+        사람의 얼굴과 불필요한 위치 정보는 가립니다.
       </div>
       <Upload v-model="photo" />
       <p>
         <span class="keep">12월 27일 오전 9시</span>부터
         <span class="keep">28일 오전 6시</span>까지 촬영한 사진을 자동으로
-        심사합니다. 촬영 연도나 테니스장 이름이 보이지 않거나 촬영 시간이
-        이 범위를 벗어나면 운영자가 확인합니다.
+        심사합니다. 촬영 연도나 테니스장 이름이 보이지 않거나 촬영 시간이 이
+        범위를 벗어나면 운영자가 확인합니다.
       </p>
       <p>
         접수 기간에는 귀가 후에도 제출할 수 있습니다. 실시간 위치는 수집하지
@@ -333,6 +343,17 @@ function submit() {
         }}심사 자료 수집·이용에 동의합니다.</span
       ></label
     >
+    <label v-if="!demo" class="agree">
+      <input type="checkbox" v-model="vision" />
+      <span
+        ><strong>[선택] Google Cloud Vision 추가 판독에 동의합니다.</strong
+        ><br />
+        첫 판독이 어려우면 해당 증빙 이미지 전체를 Google에 전송합니다. 국외에서
+        처리될 수 있습니다. 주민등록번호와 계좌번호 등은 미리 가려 주시기
+        바랍니다. 동의하지 않아도 신청할 수 있으며, 판독이 어려우면 운영자가
+        검토합니다.</span
+      >
+    </label>
     <button class="primary" :disabled="incomplete">
       {{ view === "request" ? "교통비 신청하기" : "심사 요청하기" }}
     </button>

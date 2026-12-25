@@ -494,7 +494,7 @@ test("학년 옆 상태를 확인하고 PC 좌우 배치와 모바일 제목 생
   assert.deepEqual(check({}, blank, blank.replaceAll("-", "")), ok);
   assert.deepEqual(check({}, blank, blank.replaceAll("-", "ㅡ")), ok);
   assert.deepEqual(check({}, blank, pc + " 입학사항 졸업일자 -"), ok);
-  assert.ok(check({}, blank, pc + " 졸업일자 2025-03-01").issue);
+  assert.deepEqual(check({}, blank, pc + " 졸업일자 2025-03-01"), ok);
   assert.deepEqual(
     check({}, pc, pc.replace("학과/전공", "학과/전공 학과/전공")),
     ok,
@@ -504,7 +504,7 @@ test("학년 옆 상태를 확인하고 PC 좌우 배치와 모바일 제목 생
   );
   assert.deepEqual(check({ desktop: false, program: undefined }, mobile), ok);
   assert.ok(check({ desktop: false }, pc).issue);
-  assert.ok(check({}, blank, blank + " 2025-03-01").issue);
+  assert.deepEqual(check({}, blank, blank + " 2025-03-01"), ok);
   assert.ok(check({}, blank, blank.replace("재학", "졸업")).issue);
   assert.ok(check({}, pc, pc.replace("재학", "휴학")).issue);
   assert.ok(check({}, pc, pc.replace("학사과정", "대학원 석사과정")).issue);
@@ -708,7 +708,10 @@ test("KUPID 제목·버튼이 일부 잘려도 고유 배치와 신원·과정�
     "졸업",
     "졸업일자 -\n2024.02.01",
   ]) {
-    assert.ok(check(mobile + "\n졸업일자 -", {}, mobile, mobile + "\n" + tail));
+    assert.equal(
+      check(mobile + "\n졸업일자 -", {}, mobile, mobile + "\n" + tail),
+      "",
+    );
   }
   const fused = mobile.replace("홍길동 남", "홍길동남");
   const merged = { name: portalRead("홍길동남") };
@@ -834,4 +837,179 @@ test("결제총액과 환불 규정 제목을 인식하고 실제 환불·취소
     text.replace("서울", "부산"),
   ])
     assert.ok(check(t + " 환불규정"));
+});
+
+test("PC와 모바일 모두 학년 옆 상태만 대조하고 졸업 내역을 무시합니다", () => {
+  for (const status of [
+    "재학",
+    "휴학",
+    "수료",
+    "초과학기",
+    "졸업유예",
+    "학사학위취득유예",
+    "졸업",
+    "제적",
+    "자퇴",
+    "미재학",
+    "졸업예정",
+    "",
+  ]) {
+    const eligible = [
+      "재학",
+      "휴학",
+      "수료",
+      "초과학기",
+      "졸업유예",
+      "학사학위취득유예",
+    ].includes(status);
+    const program = "학과/전공 경영학과(경영) 과정 학사과정";
+    const tail = "\n입학사항 졸업년도/학기 2025/1 졸업일자 2025.02.25 휴학연한";
+    const text = portal.replace("재학", status) + tail;
+    assert.equal(!verifyPortal(portalRead(text)).issue, eligible, status);
+    const pc = portalRead(
+      "기본정보\n홍길동 남 " +
+        program +
+        "\n2016123456\n2학년 " +
+        status +
+        "\n개인정보변경" +
+        tail,
+    );
+    const layout = {
+      desktop: true,
+      grade: "2학년",
+      name: portalRead("홍길동"),
+      digits: portalRead("2016123456"),
+      original: portalRead("2016123456"),
+      status: portalRead(status || "알수없음"),
+      program: portalRead(program),
+      monitor: pc,
+    };
+    assert.equal(
+      !screen(student, [{ ...pc, variants: [pc, pc], portal: layout }]).issue,
+      eligible,
+      status,
+    );
+  }
+});
+test("학번 칸이 선명하고 두 본문 모델도 같은 학번을 읽은 경우에만 약한 오독을 보정합니다", () => {
+  const text = portal.replace("4학기", "1학년");
+  const id = "2016123456",
+    wrong = "2016123457";
+  const row = portalRead(text, id, 77);
+  const weak = portalRead(text.replace(id, wrong), wrong, 53);
+  const layout = {
+    desktop: false,
+    grade: "1학년",
+    name: portalRead("홍길동"),
+    digits: portalRead(id),
+    original: portalRead(wrong, wrong, 53),
+    status: portalRead("재학"),
+  };
+  const check = (patch = {}, best = row, primary = row, other = weak) =>
+    screen(student, [
+      {
+        ...primary,
+        variants: [primary, other],
+        academicBest: best,
+        portal: { ...layout, ...patch },
+      },
+    ]);
+  const separated = portalRead(text.replace("1학년", "◆ 1학년"), id, 62);
+  assert.deepEqual(
+    check({ original: portalRead(wrong, wrong, 74) }, separated),
+    { issue: "", checkNumber: id },
+  );
+  assert.ok(check({}, portalRead(text.replace(id, id + "0"))).issue);
+  assert.ok(check({}, portalRead(text.replace(id, "계좌번호 " + id))).issue);
+  assert.deepEqual(check(), { issue: "", checkNumber: id });
+  assert.ok(check({ original: portalRead(wrong) }).issue);
+  assert.ok(check({ digits: portalRead(id, id, 81) }).issue);
+  assert.ok(check({}, weak).issue);
+  assert.ok(check({}, row, weak).issue);
+  assert.ok(check({}, row, row, portalRead(text.replace(id, wrong))).issue);
+  assert.ok(check({}, portalRead(text.replace("홍길동", "홍길순"))).issue);
+});
+test("제목이 잘린 KUPID 모바일은 이름 칸과 본문 학번 및 전용 배치가 모두 필요합니다", () => {
+  const page = portal
+    .slice(portal.indexOf("기본정보"))
+    .replace("4학기", "3학년");
+  const pair = [portalRead("홍길동"), portalRead("홍길동")];
+  const verify = (extra = {}, text = page) =>
+    screen(student, [
+      {
+        ...portalRead(text),
+        variants: [portalRead(text), portalRead(text)],
+        portal: {
+          desktop: false,
+          grade: "3학년",
+          name: portalRead("홍길돈"),
+          nameCell: pair,
+          status: portalRead("재학"),
+          digits: portalRead("2016123456"),
+          original: portalRead("2016123456"),
+          ...extra,
+        },
+      },
+    ]);
+  assert.deepEqual(verify(), { issue: "", checkNumber: "2016123456" });
+  assert.deepEqual(verify({ nameCell: undefined, nameWide: pair }), verify());
+  assert.deepEqual(
+    verify({ nameWide: pair }, page.replace("홍길동 남", "*~ 남")),
+    verify(),
+  );
+  assert.ok(
+    verify({ nameWide: pair }, page.replace("홍길동 남", "홍길순 남")).issue,
+  );
+  assert.ok(
+    verify({ nameWide: pair }, page.replace("2016123456", "2016123457")).issue,
+  );
+  assert.ok(
+    verify({ nameCell: undefined, nameWide: [pair[0], portalRead("홍길순")] })
+      .issue,
+  );
+  for (const patch of [
+    { nameCell: undefined },
+    { nameCell: [pair[0], portalRead("홍길돈")] },
+    { nameCell: [pair[0], portalRead("홍길동", "홍길동", 76)] },
+    { name: portalRead("홍길동수") },
+    { digits: portalRead("2016123457") },
+  ])
+    assert.ok(verify(patch).issue);
+  for (const [k, v] of [
+    ["홍길동", "홍길순"],
+    ["홍길동", "홍길동수"],
+    ["2016123456", "2016123457"],
+    ["학사과정", "대학원"],
+    ["개인정보변경", ""],
+    ["경영학과(경영)", "국문학과"],
+  ])
+    assert.ok(verify({}, page.replace(k, v)).issue);
+});
+
+test("워터마크 보정 후에도 모든 이름 칸과 보정 본문을 대조하고 원본의 거부 사유를 유지합니다", () => {
+  const q = {
+    kind: "verify",
+    details: { role: "alumni", name: "홍길동", department: "경영학과" },
+  };
+  const r = portalRead("고려대학교");
+  const pair = [portalRead("홍길동"), portalRead("홍길동")];
+  const row = [portalRead("성명 홍길돈"), portalRead("성명 홍길돈")];
+  const verify = (change = {}, page = "홍길동\n경영학과", original = r) =>
+    screen(q, [
+      {
+        ...original,
+        variants: [r, r],
+        certificateRows: [portalRead("졸업증명서"), portalRead(page)],
+        focus: { row, word: pair, normal: pair, value: pair, ...change },
+      },
+    ]);
+  assert.equal(verify().issue, "");
+  for (const field of ["value", "word", "normal"])
+    assert.ok(verify({ [field]: [pair[0], portalRead("홍길순")] }).issue);
+  for (const v of ["이름 홍길순", "성명 홍길동수", "발급취소", "재학증명서"])
+    assert.ok(verify({}, undefined, portalRead(v)).issue);
+  assert.equal(verify({}, "경영학과").issue, "");
+  assert.ok(verify({ row: undefined }, "경영학과").issue);
+  assert.ok(verify({}, "홍길동수\n경영학과").issue);
+  assert.ok(verify({ row: [row[0], portalRead("성명 홍길동수")] }).issue);
 });

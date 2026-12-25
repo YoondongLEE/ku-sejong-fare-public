@@ -1,4 +1,5 @@
 """Private Cloud Scheduler target. Images and OCR results never go to disk."""
+import base64
 import csv
 import io
 import json
@@ -9,7 +10,7 @@ import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import quote, urlsplit
 from urllib.request import Request, HTTPRedirectHandler, build_opener, ProxyHandler
-from PIL import Image, ImageOps
+from PIL import Image, ImageOps, ImageFilter, ImageChops
 
 ENDPOINT = "https://api.example.invalid/functions/v1/fare/scan"
 METADATA = "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/identity?audience="
@@ -224,7 +225,37 @@ def graduation_page(texts):
                         for text in texts))
 
 
-def portal_layout(gray, rows):
+def monitor_pass(source, width):
+    # Local background subtraction for photographs of a PC monitor.
+    w = min(width, source.width)
+    im = source.resize((w, round(source.height*w/source.width)))
+    diff = ImageChops.subtract(im, im.filter(ImageFilter.GaussianBlur(10)), offset=255)
+    clean = diff.point(lambda v: max(0, min(255, (v-175)*4)))
+    rows = []
+    page = recognize(png(clean), 11, True, layout=rows)
+    layout = portal_layout(clean, rows)
+    if layout and layout['desktop']:
+        layout['monitor'] = page
+        return layout
+
+
+def monitor_profile(source):
+    # Scaling can change how the badge and its neighbours are segmented.
+    # Select a complete layout, never combine names or IDs across passes.
+    best = None
+    for w in dict.fromkeys(min(source.width, n) for n in (1800, 1550, 2050)):
+        layout = monitor_pass(source, w)
+        if not layout:
+            continue
+        if best and any(layout[k]['text'] != best[k]['text'] for k in ('digits','status','name')):
+            return None
+        if not best or min(layout[k]['confidence'] for k in ('digits','status','name')) > min(
+                best[k]['confidence'] for k in ('digits','status','name')):
+            best = layout
+    return best
+
+
+def portal_layout(gray, rows, native=None):
     # Sparse mode keeps the columns separate. Locate the grade badge and
     # its adjacent status, then the number and name in that same column.
     badges = [row for row in rows if re.fullmatch(r'\d{1,2}학(?:년|기)', row[0])]
@@ -272,7 +303,41 @@ def portal_layout(gray, rows):
         # and banking rows beneath them.
         band = gray.crop((dept[1]-pad,dept[2]-pad,gray.width,dept[4]+pad))
         result['program'] = recognize(png(band), 7, True)
+    elif native is not None:
+        # Same name box at the native scale, without the adjacent portrait.
+        _, x, y, r, b, _ = name
+        scale = native.width/gray.width
+        for field, margin in [('nameCell', .1), ('nameWide', .24)]:
+            pad = (r-x)*margin
+            bounds = tuple(round(v*scale) for v in (x-pad, y-pad, r+pad, b+pad))
+            if 0 <= bounds[0] < bounds[2] <= native.width and 0 <= bounds[1] < bounds[3] <= native.height:
+                cell = png(native.crop(bounds))
+                result[field] = [recognize(cell, 7, True, lang=lang)
+                                 for lang in ('kor', 'kor_best')]
     return result
+
+
+def certificate_rows(native):
+    # Separate dark printed rows from faint security patterns. Never use a
+    # viewer's file name as the heading or infer the title from the form.
+    clean = native.point(lambda v: max(0, min(255, (v-155)*4+255)))
+    ink = clean.point(lambda v: 255 if v < 160 else 0)
+    for m in re.finditer(rb'\x01+', bytes(ink.getprojection()[1])):
+        y, b = m.span()
+        h = b-y
+        if y > clean.height*.35:
+            break
+        if h < max(10, clean.height*.011):
+            continue
+        left, _, right, _ = ink.crop((0,y,ink.width,b)).getbbox()
+        if not (4*h < right-left < 12*h and abs(left+right-clean.width) < clean.width*.18):
+            continue
+        row = clean.crop((max(0,left-h),y-h//2,min(clean.width,right+h),b+h//2))
+        row = row.resize((round(row.width*68/row.height),68),Image.Resampling.LANCZOS)
+        title = recognize(png(row), 7, True)
+        if ''.join(title['text'].split()) == '졸업증명서':
+            return [title, recognize(png(clean), 11, True)]
+        break
 
 
 def read_jpeg(data, certificate=False):
@@ -322,7 +387,19 @@ def read_certificate(data):
         # unscaled text and use the same row layout for the high-accuracy pass.
         result.update(recognize(data, 6, True))
         result['academicBest'] = recognize(corrected, 6, True, lang='kor_best')
-        layout = portal_layout(gray, rows)
+        with Image.open(io.BytesIO(data)) as source:
+            native = source.convert('L')
+        layout = portal_layout(gray, rows, native)
+        if native.width > native.height and not layout:
+            layout = monitor_profile(native)
+        elif not layout:
+            # Resampling can merge a mobile badge with the status or portrait.
+            # Retry the entire layout on the original grid, never splice rows.
+            original_rows = []
+            recognize(data, 11, True, layout=original_rows)
+            retry = portal_layout(native, original_rows, native)
+            if retry and not retry['desktop']:
+                layout = retry
         if layout:
             result['portal'] = layout
         return result
@@ -348,15 +425,103 @@ def read_certificate(data):
         focused[kind] = [recognize(crop, mode, True, lang=lang)
                          for lang in ('kor', 'kor_best')]
     result['focus'] = focused
+    if focused and not all('졸업증명서' in t for t in texts):
+        with Image.open(io.BytesIO(data)) as source:
+            extra = certificate_rows(source.convert('L'))
+        if extra:
+            result['certificateRows'] = extra
     return result
 
 
-def scan(url, certificate=False):
+def vision_reading(response):
+    # Preserve document lines and per-word confidence, without keeping raw API data.
+    replies = response.get('responses', [])
+    if len(replies) != 1 or 'error' in replies[0]:
+        raise ValueError()
+    pages = replies[0]['fullTextAnnotation']['pages']
+    if len(pages) != 1:
+        raise ValueError()
+    lines, scores = [], []
+    for block in pages[0]['blocks']:
+        for paragraph in block['paragraphs']:
+            row = []
+            for word in paragraph['words']:
+                symbols = word['symbols']
+                value = ''.join(symbol['text'] for symbol in symbols).strip()
+                if not value or len(value.split()) != 1:
+                    raise ValueError()
+                confidence = word.get('confidence', 0)
+                if not 0 <= confidence <= 1:
+                    raise ValueError()
+                row.append(value)
+                scores.append(round(100*confidence, 2))
+                br = symbols[-1].get('property', {}).get('detectedBreak', {}).get('type')
+                if br in ('EOL_SURE_SPACE','LINE_BREAK','HYPHEN'):
+                    lines.append(' '.join(row))
+                    row = []
+            if row:
+                lines.append(' '.join(row))
+    text = '\n'.join(lines)
+    if not scores or len(text)>12000:
+        raise ValueError()
+    return dict(text=text, scores=scores, confidence=int(sum(scores)/len(scores)))
+
+
+def vision_call(images):
+    if not 1 <= len(images) <= 3:
+        raise ValueError()
+    # Attached service identity, no API key or user credential.
+    credentials = fetch(Request('http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token',
+                                headers={'Metadata-Flavor':'Google'}),8192)
+    access = json.loads(credentials)['access_token']
+    requests = [dict(image=dict(content=base64.b64encode(image).decode('ascii')),
+                     features=[dict(type='DOCUMENT_TEXT_DETECTION')],
+                     imageContext=dict(languageHints=['ko','en'])) for image in images]
+    data = fetch(Request('https://vision.googleapis.com/v1/images:annotate',
+                         headers={'Authorization':'Bearer '+access,'Content-Type':'application/json'},
+                         data=json.dumps({'requests':requests}).encode()), 4500000)
+    results = json.loads(data)['responses']
+    if len(results) != len(images):
+        raise ValueError()
+    return [vision_reading({'responses':[item]}) for item in results]
+
+
+def check_vision(call, token):
+    # A single non-personal health check, charged against the same ceiling.
+    from PIL import ImageDraw
+    image = Image.new('L',(190,32),255)
+    ImageDraw.Draw(image).text((12,9),'VISION TEST 12345',fill=0)
+    try:
+        result = vision_call([png(image.resize((950,160)))])[0]
+        state = 'ready' if '12345' in ''.join(result['text'].split()) else 'error'
+    except Exception as err:
+        state = 'denied' if getattr(err,'code',None)==403 else 'error'
+    call({'probeResult':state,'token':token,'stop':True})
+
+
+def second_read(call, body, images, start):
+    try:
+        grant = call(dict(body, preview=True))
+        indexes = grant.get('indexes')
+        if not isinstance(indexes,list) or not indexes or len(indexes) > 3:
+            return
+        if len(set(indexes))!=len(indexes) or any(type(i) is not int or not 0<=i<len(images) for i in indexes):
+            return
+        if time.monotonic()-start > 82:
+            return
+        secondary = vision_call([images[i] for i in indexes])
+        body['secondary'] = secondary
+    except Exception:
+        # Cap, no consent, provider failure or timeout: finish using the original review.
+        return
+
+
+def evidence_bytes(url):
     parsed = urlsplit(url)
     if (parsed.scheme != 'https' or not parsed.hostname or
             not parsed.hostname.endswith('.r2.cloudflarestorage.com')):
         raise ValueError()
-    return read_jpeg(fetch(Request(url)), certificate)
+    return fetch(Request(url))
 
 
 def tick():
@@ -364,10 +529,16 @@ def tick():
     token = fetch(Request(METADATA + quote(ENDPOINT, safe=''),
                           headers={'Metadata-Flavor': 'Google'}), 8192).decode().strip()
     headers = {'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'}
-    body = {}
-    for _ in range(16):
-        response = json.loads(fetch(Request(ENDPOINT, data=json.dumps(body).encode(),
-                                           headers=headers), 16384))
+    def call(payload):
+        return json.loads(fetch(Request(ENDPOINT, data=json.dumps(payload).encode(),
+                                        headers=headers), 16384))
+    body = {'probe': True}
+    for step in range(16):
+        response = call(body)
+        if response.get('probeToken'):
+            check_vision(call,response['probeToken'])
+            body = {}
+            continue
         if not response.get('lease'):
             return
         body = {'lease': response['lease']}
@@ -375,12 +546,16 @@ def tick():
             if not 1 <= len(response['urls']) <= 3:
                 raise ValueError()
             certificate = response.get('certificate') is True and len(response['urls']) == 1
-            body['scans'] = [scan(url, certificate) for url in response['urls']]
+            images = [evidence_bytes(url) for url in response['urls']]
+            body['scans'] = [read_jpeg(image,certificate) for image in images]
+            if response.get('visionV1') is True and time.monotonic()-start < 70:
+                second_read(call,body,images,start)
+            del images
         except Exception:
             body['failed'] = True
-        if time.monotonic() - start >= 32 or _ == 15:
+        if time.monotonic() - start >= 32 or step == 15:
             body['stop'] = True
-            fetch(Request(ENDPOINT, data=json.dumps(body).encode(), headers=headers), 16384)
+            call(body)
             return
 
 

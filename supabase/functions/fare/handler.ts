@@ -4,7 +4,11 @@ import { createRemoteJWKSet, jwtVerify } from "npm:jose@6.1.3";
 import { AwsClient } from "npm:aws4fetch@1.0.20";
 import jpeg from "npm:jpeg-js@0.4.4";
 import { hints } from "./ocr.ts";
-import { screen } from "../../../src/screen.ts";
+import {
+  screen,
+  visionCandidates,
+  visionDecision,
+} from "../../../src/screen.ts";
 const env = (name: string) => {
   const v = Deno.env.get(name);
   if (!v) throw Error("503");
@@ -107,11 +111,11 @@ async function rpc(
   extra = false,
 ) {
   const key = env("SUPABASE_SERVICE_ROLE_KEY");
-  const worker = op === "worker";
+  const worker = op === "worker" || op === "vision";
   const r = await fetch(
     env("SUPABASE_URL") +
       "/rest/v1/rpc/" +
-      (worker ? "fare_ocr" : "fare_guard"),
+      (op === "vision" ? "fare_vision" : worker ? "fare_ocr" : "fare_guard"),
     {
       method: "POST",
       headers: {
@@ -564,6 +568,13 @@ export async function handle(req: Request) {
       const result = await call("batch", { items });
       if (result?.admitted !== true) throw Error("503");
       b.files = items.map((item) => item.obj);
+      if (input.vision === "vision-v1") {
+        // Failure to register consent leaves these files on the local-only path.
+        await rpc(who, null, "vision", {
+          action: "consent",
+          payload: { version: input.vision, files: b.files },
+        }).catch(() => {});
+      }
       for (const [i, image] of images.entries()) {
         phase = "put";
         await storage(items[i].obj, "PUT", image);
@@ -601,6 +612,11 @@ function scanOwner() {
 function scanRPC(action: string, payload: Body = {}) {
   return rpc(scanOwner(), null, "worker", { action, payload }, true);
 }
+async function visionRPC(action: string, payload: Body = {}): Promise<Body> {
+  return rpc(scanOwner(), null, "vision", { action, payload }, true).catch(
+    () => ({}),
+  );
+}
 async function runScan(req: Request) {
   const bearer = req.headers.get("authorization")?.match(/^Bearer (\S+)$/)?.[1];
   if (!bearer) throw Error("401");
@@ -619,6 +635,18 @@ async function runScan(req: Request) {
   )
     throw Error("403");
   const input = await read(req);
+  if (input.probeResult) {
+    await visionRPC("probeResult", {
+      result: input.probeResult,
+      token: input.token,
+    });
+    return {};
+  }
+  if (input.probe === true && !input.lease) {
+    const probe = await visionRPC("probe");
+    if (probe.token) return { probeToken: probe.token };
+  }
+  if (input.preview === true && !input.lease) return {};
   if (input.lease) {
     const lease = input.lease;
     const task = await scanRPC("context", { lease });
@@ -636,9 +664,34 @@ async function runScan(req: Request) {
             s.confidence > 100,
         )
       ) {
+        if (input.preview === true) return {};
         await scanRPC("finish", { lease, failed: true });
       } else {
-        const result = screen(task, scans);
+        const now = Date.now();
+        let result = screen(task, scans, now);
+        if (input.preview === true || input.secondary) {
+          const indexes = visionCandidates(task, scans, result, now);
+          const files = indexes.map((i) => task.ids[i]);
+          if (input.preview === true) {
+            return indexes.length &&
+              (await visionRPC("reserve", { lease, files })).ok === true
+              ? { indexes }
+              : {};
+          }
+          if (
+            indexes.length &&
+            (await visionRPC("validate", { lease, files })).ok === true
+          ) {
+            result = visionDecision(
+              task,
+              scans,
+              result,
+              indexes,
+              input.secondary,
+              now,
+            );
+          }
+        }
         await scanRPC("finish", {
           lease,
           issue: result.issue,
@@ -654,7 +707,7 @@ async function runScan(req: Request) {
       }
     }
   }
-  if (input.stop === true) return {};
+  if (input.preview === true || input.stop === true) return {};
   for (let i = 0; i < 5; i++) {
     const job = await scanRPC("take");
     if (job.skip) continue;
@@ -670,7 +723,12 @@ async function runScan(req: Request) {
       }),
     );
     const context = await scanRPC("context", { lease: job.lease });
-    return { lease: job.lease, urls, certificate: context.kind === "verify" };
+    return {
+      lease: job.lease,
+      urls,
+      visionV1: true,
+      certificate: context.kind === "verify",
+    };
   }
   return {};
 }
