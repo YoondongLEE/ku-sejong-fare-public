@@ -18,10 +18,10 @@ try {
     p.setDefaultTimeout(8000);
     await p.goto(url);
     await p.getByText("교통비 지원 현황").waitFor();
-    await p.getByText("인증 완료", { exact: true }).waitFor();
+    await p.getByText("참여 현황", { exact: true }).waitFor();
     assert.deepEqual(
       await p.locator(".verified-counts span").allTextContents(),
-      ["재학생 99명", "졸업생 2명"],
+      ["재학생 99명", "졸업생 3명"],
     );
     await p.evaluate(() => document.fonts.ready);
     await p.locator(".brand img").evaluate((img) => img.decode());
@@ -137,6 +137,118 @@ try {
   assert(await gallery.evaluate(() => document.body.scrollWidth <= innerWidth));
   await gallery.close();
   console.log("home gallery autoplay, pause, zoom and reduced motion OK");
+  // Preview both roles without writing to the shared demo.
+  const preview = await browser.newPage({
+    viewport: { width: 360, height: 780 },
+  });
+  preview.setDefaultTimeout(6500);
+  const calls = [];
+  preview.on("request", (r) => {
+    if (r.url() === url + "/api") calls.push(r.postDataJSON().op);
+  });
+  preview.on("dialog", (d) => d.accept());
+  await preview.goto(url);
+  await preview.locator(".switch").click();
+  await preview
+    .getByRole("link", { name: "회원가입 · 자격 인증 체험" })
+    .click();
+  const chooseStep = (name) =>
+    preview.getByRole("button", { name, exact: true }).click();
+  await preview.getByRole("heading", { name: "학적 증빙" }).waitFor();
+  await chooseStep("처음부터");
+  await preview.locator(".agree input").check();
+  await chooseStep("가입하고 이메일 인증");
+  await chooseStep("인증 확인");
+  await preview.getByRole("heading", { name: "학적 증빙" }).waitFor();
+  assert.equal(
+    await preview.getByLabel("이름", { exact: true }).inputValue(),
+    "",
+  );
+  const requiredConsent = preview.locator("form .agree input");
+  const privacy = preview.getByRole("dialog", { name: "개인정보 처리 안내" });
+  const openPrivacy = async () => {
+    await preview
+      .locator("form")
+      .getByRole("link", { name: "개인정보 처리 안내" })
+      .click();
+    await privacy.waitFor();
+    assert(await privacy.evaluate((el) => el.scrollWidth <= el.clientWidth));
+  };
+  assert.equal(await requiredConsent.count(), 1);
+  assert(!(await requiredConsent.isChecked()));
+  assert(await preview.getByText("심사 요청하기").isDisabled());
+  await openPrivacy();
+  await privacy.getByRole("heading", { name: /Google Cloud Vision/ }).waitFor();
+  assert.equal(await privacy.getByRole("checkbox").count(), 0);
+  await chooseStep("닫기");
+  assert(!(await requiredConsent.isChecked()));
+  await chooseStep("가상 정보·증빙 채우기");
+  await requiredConsent.check();
+  await openPrivacy();
+  await preview.keyboard.press("Escape");
+  await privacy.waitFor({ state: "hidden" });
+  assert(await requiredConsent.isChecked());
+  await chooseStep("필수만 동의");
+  assert(await requiredConsent.isChecked());
+  await preview.getByText(/추가 판독은 사용하지 않습니다/).waitFor();
+  await chooseStep("전체 동의");
+  await requiredConsent.uncheck();
+  await chooseStep("심사 요청하기");
+  assert(await requiredConsent.evaluate((el) => el.validity.valueMissing));
+  await requiredConsent.check();
+  await chooseStep("가상 정보·증빙 다시 채우기");
+  assert(!(await requiredConsent.isChecked()));
+  assert(await preview.evaluate(() => document.body.scrollWidth <= innerWidth));
+  await chooseStep("처음부터");
+  await preview.getByRole("heading", { name: "참여 유형 선택" }).waitFor();
+  await chooseStep("졸업생");
+  assert.equal(
+    await preview.getByText("역할 등록", { exact: true }).count(),
+    0,
+  );
+  await preview.locator(".agree input").check();
+  await chooseStep("가입하고 이메일 인증");
+  await chooseStep("인증 메일 재발송");
+  await preview.getByText(/재발송을 체험했습니다/).waitFor();
+  await chooseStep("인증 확인");
+  await preview.getByRole("heading", { name: "가입 완료" }).waitFor();
+  assert.equal(
+    await preview
+      .getByText(/심사 대기|졸업 증빙|졸업 인증 방법|증빙 제출/)
+      .count(),
+    0,
+  );
+  await preview.goto(url + "/demo-verify?role=student&step=form");
+  const submitPreview = async (requiredOnly = false) => {
+    await chooseStep("가상 정보·증빙 채우기");
+    if (requiredOnly) await chooseStep("필수만 동의");
+    else await requiredConsent.check();
+    await chooseStep("심사 요청하기");
+    await preview.getByRole("heading", { name: "심사 대기 중" }).waitFor();
+  };
+  await submitPreview(true);
+  await chooseStep("보완 요청 보기");
+  await preview.getByText(/보완 요청 · 이름과 소속/).waitFor();
+  await chooseStep("증빙 제출");
+  await preview.getByRole("heading", { name: "학적 증빙" }).waitFor();
+  await submitPreview();
+  await chooseStep("승인 결과 보기");
+  await preview.reload();
+  await preview.getByRole("heading", { name: "인증 완료" }).waitFor();
+  assert(await preview.evaluate(() => document.body.scrollWidth <= innerWidth));
+  assert(calls.every((op) => op === "summary"));
+  await chooseStep("계속하기");
+  await preview.getByRole("heading", { name: "이동 방향" }).waitFor();
+  await preview.locator(".switch").click();
+  await chooseStep("관리자");
+  await preview.getByRole("link", { name: "졸업생 가입 체험" }).click();
+  await preview.getByRole("heading", { name: "참여 유형 선택" }).waitFor();
+  await chooseStep("가입 완료");
+  await chooseStep("계속하기");
+  await preview.waitForURL(url + "/fare");
+  await preview.getByRole("button", { name: /동문 A/ }).waitFor();
+  await preview.close();
+  console.log("student and alumni preview flow OK");
   // A signed-in home also gets the public lists, without exposing reservation controls to students.
   const home = await browser.newPage({ viewport: { width: 390, height: 844 } });
   home.setDefaultTimeout(8000);
@@ -206,6 +318,11 @@ try {
   await menu.goto(url);
   await menu.getByText("교통비 지원 현황").waitFor();
   assert.equal(await menu.locator("figure a").count(), 0);
+  await menu.goto(url + "/demo-verify?role=alumni&step=done");
+  await menu.getByText("교통비 지원 현황").waitFor();
+  assert.equal(await menu.getByText("데모 · 인증 과정").count(), 0);
+  await menu.goto(url);
+  await menu.getByText("교통비 지원 현황").waitFor();
   assert.equal(
     await menu
       .getByRole("link", { name: "카카오톡 문의" })
@@ -287,11 +404,11 @@ try {
   await login("denied");
   await menu.getByRole("alert").waitFor();
   assert.equal(menu.url(), url + "/login");
-  for (const id of ["s1", "d1"]) {
+  for (const id of ["s1", "d1", "d3"]) {
     await menu.evaluate(() => sessionStorage.clear());
     await menu.goto(url + "/login");
     await login(id);
-    await menu.waitForURL(url + (id === "s1" ? "/my" : "/sponsorships"));
+    await menu.waitForURL(url + (id === "s1" ? "/my" : "/fare"));
     await menu.locator(".switch").click();
     await menu.getByText("로그아웃").waitFor();
     assert.equal(await adminLinks.count(), 0);
@@ -363,7 +480,7 @@ try {
   await d.getByText("학생 동의 대기 중").waitFor();
   await refresh(s);
   await s.getByText(/조심히 다녀오세요/).waitFor();
-  await click(s, "이 동문에게 계좌 제공 동의");
+  await click(s, "이 후원자에게 계좌 제공 동의");
   await s.getByText("동의 철회").waitFor();
   await refresh(d);
   await click(d, "계좌 확인하기");
@@ -393,6 +510,35 @@ try {
   await wide.getByLabel("지원 완료 펼치기").click();
   await wide.getByText(/조심히 다녀오세요/).waitFor();
   console.log("three sessions, mobile & desktop OK");
+  // Seeded requests belong to fictional students outside the role picker.
+  // Run the entire reservation flow from a single sponsor session.
+  await refresh(d);
+  await d.getByText("예시 신청 #96 예약하기").click();
+  const example = d.locator("section").filter({ hasText: "#096" });
+  await example.getByText("학생 동의 대기 중").waitFor();
+  await example.getByText("예약 취소").click();
+  await example.waitFor({ state: "hidden" });
+  await d.getByText("후원 목록 보기", { exact: true }).click();
+  await example.getByText("후원하기", { exact: true }).click();
+  await example.getByText("후원 예약하기").click();
+  await d.waitForURL(url + "/sponsorships");
+  await example.getByText("학생 동의 체험하기").waitFor();
+  await d.reload();
+  await example.getByText("학생 동의 체험하기").click();
+  await example.getByText("계좌 확인하기").click();
+  await example.getByText(/DEMO-ONLY/).waitFor();
+  await example.getByText("송금 완료 표시").click();
+  await example.getByText("학생 수령 확인 체험하기").click();
+  await example.getByText("수령 완료", { exact: true }).waitFor();
+  assert.equal(await example.getByText(/DEMO-ONLY/).count(), 0);
+  await wide.reload();
+  await wide.getByRole("heading", { name: /지원 완료.*86건/ }).waitFor();
+  await wide.getByLabel("지원 완료 펼치기").click();
+  await wide
+    .getByRole("region", { name: "지원 완료" })
+    .getByText("#096")
+    .waitFor();
+  console.log("single-tab sponsor demo OK");
   await s.locator(".switch").click();
   await click(s, "학생 B · 미인증");
   {
@@ -422,7 +568,7 @@ try {
     {
       const filter = a.getByLabel("검토 목록 필터");
       await review.getByText(/재학생 인증 · #/).waitFor();
-      await filter.selectOption({ label: "졸업생 인증" });
+      await filter.selectOption({ label: "신고" });
       assert.equal(await review.count(), 0);
       await filter.selectOption({ label: "재학생 인증" });
       await review.getByText(/재학생 인증 · #/).waitFor();
@@ -516,7 +662,7 @@ try {
   await guide.locator(".refund-terms").waitFor();
   await checkKupidExample(wide);
   await click(wide, "졸업생");
-  await wide.getByText(/고려대학교 졸업증명서 한 장/).waitFor();
+  await wide.getByText(/별도 증빙 없이 후원/).waitFor();
   assert.equal(await guide.locator(".step").count(), 3);
   assert.equal(await guide.locator(".receipt-guide").count(), 0);
   await guide.getByText(/기차·고속버스·비행기도 실제 탑승일/).waitFor();
@@ -558,47 +704,22 @@ try {
   await wide.locator("input[type=email]").fill("demo@example.org");
   await click(wide, "가입하고 이메일 인증");
   await click(wide, "가상 인증 완료");
-  await wide.getByText("졸업 증빙", { exact: true }).waitFor();
-  const method = wide.getByLabel("졸업 인증 방법");
-  assert.equal(await method.inputValue(), "kupid");
-  await wide.getByText(/‘졸업’이 표시된 학사과정/).waitFor();
-  await wide.getByLabel("학번", { exact: true }).fill("2016123456");
-  await method.selectOption("certificate");
-  assert.equal(await wide.getByLabel(/학번|입학 연도/).count(), 0);
-  await method.selectOption("kupid");
-  assert.equal(await wide.getByLabel("학번", { exact: true }).inputValue(), "");
-  await method.selectOption("certificate");
-  await wide.getByRole("button", { name: "필수만 동의" }).click();
-  assert(
-    await wide.getByRole("checkbox", { name: /필수 항목에만/ }).isChecked(),
+  await wide.waitForURL(url + "/fare");
+  await wide.getByRole("heading", { name: "동문 후원" }).waitFor();
+  await wide.getByText("내 후원 내역", { exact: true }).waitFor();
+  assert.equal(
+    await wide.getByText(/졸업 증빙|심사 대기 중|심사 요청하기/).count(),
+    0,
   );
-  await click(wide, "심사 요청하기");
-  await wide.getByText("심사 대기 중").waitFor();
+  await wide.reload();
+  await wide.getByText("내 후원 내역", { exact: true }).waitFor();
+  await wide.goto(url + "/verify");
+  await wide.getByText("후원 목록 보기", { exact: true }).waitFor();
   await refresh(a);
-  const alumniCard = a
-    .locator("section")
-    .filter({ hasText: /졸업생 인증 · #/ })
-    .filter({ hasText: "김가상" });
-  await a.getByLabel("검토 목록 필터").selectOption({ label: "졸업생 인증" });
-  const approveAlumni = alumniCard.getByText("승인", { exact: true });
-  await approveAlumni.waitFor();
-  assert.equal(await approveAlumni.isDisabled(), true);
-  await alumniCard.getByText("증빙 1", { exact: true }).click();
-  await click(a, "닫기");
-  const confirmations = [];
-  const onDialog = (dialog) => confirmations.push(dialog.type());
-  a.on("dialog", onDialog);
-  await approveAlumni.click();
-  a.off("dialog", onDialog);
-  assert.deepEqual(confirmations, []);
-  await alumniCard.waitFor({ state: "hidden" });
-  await a.getByLabel("검토 목록 필터").selectOption({ label: "전체" });
-  await refresh(wide);
-  await click(wide, "계속하기");
-  await wide.getByText("후원하기").first().waitFor();
+  assert.equal(await a.getByText(/졸업생 인증 · #/).count(), 0);
   for (const p of [s, a, d, wide])
     assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth));
-  console.log("signup, gallery, identity and alumni review OK");
+  console.log("signup, gallery, identity and email-only sponsor OK");
   await click(a, "데모 · 읽기 80% 잠금 체험");
   await a.getByText("보호 잠금", { exact: true }).waitFor();
   await refresh(s);

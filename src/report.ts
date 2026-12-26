@@ -3,7 +3,7 @@ export const columns = [
   ["authUsers", "Firebase 일반 계정 (미인증 포함)", "개"],
   ["members", "역할 등록 회원", "명"],
   ["students", "재학생 인증", "명"],
-  ["alumni", "졸업생 인증", "명"],
+  ["alumni", "졸업생 가입", "명"],
   ["applicants", "교통비 신청 인원", "명"],
   ["recipients", "실제 지원 인원", "명"],
   ["donors", "실제 후원 인원", "명"],

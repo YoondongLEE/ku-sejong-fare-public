@@ -9,12 +9,22 @@ import VerificationPrivacy from "./VerificationPrivacy.vue";
 import { demo } from "./api";
 const props = defineProps<{ view: string; m: any }>();
 const emit = defineEmits(["send"]);
-const alumni = props.m.role === "alumni";
+const preview = demo && props.m.demoPreview === true;
+const sample = ref(false);
 const info = ref({
-  name: demo ? "김가상" : "",
-  department: demo ? "경영학과" : "",
-  number: demo ? "2026123456" : "",
+  name: demo && !preview ? "김가상" : "",
+  department: demo && !preview ? "경영학과" : "",
+  number: demo && !preview ? "2026123456" : "",
 });
+function useExample() {
+  verificationConsent.value = "";
+  info.value = {
+    name: "김가상",
+    department: "경영학과",
+    number: "2026123456",
+  };
+  sample.value = true;
+}
 const photo = ref("");
 const publication = ref(false);
 const department = ref(demo ? "경영학부" : "");
@@ -22,14 +32,6 @@ const cohort = ref(demo ? "26" : "");
 const message = ref("");
 const verificationConsent = ref<"" | "required" | "all">("");
 const privacyOpen = ref(false);
-const proof = ref(
-  !alumni || props.m.alumniKupid || demo ? "kupid" : "certificate",
-);
-watch(proof, () => {
-  photo.value = "";
-  info.value.number = "";
-  verificationConsent.value = "";
-});
 const dir = ref(
   ["오는 길", "귀가"].find(
     (d) =>
@@ -85,6 +87,7 @@ const bank = ref(demo ? "가상은행" : ""),
   number = ref(demo ? "DEMO-ONLY" : "");
 const incomplete = computed(
   () =>
+    (preview && !sample.value && !photo.value) ||
     (props.view === "request" &&
       (!remaining.value || !props.m.refundTerms?.wording)) ||
     (!demo &&
@@ -108,8 +111,7 @@ function submit() {
     return;
   if (
     props.view === "verify" &&
-    proof.value === "kupid" &&
-    !demo &&
+    (!demo || preview) &&
     !confirm(
       `입력한 이름과 학번이 KUPID 화면과 일치하나요?\n\n${info.value.name.trim()} · ${info.value.number}\n\n수정하려면 취소를 눌러 주세요.`,
     )
@@ -141,7 +143,7 @@ function submit() {
           number: number.value,
           holder: holder.value,
         },
-        publication: "direct-v1",
+        publication: "direct-v2",
         department: department.value.trim(),
         cohort: cohort.value,
         message: message.value.trim(),
@@ -157,11 +159,10 @@ function submit() {
         details: {
           name: info.value.name,
           department: info.value.department,
-          ...(proof.value === "certificate"
-            ? {}
-            : { number: info.value.number, proof: "kupid" }),
+          number: info.value.number,
+          proof: "kupid",
         },
-        ...(proof.value === "kupid" ? { numberNotice: "review-v1" } : {}),
+        numberNotice: "review-v1",
         ...consent,
         files,
       },
@@ -171,7 +172,7 @@ function submit() {
 </script>
 <template>
   <form autocomplete="off" @submit.prevent="submit" class="stack">
-    <p v-if="demo" class="note">
+    <p v-if="demo && !preview" class="note">
       가상 시연 전용입니다. 가상의 개인정보와 사진만 사용합니다.
     </p>
     <template v-if="view === 'request'">
@@ -248,7 +249,6 @@ function submit() {
           캡처해 주세요.
         </p>
         <p class="note">
-          인증된 졸업생이 매칭 대기 중 현장 사진과 영수증을 볼 수 있습니다.
           얼굴, 상세 주소, 이름, 연락처, 카드·계좌번호, 예매번호와 QR·바코드는
           미리 가려 주세요.
         </p>
@@ -359,19 +359,12 @@ function submit() {
       </div>
     </template>
     <section v-else-if="view === 'verify'">
-      <h2>{{ alumni ? "졸업" : "학적" }} 증빙</h2>
-      <label v-if="alumni && (demo || m.alumniKupid)"
-        >졸업 인증 방법
-        <select v-model="proof">
-          <option value="kupid">KUPID 학적정보</option>
-          <option value="certificate">졸업증명서</option>
-        </select>
-      </label>
-      <CertificateGuide :alumni="alumni" :proof="proof" />
-      <p v-if="proof === 'certificate'">
-        졸업증명서에 적힌 이름과 학과명 또는 전공명 전체를 입력합니다.
-      </p>
-      <p v-else>
+      <h2>학적 증빙</h2>
+      <button v-if="preview" type="button" @click="useExample">
+        {{ sample ? "가상 정보·증빙 다시 채우기" : "가상 정보·증빙 채우기" }}
+      </button>
+      <CertificateGuide />
+      <p>
         한글 이름은 학적정보와 같게 입력합니다. 소속은 학과명이나 전공명 중
         하나만 입력해도 됩니다.
       </p>
@@ -379,7 +372,7 @@ function submit() {
       ><label
         >소속 학과<input required maxlength="50" v-model="info.department"
       /></label>
-      <label v-if="proof === 'kupid'"
+      <label
         >학번<input
           required
           inputmode="numeric"
@@ -390,7 +383,7 @@ function submit() {
           v-model="info.number"
         />
       </label>
-      <small v-if="proof === 'kupid'" id="number-notice">
+      <small id="number-notice">
         입력한 학번은 심사 중에만 암호화해 보관하며, 관리자가 증빙과 함께
         확인합니다.
       </small>
@@ -399,8 +392,9 @@ function submit() {
         <span class="keep">JPG, PNG, WebP · 최대 12MB</span></small
       >
       <Upload
-        :key="proof"
         v-model="photo"
+        :preview="preview"
+        :sample="preview && sample"
         :certificate="m.certificateUploadVersion === 2"
       />
     </section>
@@ -461,7 +455,7 @@ function submit() {
         ><RouterLink to="/privacy" target="_blank"
           >개인정보 처리 안내</RouterLink
         >를 확인하고 신청 정보 수집·이용, 학과·학번 두 자리와 글의 공개, 매칭
-        대기 중 인증 졸업생에게 이용 구간·현장 사진·영수증을 제공하는 데
+        대기 중 졸업생에게 이용 구간·현장 사진·영수증을 제공하는 데
         동의합니다.</span
       >
     </label>

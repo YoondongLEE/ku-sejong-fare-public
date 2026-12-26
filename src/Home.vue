@@ -61,7 +61,7 @@ const event = computed(() => {
           </dd>
         </div>
         <div v-if="m.verifiedCounts">
-          <dt>인증 완료</dt>
+          <dt>참여 현황</dt>
           <dd class="verified-counts">
             <span
               >재학생
@@ -101,8 +101,8 @@ const event = computed(() => {
             >{{
               m.booking
                 ? "동문 후원하기"
-                : m.registration && !m.intake && !m.role
-                  ? "사전 인증하기"
+                : m.registration && !m.role
+                  ? "졸업생 가입하기"
                   : "후원 내역 보기"
             }}
             <ArrowRight
@@ -148,7 +148,7 @@ const event = computed(() => {
     <details>
       <summary>신청 및 후원 기간 <ChevronDown :size="18" /></summary>
       <p v-if="m.registration && !m.intake">
-        지금은 회원가입과 사전 인증이 가능합니다.
+        지금은 회원가입과 재학생 학적 인증이 가능합니다.
         <template v-if="m.starts"
           >교통비 신청, 후원 예약은 {{ displayTime(m.starts) }}부터
           가능합니다.</template

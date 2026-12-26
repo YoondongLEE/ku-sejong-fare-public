@@ -31,8 +31,8 @@ function submit() {
     </button>
     <template v-if="expanded">
       <p v-if="!eligible">
-        로그인 후 자격 인증을 마친 회원만 신고할 수 있습니다.
-        <RouterLink to="/verify">자격 인증</RouterLink>
+        학적 인증을 마친 재학생과 졸업생이 신고할 수 있습니다.
+        <RouterLink to="/verify">회원 확인</RouterLink>
       </p>
       <form v-else @submit.prevent="submit">
         <b>신고 사유</b>

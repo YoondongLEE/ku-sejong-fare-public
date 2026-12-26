@@ -16,8 +16,11 @@ const action = computed(() => {
   if (m.ended) return student.value ? "내 요청 보기" : "내 후원 보기";
   if (student.value ? m.intake : m.booking)
     return student.value ? "교통비 신청하기" : "후원하기";
-  if (m.registration && (!m.role || m.verification !== "APPROVED"))
-    return student.value ? "학적 인증하기" : "졸업 인증하기";
+  if (
+    m.registration &&
+    (!m.role || (student.value && m.verification !== "APPROVED"))
+  )
+    return student.value ? "학적 인증하기" : "졸업생 가입하기";
   if (m.role) return student.value ? "내 요청 보기" : "내 후원 보기";
   return "";
 });
@@ -79,16 +82,18 @@ const action = computed(() => {
     </p>
     <div class="step">
       <h2>
-        <span>01</span>{{ student ? "가입 및 학적 인증" : "가입 및 졸업 인증" }}
+        <span>01</span
+        >{{ student ? "가입 및 학적 인증" : "가입 및 이메일 확인" }}
       </h2>
       <p v-if="student">
         고려대학교 재학생은 <b>@korea.ac.kr</b> 이메일로 가입합니다. 메일에서
         인증 링크를 누릅니다.
       </p>
       <p v-else>
-        개인 이메일로 가입할 수 있습니다. 가입한 뒤 메일의 인증 링크를 누릅니다.
+        ‘졸업생’을 선택하고 개인 이메일로 가입합니다. 메일의 인증 링크를 누르면
+        별도 증빙 없이 후원할 수 있습니다.
       </p>
-      <CertificateGuide :alumni="!student" />
+      <CertificateGuide v-if="student" />
     </div>
     <template v-if="student">
       <div class="step">
@@ -111,8 +116,8 @@ const action = computed(() => {
         </p>
         <p>
           현장 사진과 교통편별 영수증을 함께 제출하면 바로 게시됩니다. 학과·학번
-          두 자리와 글은 홈에 공개됩니다. 매칭 대기 중에는 인증 졸업생이 증빙을
-          볼 수 있으니 개인정보와 QR·바코드는 가려 주세요.
+          두 자리와 글은 홈에 공개됩니다. 매칭 대기 중에는 졸업생이 증빙을 볼 수
+          있으니 개인정보와 QR·바코드는 가려 주세요.
         </p>
         <ReceiptGuide />
         <p>

@@ -98,7 +98,9 @@ const visible = reactive({ waiting: size, completed: 0 });
               "
               :id="row.id"
               :completed="key === 'completed'"
-              :eligible="member.verification === 'APPROVED'"
+              :eligible="
+                member.role === 'alumni' || member.verification === 'APPROVED'
+              "
               @report="$emit('send', 'report', $event)"
             />
           </li>

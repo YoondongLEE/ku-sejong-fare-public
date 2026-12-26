@@ -4,11 +4,18 @@ import PostNotes from "./PostNotes.vue";
 import RequestReport from "./RequestReport.vue";
 import OfferProof from "./OfferProof.vue";
 import ContactLink from "./ContactLink.vue";
-import { computed, ref, onUnmounted } from "vue";
+import { computed, defineAsyncComponent, ref, onUnmounted } from "vue";
 import { displayTime } from "./deadlines";
 import { demo } from "./api";
+const DemoSponsor =
+  import.meta.env.DEV && demo
+    ? defineAsyncComponent(() => import("./DemoSponsor.vue"))
+    : null;
 const props = defineProps<{ m: any; view: string; opened: any }>();
 const emit = defineEmits(["send"]);
+function sendDemo(op: string, body: { id: number; rid?: string }) {
+  if (demo) emit("send", op, body);
+}
 const names: Record<string, string> = {
   REVIEW: "심사 대기",
   UNMATCHED: "미매칭 종료",
@@ -84,6 +91,11 @@ function act(op: string, r: any, msg?: string) {
     <RouterLink v-else class="btn primary" to="/fare"
       >후원 목록 보기</RouterLink
     >
+    <DemoSponsor
+      v-if="DemoSponsor && view === 'sponsorships' && !active"
+      :offer="m.demoOffer"
+      @send="sendDemo"
+    />
     <p v-if="!m.rows.length && (view !== 'fare' || m.booking)" class="note">
       아직 표시할 내역이 없습니다.
     </p>
@@ -158,7 +170,7 @@ function act(op: string, r: any, msg?: string) {
           v-if="student && !r.consent"
           @click="act('consent', r)"
         >
-          이 동문에게 계좌 제공 동의
+          이 후원자에게 계좌 제공 동의
         </button>
         <button
           class="primary"
@@ -177,6 +189,11 @@ function act(op: string, r: any, msg?: string) {
         <p v-else>
           {{ r.consent ? "동의 완료 · 열람 대기" : "학생 동의 대기 중" }}
         </p>
+        <DemoSponsor
+          v-if="DemoSponsor && !student && !r.consent"
+          :row="r"
+          @send="sendDemo"
+        />
         <button @click="act('cancel', r)">
           {{ student ? (r.consent ? "동의 철회" : "예약 거절") : "예약 취소" }}
         </button>
@@ -208,6 +225,11 @@ function act(op: string, r: any, msg?: string) {
           송금 완료 표시
         </button>
       </template>
+      <DemoSponsor
+        v-if="DemoSponsor && !student && r.status === 'SENT'"
+        :row="r"
+        @send="sendDemo"
+      />
       <button
         v-if="student && ['REVEALED', 'SENT', 'DISPUTED'].includes(r.status)"
         class="primary"

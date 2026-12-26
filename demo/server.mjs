@@ -1,7 +1,7 @@
 import { PGlite } from "@electric-sql/pglite";
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
-export const setup = [
+export const setupBeforeEmailSponsors = [
   "create role anon; create role authenticated; create role service_role;",
   ...[
     "supabase/migrations/202612240001_fare.sql",
@@ -18,6 +18,10 @@ export const setup = [
     "demo/seed.sql",
   ].map((x) => readFileSync(x, "utf8")),
 ].join("\n");
+export const setup =
+  setupBeforeEmailSponsors +
+  "\n" +
+  readFileSync("supabase/migrations/202612240020_email_sponsors.sql", "utf8");
 export async function local() {
   const db = new PGlite();
   await db.exec(setup);
@@ -90,7 +94,41 @@ export async function local() {
         await clean();
         return res.end("{}");
       }
+      // Only the local demo can play the student's next step. Resolve the
+      // owner from this sponsor's active reservation, never from client input.
+      if (op === "demoStudentConsent" || op === "demoStudentReceive") {
+        const consent = op === "demoStudentConsent";
+        const { rows } = await db.query(
+          `select q.owner from fare.fare_requests q
+             join fare.reservations r on r.req=q.id
+            where q.id=$1 and r.id=$2 and r.sponsor=$3 and r.active
+              and q.status=$4`,
+          [b.id, b.rid, who, consent ? "RESERVED" : "SENT"],
+        );
+        if (!rows.length) throw Error("409");
+        await rpc(rows[0].owner, consent ? "consent" : "receive", {
+          id: b.id,
+          rid: b.rid,
+        });
+        if (!consent) await clean();
+        return res.end("{}");
+      }
       const out = await rpc(who, op, b);
+      if (
+        op === "me" &&
+        out.role === "alumni" &&
+        out.booking &&
+        !out.rows.some((row) => row.rid && row.status !== "RECEIVED")
+      ) {
+        // Offer a shortcut for visitors landing on /sponsorships after expiry.
+        out.demoOffer = (
+          await db.query(
+            `select id from fare.fare_requests
+              where owner ~ '^test[0-9]+$' and status='OPEN' and not reported
+              order by id desc limit 1`,
+          )
+        ).rows[0]?.id;
+      }
       if (op === "proof" && typeof out === "string")
         return res.end(JSON.stringify({ demo: true }));
       // The demo has no Firebase project. Simulate one additional unverified account.

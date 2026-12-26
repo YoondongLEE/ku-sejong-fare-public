@@ -22,9 +22,12 @@ test("KUPID 학번 불일치, 미판독, 중복 및 정상 승인 분리", async
     await db.exec(
       "create role anon; create role authenticated; create role service_role;",
     );
+    const upgrade = text("supabase/migrations/202612240020_email_sponsors.sql");
     for (const f of readdirSync("supabase/migrations")
       .filter((n) => n.endsWith(".sql"))
       .sort()) {
+      // Exercise the transition with real pending, returned and approved records.
+      if (f.startsWith("202612240020_")) continue;
       await db.exec(text("supabase/migrations/" + f));
       if (/^20261224001[5-9]_/.test(f))
         await db.exec(text("supabase/migrations/" + f));
@@ -233,6 +236,68 @@ test("KUPID 학번 불일치, 미판독, 중복 및 정상 승인 분리", async
       kupid_reviewed: true,
     });
     assert.equal((await call("alum2", "me")).verification, "APPROVED");
+    const pending = (await call("op", "me")).queue.find(
+      (item) => item.details.role === "alumni",
+    );
+    assert(pending);
+    await db.exec(upgrade);
+    await db.exec(upgrade);
+    await call("fresh", "join", { role: "alumni" });
+    for (const who of ["fresh", "alum1", "alum3", "alum5"]) {
+      assert.equal((await call(who, "me")).verification, "NOT_REQUIRED");
+      assert.deepEqual((await call(who, "offers")).rows, []);
+      await assert.rejects(
+        call(who, "batch", {
+          items: [{ obj: crypto.randomUUID(), size: 100 }],
+        }),
+        /403/,
+      );
+      await assert.rejects(
+        call(who, "verify", { files: [crypto.randomUUID()] }),
+        /403/,
+      );
+    }
+    assert.equal(
+      (await call("op", "me")).queue.some(
+        (item) => item.details.role === "alumni",
+      ),
+      false,
+    );
+    assert.equal(
+      (
+        await q(
+          "select count(*)::int n from fare.scan_pending where details->>'role'='alumni'",
+        )
+      ).n,
+      0,
+    );
+    assert.equal(
+      (
+        await q(
+          "select count(*)::int n from fare.verifications where owner='fresh'",
+        )
+      ).n,
+      0,
+    );
+    assert.equal(
+      (await q("select status from fare.verifications where owner='alum1'"))
+        .status,
+      "APPROVED",
+    );
+    assert.equal((await call("student2", "me")).verification, "NEEDS_CHANGES");
+    await assert.rejects(call("op", "file", { obj: pending.files[0] }));
+    assert.equal(
+      (
+        await q(
+          "select blocked from fare.evidence e join fare.deletion_jobs d using(obj) where obj=$1",
+          [pending.files[0]],
+        )
+      ).blocked,
+      true,
+    );
+    await assert.rejects(call("student1", "offers"));
+    assert.equal((await call("op", "me")).stats.alumni, 9);
+    assert.equal((await call(null, "summary")).verifiedCounts.alumni, 9);
   } finally {
     await db.close();
   }

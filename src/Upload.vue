@@ -3,7 +3,11 @@ import { ref } from "vue";
 import { ImagePlus } from "lucide-vue-next";
 import { demo } from "./api";
 import { encodeUpload } from "./encodeUpload";
-const props = defineProps<{ certificate?: boolean }>();
+const props = defineProps<{
+  certificate?: boolean;
+  sample?: boolean;
+  preview?: boolean;
+}>();
 const processing = ref(false);
 let selection = 0;
 const data = defineModel<string>({ required: true });
@@ -47,7 +51,10 @@ async function load(e: Event) {
     class="max-h-72 mx-auto"
     alt="제출 사진 미리보기"
   />
-  <small v-if="demo && !data"
+  <small v-if="demo && sample && !data" role="status"
+    >가상 증빙 한 장이 준비됐습니다.</small
+  >
+  <small v-else-if="demo && !preview && !data"
     >데모에서는 비워 두면 가상 증빙을 사용합니다.</small
   ><small v-if="err">{{ err }}</small>
 </template>

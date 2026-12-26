@@ -9,7 +9,9 @@ const on = ref(false),
   status = ref("");
 const key = (q: any) => [q.kind, q.ref, q.created, q.id].join("/");
 const queue = computed(() =>
-  props.m.queue.filter((q: any) => q.kind === "verify"),
+  props.m.queue.filter(
+    (q: any) => q.kind === "verify" && q.details.role === "student",
+  ),
 );
 const ready = computed(
   () =>
@@ -71,9 +73,7 @@ async function start() {
       q.duplicate ||
       q.details?.conflict ||
       !q.files?.length ||
-      (q.kind === "verify" &&
-        (q.details.role !== "alumni" || q.details.proof === "kupid") &&
-        !q.details.known)
+      !q.details.known
     ) {
       props.issues.set(k, "중복 의심 또는 증빙 정보 부족");
       later(50);

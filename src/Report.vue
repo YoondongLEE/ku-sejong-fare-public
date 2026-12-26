@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { demo } from "./api";
 import { computed } from "vue";
 import { koreanTime } from "./deadlines";
 import { columns, missingStat, reportFile } from "./report";
@@ -43,6 +44,14 @@ function download() {
         </dd>
       </div>
     </dl>
+    <div v-if="demo" class="pair">
+      <RouterLink class="btn" to="/demo-verify?role=student"
+        >재학생 인증 체험</RouterLink
+      >
+      <RouterLink class="btn" to="/demo-verify?role=alumni"
+        >졸업생 가입 체험</RouterLink
+      >
+    </div>
     <p v-if="!m.frozenAt">
       <template v-if="m.authUsers == null">
         Firebase 계정 수를 불러오지 못했습니다. 잠시 후 새로고침해 주시기

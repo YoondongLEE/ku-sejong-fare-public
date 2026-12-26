@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import ContactLink from "./ContactLink.vue";
 import { displayTime } from "./deadlines";
-import { computed, ref, watch, onMounted } from "vue";
+import { computed, ref, watch, onMounted, defineAsyncComponent } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {
   House,
@@ -16,6 +16,7 @@ import {
   ShieldCheck,
 } from "lucide-vue-next";
 import Home from "./Home.vue";
+import RolePicker from "./RolePicker.vue";
 import Submit from "./Submit.vue";
 import Records from "./Records.vue";
 import Admin from "./Admin.vue";
@@ -33,6 +34,10 @@ import {
   verified,
   factor,
 } from "./api";
+const DemoVerification =
+  import.meta.env.DEV && demo
+    ? defineAsyncComponent(() => import("./DemoVerification.vue"))
+    : null;
 const router = useRouter(),
   route = useRoute();
 const titles: Record<string, string> = {
@@ -50,6 +55,7 @@ const titles: Record<string, string> = {
   signup: "회원가입",
   "verify-email": "이메일 인증",
 };
+if (DemoVerification) titles["demo-verify"] = "자격 인증";
 const view = computed(() => String(route.params.view || ""));
 const users: Record<string, string> = import.meta.env.DEV
   ? {
@@ -57,7 +63,7 @@ const users: Record<string, string> = import.meta.env.DEV
       s2: "학생 B · 미인증",
       d1: "동문 A",
       d2: "동문 B",
-      d3: "동문 C · 미인증",
+      d3: "동문 C",
       op: "관리자",
     }
   : {};
@@ -119,6 +125,7 @@ const nav = computed(
 );
 const page = computed(() => {
   const v = view.value;
+  if (DemoVerification && v === "demo-verify") return v;
   if (
     !titles[v] ||
     ["guide", "help", "privacy", "login", "signup", "verify-email"].includes(v)
@@ -134,6 +141,7 @@ const page = computed(() => {
     (["request", "attendance", "my"].includes(v) && m.value.role !== "student")
   )
     return "wrong";
+  if (m.value.role === "alumni") return v === "verify" ? "sponsorships" : v;
   if (m.value.verification !== "APPROVED") return "verify";
   if (v === "attendance") return "request";
   return v;
@@ -155,9 +163,7 @@ async function sync() {
   const data = await api(
     !me
       ? "summary"
-      : view.value === "fare" &&
-          m.value.role === "alumni" &&
-          m.value.verification === "APPROVED"
+      : view.value === "fare" && m.value.role === "alumni"
         ? "offers"
         : "me",
   ).catch((error) => {
@@ -169,8 +175,7 @@ async function sync() {
     me &&
     view.value === "fare" &&
     data.role === "alumni" &&
-    data.verification === "APPROVED" &&
-    (m.value.role !== "alumni" || m.value.verification !== "APPROVED")
+    m.value.role !== "alumni"
   )
     data.rows = (await api("offers")).rows;
   if (id === seq) {
@@ -260,11 +265,7 @@ function go(r: string) {
     return;
   }
   if (!demo && !m.value.booking && r === "alumni") {
-    router.push(
-      m.value.registration && !m.value.intake && !m.value.role
-        ? "/verify"
-        : "/sponsorships",
-    );
+    router.push(m.value.role ? "/sponsorships" : "/fare");
     return;
   }
   if (demo && m.value.role !== r) {
@@ -340,11 +341,15 @@ async function auth(action: string) {
       return;
     }
     if (action === "refresh" && sessionStorage.role && !(await api("me")).role)
-      await api("join", { role: role.value });
+      await api("join", { role: sessionStorage.role });
     // Resolve the account before rendering the public role registration form.
     m.value = await api("me");
     await router.replace(
-      m.value.verification === "APPROVED" ? mine.value : "/verify",
+      m.value.role === "alumni"
+        ? "/fare"
+        : m.value.verification === "APPROVED"
+          ? mine.value
+          : "/verify",
     );
   });
 }
@@ -461,11 +466,18 @@ onMounted(async () => {
         <RefreshCw :size="19" />
       </button>
     </div>
-    <div v-if="m.message && view" class="between note">
+    <div
+      v-if="m.message && view && page !== 'demo-verify'"
+      class="between note"
+    >
       {{ m.message }}<button @click="send('read')">읽음</button>
     </div>
     <fieldset :disabled="busy">
       <p v-if="!ready" class="note">불러오는 중…</p>
+      <DemoVerification
+        v-else-if="DemoVerification && page === 'demo-verify'"
+        @continue="choose"
+      />
       <Home v-else-if="!titles[view]" :m="m" @go="go" @send="send" />
       <Guide v-else-if="page === 'guide'" :m="m" @go="go" />
       <Info
@@ -501,6 +513,11 @@ onMounted(async () => {
           v-if="actor === 'guest' && view !== 'admin'"
           class="btn"
           to="/signup"
+          @click="
+            view === 'fare' || view === 'sponsorships'
+              ? (role = 'alumni')
+              : undefined
+          "
           >회원가입</RouterLink
         ><RouterLink v-if="actor === 'guest'" class="btn" :to="loginLink"
           >로그인</RouterLink
@@ -510,7 +527,9 @@ onMounted(async () => {
       <form
         v-else-if="['signup', 'login', 'enroll'].includes(page)"
         @submit.prevent="
-          page === 'enroll' ? send('join', { role }, '/verify') : auth(page)
+          page === 'enroll'
+            ? send('join', { role }, role === 'alumni' ? '/fare' : '/verify')
+            : auth(page)
         "
       >
         <section>
@@ -520,29 +539,7 @@ onMounted(async () => {
             가상 시연 · 가상 이메일과 비밀번호만 사용합니다. 기존 계정은
             상단에서 역할을 선택하면 됩니다.
           </p>
-          <template v-if="page !== 'login'"
-            ><div class="pair">
-              <button
-                type="button"
-                v-for="r in ['student', 'alumni']"
-                @click="role = r"
-                :class="{ primary: role === r }"
-              >
-                {{ r === "student" ? "재학생" : "졸업생" }}
-              </button>
-            </div>
-            <p>
-              {{
-                role === "student"
-                  ? "고려대학교 재학생은 @korea.ac.kr 이메일로 가입합니다."
-                  : "졸업생은 개인 이메일로 가입할 수 있습니다. KUPID 학적정보 또는 졸업증명서로 인증합니다."
-              }}
-            </p>
-            <p v-if="role === 'student'">
-              학부생만 신청할 수 있습니다. 휴학생, 수료생, 초과학기생,
-              졸업유예생도 ‘재학생’을 선택합니다.
-            </p>
-          </template>
+          <RolePicker v-if="page !== 'login'" v-model="role" />
           <template v-if="page !== 'enroll'"
             ><label
               >이메일<input required type="email" v-model.trim="email" /></label
@@ -570,7 +567,9 @@ onMounted(async () => {
                 ? "로그인"
                 : page === "signup"
                   ? "가입하고 이메일 인증"
-                  : "역할 등록"
+                  : role === "alumni"
+                    ? "후원 화면으로"
+                    : "학적 인증하기"
             }}
           </button>
           <button v-if="page === 'login'" type="button" @click="auth('reset')">
@@ -634,10 +633,7 @@ onMounted(async () => {
           심사 결과는 이 화면에서 확인할 수 있습니다. 보완 요청을 받으면 다시
           제출합니다.
         </p>
-        <RouterLink
-          v-else
-          class="btn primary"
-          :to="m.role === 'student' ? '/request' : '/fare'"
+        <RouterLink v-else class="btn primary" to="/request"
           >계속하기</RouterLink
         >
       </section>
@@ -714,8 +710,11 @@ onMounted(async () => {
         <h2>{{ demo ? "데모 역할 선택" : "내 계정" }}</h2>
         <button aria-label="닫기" @click="modal = false"><X /></button>
       </div>
-      <template v-if="demo"
-        ><p>
+      <template v-if="demo">
+        <RouterLink class="btn primary" to="/demo-verify" @click="modal = false"
+          >회원가입 · 자격 인증 체험</RouterLink
+        >
+        <p>
           가상 데이터만 사용합니다. 탭마다 다른 역할로 같은 신청을 확인할 수
           있습니다.
         </p>

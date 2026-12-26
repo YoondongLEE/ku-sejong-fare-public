@@ -92,7 +92,7 @@ Deno.test("신청 학번은 해당 심사 증빙에만 연결하고 목록에서
       undefined,
     );
   details.role = "alumni";
-  assert.equal(await submittedNumber(admin, obj), number);
+  assert.equal(await submittedNumber(admin, obj), undefined);
   const list = JSON.stringify(redactQueue(admin));
   assert(!list.includes(numberCipher) && !list.includes(number));
 });

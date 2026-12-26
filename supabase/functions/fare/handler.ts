@@ -84,7 +84,7 @@ export async function submittedNumber(data: Body, obj: string) {
       item.files[0] === obj &&
       item.details?.proof === "kupid" &&
       item.details.known === true &&
-      ["student", "alumni"].includes(item.details.role),
+      item.details.role === "student",
   );
   const cipher = row?.details.numberCipher;
   if (!row || !cipher) return undefined;
@@ -365,7 +365,7 @@ export async function handle(req: Request) {
         certificateReviewVersion: 4,
         certificateUploadVersion: 2,
         receiptVersion: 2,
-        directMatchingVersion: 1,
+        directMatchingVersion: 2,
         refundVersion: 1,
       });
     }
@@ -417,7 +417,6 @@ export async function handle(req: Request) {
       if (op === "me") {
         data.certificateUploadVersion = 2;
         data.certificateReviewVersion = 4;
-        data.alumniKupid = true;
       }
       if (op === "me" && admin && data.role === "admin") {
         data.cleanerConfigured = Boolean(Deno.env.get("FARE_AUTH_CLEANER"));
@@ -524,7 +523,7 @@ export async function handle(req: Request) {
     }
     if (op === "request") {
       if (
-        input.publication !== "direct-v1" ||
+        input.publication !== "direct-v2" ||
         typeof input.cohort !== "string" ||
         !/^\d{2}$/.test(input.cohort)
       )
@@ -585,32 +584,22 @@ export async function handle(req: Request) {
       )
         throw Error("422");
       if (op === "verify") {
+        const profile = await call("me", {});
+        if (profile.role !== "student" || email.split("@")[1] !== "korea.ac.kr")
+          throw Error("403");
         const d = input.details || {};
+        if (
+          d.proof !== "kupid" ||
+          typeof d.number !== "string" ||
+          !/^(19|20)\d{8}$/.test(d.number)
+        )
+          throw Error("422");
         b.details = {
           name: field(d.name),
           department: field(d.department, 50),
+          proof: "kupid",
         };
-        const profile = await call("me", {});
-        if (
-          profile.role === "student" ||
-          (profile.role === "alumni" && d.proof === "kupid")
-        ) {
-          if (
-            profile.role === "student" &&
-            email.split("@")[1] !== "korea.ac.kr"
-          )
-            throw Error("403");
-          if (
-            d.proof !== "kupid" ||
-            typeof d.number !== "string" ||
-            !/^(19|20)\d{8}$/.test(d.number)
-          )
-            throw Error("422");
-          b.details.proof = "kupid";
-          b.member = await mac("event1:" + field(d.number));
-        } else if (profile.role !== "alumni") throw Error("403");
-        else if (d.proof !== undefined || d.number !== undefined)
-          throw Error("422");
+        b.member = await mac("event1:" + field(d.number));
       }
       if (op === "request") {
         const a = input.account || {};

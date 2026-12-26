@@ -16,7 +16,7 @@ after(async () => {
   else await db.close();
 });
 const publication = {
-  publication: "direct-v1",
+  publication: "direct-v2",
   department: "경영학부",
   cohort: "26",
 };
@@ -56,12 +56,15 @@ test("RLS, RPC 차단, 미승인·가짜 관리자 차단", async () => {
   assert.equal(rows[0].rpc, false);
   assert.equal(rows[0].rls, true);
   await assert.rejects(call("op", "me", {}, false));
-  await assert.rejects(call("d3", "offers"));
+  assert.equal((await call("d3", "offers")).verification, "NOT_REQUIRED");
+  await assert.rejects(file("d3"), /403/);
+  await assert.rejects(call("s2", "offers"), /403/);
+  await assert.rejects(call("unknown", "offers"), /403/);
   await assert.rejects(call("s1", "pause", { intake: false }, true));
   await assert.rejects(call("d1", "file", { obj: uuid() }));
 });
-test("공개 인증 수에는 승인된 재학생과 졸업생만 포함", async () => {
-  const counts = { students: 99, alumni: 2 };
+test("공개 참여 수는 재학생 인증과 졸업생 가입으로 집계", async () => {
+  const counts = { students: 99, alumni: 3 };
   for (const data of [
     await summary(),
     await call("s1", "me"),
@@ -134,7 +137,7 @@ test("보완, 원본 차단, 삭제 실패와 재시도, 별도 현장 접수 �
   await assert.rejects(call("s2", "attendance", { files: [await file("s2")] }));
   assert.deepEqual((await summary()).verifiedCounts, {
     students: 100,
-    alumni: 2,
+    alumni: 3,
   });
 });
 test("신청 마감 미지정 시 후원 종료 전까지 수동 접수 가능", async () => {
@@ -302,8 +305,13 @@ test("80% 직전 묶음 차단 후 승인하면 재시도 허용", async () => {
   assert.equal((await quota("bytes")).ceiling, 80);
 });
 test("읽기 80%, 보존 기간 경과와 무료 삭제, 계좌 및 신고 유지", async () => {
-  const obj = await file("d3");
-  await call("d3", "verify", { files: [obj], details: { name: "테스트" } });
+  await call("student-quota", "join", { role: "student" });
+  const obj = await file("student-quota");
+  await call("student-quota", "verify", {
+    files: [obj],
+    member: "quota-id",
+    details: { name: "테스트" },
+  });
   const temp = await file("s2");
   await db.query("update fare.r2_daily set reads=7999999");
   assert.equal(await call("op", "file", { obj }), obj);
@@ -421,7 +429,8 @@ test("후원 마감 미정, 중복 자동 승인 방지, 마감과 7일 후 파�
       check_member: "a",
     });
     await rpc(null, "deleted", { obj: first.files[0], ok: true });
-    const second = await submit("d3", "b");
+    await rpc("s3", "join", { role: "student" });
+    const second = await submit("s3", "b");
     assert.equal(second.duplicate, true);
     await assert.rejects(
       rpc("op", "review", {
@@ -634,6 +643,25 @@ test("신청자 동의·즉시 게시, 증빙 권한, 신고, 예약 및 메시�
         usageChecked: true,
       }),
     );
+    // Legacy consent stays restricted at the list, file and reservation endpoints.
+    await setPublication("direct-v1");
+    async function setPublication(version) {
+      await x.query(
+        "update fare.refund_acceptances set publication=$1 where req=$2",
+        [version, id],
+      );
+    }
+    assert(!(await rpc("d3", "offers")).rows.some((x) => x.id === id));
+    await assert.rejects(rpc("d3", "proof", { id, slot: 0 }));
+    await assert.rejects(rpc("d3", "reserve", { id }));
+    assert.equal(await rpc("d1", "proof", { id, slot: 0 }), request.files[0]);
+    await setPublication("direct-v2");
+    assert.equal(await rpc("d3", "proof", { id, slot: 1 }), request.files[1]);
+    await rpc("d3", "reserve", { id });
+    const reserved = (await rpc("d3", "me")).rows.find((x) => x.id === id);
+    await assert.rejects(rpc("d3", "proof", { id, slot: 1 }));
+    await assert.rejects(rpc("d3", "reveal", reserved));
+    await rpc("d3", "cancel", reserved);
     const posted = async () => (await rpc(null, "summary")).publicLists;
     const publicRow = (await posted()).waiting.find((x) => x.id === id);
     assert.deepEqual(publicRow.studentPost, {
@@ -645,7 +673,7 @@ test("신청자 동의·즉시 게시, 증빙 권한, 신고, 예약 및 메시�
     const offer = (await rpc("d1", "offers")).rows.find((x) => x.id === id);
     assert.equal(offer.proofCount, 2);
     assert.equal(offer.legs[0].route, "서울 → 세종");
-    for (const actor of ["s1", "s2", "d3", "op"])
+    for (const actor of ["s1", "s2", "unknown", "op"])
       await assert.rejects(rpc(actor, "proof", { id, slot: 0 }));
     await assert.rejects(rpc("op", "file", { obj: request.files[0] }));
     assert.equal(await rpc("d1", "proof", { id, slot: 0 }), request.files[0]);
@@ -655,13 +683,14 @@ test("신청자 동의·즉시 게시, 증빙 권한, 신고, 예약 및 메시�
       rpc("d1", "report", { id, category: "other", detail: "x".repeat(71) }),
     );
     const report = { id, category: "route", detail: "구간 오류" };
-    for (const actor of ["s1", "d3"])
+    for (const actor of ["s1", "s2"])
       await assert.rejects(rpc(actor, "report", report));
     await assert.rejects(
       rpc("d1", "report", { id, category: "unrecognized" }),
       /422/,
     );
-    await rpc("d1", "report", { id, category: "travel_date" });
+    await rpc("d3", "report", { id, category: "travel_date" });
+    await assert.rejects(rpc("d3", "proof", { id, slot: 0 }));
     await assert.rejects(rpc("d2", "reserve", { id }));
     await assert.rejects(rpc("d2", "proof", { id, slot: 0 }));
     assert(!(await posted()).waiting.some((x) => x.id === id));
@@ -680,7 +709,7 @@ test("신청자 동의·즉시 게시, 증빙 권한, 신고, 예약 및 메시�
     };
     await assert.rejects(rpc("d1", "resolveReport", resolution));
     await rpc("op", "resolveReport", resolution);
-    await assert.rejects(rpc("d1", "report", report));
+    await assert.rejects(rpc("d3", "report", report));
     await rpc("d2", "report", report);
     assert.equal((await problem()).detail, report.detail);
     await assert.rejects(rpc("op", "resolveReport", resolution));
@@ -708,6 +737,7 @@ test("신청자 동의·즉시 게시, 증빙 권한, 신고, 예약 및 메시�
       { cohort: "2026123456" },
       { message: "010-0000-0000" },
       { publication: null },
+      { publication: "direct-v1" },
       { department: "" },
     ])
       await assert.rejects(rpc("s1", "request", { ...retry, ...invalid }));
@@ -750,7 +780,7 @@ test("신청자 동의·즉시 게시, 증빙 권한, 신고, 예약 및 메시�
           h.req === id &&
           !h.rid &&
           h.version === terms.version &&
-          h.publication === "direct-v1" &&
+          h.publication === "direct-v2" &&
           h.amount === 12000 &&
           h.accepted_at,
       ),

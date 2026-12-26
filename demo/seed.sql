@@ -9,7 +9,7 @@ select 'test'||i,case when i%2=0 then '귀가' else '오는 길' end,jsonb_build
 insert into payout_accounts select id,'가상은행 · DEMO-ONLY · 김가상' from fare_requests where status<>'RECEIVED';
 insert into evidence(obj,owner,kind,req,slot) select gen_random_uuid(),owner,'request',id,s from fare_requests cross join generate_series(0,1) s where status='OPEN';
 update fare_requests set posting=jsonb_build_object('department','경영학부','cohort','26','message','총회에 함께할 수 있어 기쁩니다. 감사합니다!') where id in (96,84);
--- Only these synthetic demo requests predate the normal consent flow.
-insert into refund_acceptances(actor,action_key,req,amount,version,accepted_at)
-select owner,gen_random_uuid(),id,amount,'refund-v1',created from fare_requests;
+-- Synthetic requests use the current audience for proof viewing.
+insert into refund_acceptances(actor,action_key,req,amount,version,accepted_at,publication)
+select owner,gen_random_uuid(),id,amount,'refund-v1',created,'direct-v2' from fare_requests;
 reset search_path;

@@ -42,7 +42,6 @@ function toggleReview() {
 }
 const labels: Record<string, string> = {
   student: "재학생 인증",
-  alumni: "졸업생 인증",
   request: "송금 확인",
 };
 const queueLabel = (q: any) =>
@@ -62,7 +61,9 @@ const queue = computed(() =>
       ref: r.reportId,
       details: r,
     })),
-    ...props.m.queue,
+    ...props.m.queue.filter(
+      (q: any) => q.kind !== "verify" || q.details.role === "student",
+    ),
   ].filter(
     (q: any) =>
       filter.value === "전체" ||
@@ -74,15 +75,13 @@ const queue = computed(() =>
 );
 const isStudent = (q: any) =>
   q.kind === "verify" && q.details.role === "student";
-const usesNumber = (q: any) =>
-  isStudent(q) || (q.kind === "verify" && q.details.proof === "kupid");
 const needsNewProof = (q: any) => q.details.proof !== "kupid";
 const excluded = (q: any) =>
   /^(대학원 과정|주민등록번호 항목)/.test(issue(q) || "");
 function canApprove(q: any) {
   if (q.kind !== "verify") return false;
   if (!reviewedFiles(q)) return false;
-  if (!usesNumber(q)) return true;
+  if (!isStudent(q)) return false;
   return (
     (demo || props.m.certificateReviewVersion === 4) &&
     q.files.length === 1 &&
@@ -96,7 +95,7 @@ function canApprove(q: any) {
 function review(q: any, approve: boolean) {
   if (approve && !canApprove(q)) return;
   if (q.kind !== "verify") return;
-  const kupidApproval = approve && usesNumber(q);
+  const kupidApproval = approve && isStudent(q);
   const reason = approve ? "" : prompt("보완 사유 (개인정보 제외)");
   if (!approve && !reason) return;
   const { kind, id, ref, created } = q;
@@ -129,7 +128,7 @@ async function inspect(q: any, obj: string) {
   closeProof();
   const current = inspection;
   const showSubmittedNumber =
-    usesNumber(q) && !needsNewProof(q) && q.details.known;
+    isStudent(q) && !needsNewProof(q) && q.details.known;
   try {
     const result = await api("file", { obj, showSubmittedNumber });
     if (inspection !== current) return;
@@ -287,23 +286,7 @@ function resolve(q: any) {
       </div>
       <p v-if="q.kind === 'verify'">
         {{ q.details.name }} · {{ q.details.department }} ·
-        {{
-          !usesNumber(q)
-            ? "졸업증명서"
-            : q.details.known
-              ? "학번 입력됨"
-              : "학번 확인 필요"
-        }}
-      </p>
-      <p v-if="q.kind === 'verify' && q.details.role === 'alumni'">
-        <template v-if="usesNumber(q)"
-          >KUPID 학적정보에서 학사과정, 이름, 학번, 학과와 학년·학기 옆 ‘졸업’
-          표시를 확인합니다. 졸업유예와 졸업예정은 제외합니다.</template
-        >
-        <template v-else
-          >졸업증명서에서 학교명·제목·성명·소속을 확인합니다. 졸업장은 인정하지
-          않습니다.</template
-        >
+        {{ q.details.known ? "학번 입력됨" : "학번 확인 필요" }}
       </p>
       <p v-if="isStudent(q)">
         KUPID 학적정보에서 학사과정, 성명, 학과와
@@ -376,7 +359,7 @@ function resolve(q: any) {
         열람·송금 후 이탈 신고
       </button>
       <template v-else>
-        <template v-if="usesNumber(q)">
+        <template v-if="isStudent(q)">
           <small v-if="q.details.conflict || q.duplicate">
             중복 의심 건은 바로 승인할 수 없습니다.
           </small>
