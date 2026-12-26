@@ -67,7 +67,7 @@ function toggleForm() {
   now.value = Date.now();
 }
 async function update(op?: string, body?: Record<string, unknown>) {
-  if (busy.value) return;
+  if (busy.value) return false;
   busy.value = true;
   error.value = "";
   let saved = false;
@@ -93,6 +93,7 @@ async function update(op?: string, body?: Record<string, unknown>) {
     rides.value = (await api("carpools")).posts;
     loaded.value = true;
     now.value = Date.now();
+    return true;
   } catch (e) {
     if (saved) rides.value = [];
     error.value = saved
@@ -100,6 +101,7 @@ async function update(op?: string, body?: Record<string, unknown>) {
       : e instanceof Error
         ? e.message
         : "목록을 불러오지 못했습니다.";
+    return false;
   } finally {
     busy.value = false;
   }
@@ -146,7 +148,7 @@ function openChat(e: MouseEvent, r: Ride) {
   }
 }
 const refresh = () => update();
-defineExpose({ refresh });
+defineExpose({ refresh, busy });
 let timer: number;
 function resume() {
   now.value = Date.now();

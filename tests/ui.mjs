@@ -122,6 +122,30 @@ try {
   };
   const writer = await ridePage(360, "학생 B · 미인증");
   const reader = await ridePage(930, "동문 B");
+  // Keep the existing list on error, then let the user retry immediately.
+  const reload = reader.getByRole("button", { name: "새로고침" });
+  const feedback = reader.locator('main > [role="status"]');
+  await reader.route("**/api", (route) => route.fulfill({ status: 503 }), {
+    times: 1,
+  });
+  await reload.click();
+  assert.equal(await reload.getAttribute("aria-busy"), "true");
+  assert(await reload.isDisabled());
+  assert.equal(
+    await reload
+      .locator("svg")
+      .evaluate((el) => getComputedStyle(el).animationName),
+    "refresh-spin",
+  );
+  await feedback.getByText("새로고침 실패").waitFor({ state: "attached" });
+  await reader.getByRole("alert").waitFor();
+  assert(await reader.getByText("서울역", { exact: true }).isVisible());
+  await reload.click();
+  await feedback.getByText("새로고침 완료").waitFor({ state: "attached" });
+  assert.equal(await reload.getAttribute("aria-busy"), "false");
+  assert(await reload.isEnabled());
+  assert.equal(await reader.getByRole("alert").count(), 0);
+  await reader.locator('.refresh-button[data-state="idle"]').waitFor();
   const act = (name) =>
     writer.getByRole("button", { name, exact: true }).click();
   await act("글쓰기");
@@ -514,7 +538,16 @@ try {
   await s.getByLabel(/후배의 한마디/).fill("후원해 주셔서 감사합니다!");
   await click(s, "교통비 신청하기");
   await s.getByText("매칭 대기", { exact: true }).waitFor();
+  await a.emulateMedia({ reducedMotion: "reduce" });
   await refresh(a);
+  assert.equal(
+    await a
+      .getByLabel("새로고침")
+      .locator("svg")
+      .evaluate((el) => getComputedStyle(el).animationName),
+    "none",
+  );
+  await a.locator('.refresh-button[data-state="success"]').waitFor();
   const reportRow = a.locator("section").filter({ hasText: "15,300원" });
   assert.equal(await reportRow.count(), 0);
   await refresh(d);

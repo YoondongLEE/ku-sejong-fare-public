@@ -1,7 +1,14 @@
 <script setup lang="ts">
 import ContactLink from "./ContactLink.vue";
 import { displayTime } from "./deadlines";
-import { computed, ref, watch, onMounted, defineAsyncComponent } from "vue";
+import {
+  computed,
+  ref,
+  watch,
+  onMounted,
+  onUnmounted,
+  defineAsyncComponent,
+} from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {
   House,
@@ -12,6 +19,7 @@ import {
   Bell,
   ChevronDown,
   ChevronLeft,
+  Check,
   RefreshCw,
   X,
   ShieldCheck,
@@ -232,16 +240,49 @@ async function fail(e: any) {
           : "연결 오류 · 새로고침 후 내역을 확인하시기 바랍니다.";
 }
 async function run(fn: () => Promise<void>) {
-  if (busy.value) return;
+  if (busy.value) return false;
   busy.value = true;
   message.value = "";
   try {
     await fn();
+    return true;
   } catch (e) {
     await fail(e);
+    return false;
   } finally {
     busy.value = false;
   }
+}
+const refreshLabels = {
+  idle: "",
+  loading: "새로고침 중",
+  success: "새로고침 완료",
+  error: "새로고침 실패",
+};
+const refreshState = ref<keyof typeof refreshLabels>("idle");
+let refreshTimer: number | undefined;
+let refreshId = 0;
+function resetRefresh() {
+  refreshId++;
+  window.clearTimeout(refreshTimer);
+  refreshState.value = "idle";
+}
+watch([view, actor], resetRefresh);
+onUnmounted(resetRefresh);
+async function refreshPage() {
+  if (busy.value || board.value?.busy || refreshState.value === "loading")
+    return;
+  window.clearTimeout(refreshTimer);
+  const id = ++refreshId;
+  refreshState.value = "loading";
+  // Keep feedback visible even on a cache hit without delaying the data.
+  const [ok] = await Promise.all([
+    board.value ? board.value.refresh() : run(sync),
+    new Promise((resolve) => window.setTimeout(resolve, 450)),
+  ]);
+  if (id !== refreshId) return;
+  refreshState.value = ok ? "success" : "error";
+  refreshTimer = window.setTimeout(resetRefresh, 1300);
 }
 async function send(op: string, b: any = {}, url = "") {
   await run(async () => {
@@ -483,12 +524,23 @@ onMounted(async () => {
       </button>
       <h1>{{ titles[page] || titles[view] || "홈" }}</h1>
       <button
+        class="refresh-button"
+        :data-state="refreshState"
         aria-label="새로고침"
-        @click="board ? board.refresh() : run(sync)"
+        :aria-busy="refreshState === 'loading'"
+        :disabled="busy || board?.busy || refreshState === 'loading'"
+        @click="refreshPage"
       >
-        <RefreshCw :size="19" />
+        <Check
+          v-if="refreshState === 'success'"
+          :size="21"
+          :stroke-width="2.6"
+        />
+        <X v-else-if="refreshState === 'error'" :size="21" />
+        <RefreshCw v-else :size="19" />
       </button>
     </div>
+    <span role="status" class="sr-only">{{ refreshLabels[refreshState] }}</span>
     <div
       v-if="m.message && view && page !== 'demo-verify'"
       class="between note"
