@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { localRide, travelWindow } from "./travel";
 import RefundTerms from "./RefundTerms.vue";
 import { computed, ref, watch } from "vue";
 import CertificateGuide from "./CertificateGuide.vue";
@@ -43,8 +44,6 @@ const leg = (i = 0) => ({
   won: demo ? (i ? 1500 : 13800) : (null as null | number),
   photo: "",
 });
-const localRide = (method: string) =>
-  ["택시", "시내버스", "지하철"].includes(method);
 const today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
 const legs = ref(demo ? [leg(), leg(1)] : [leg()]);
 const agreedVersion = ref("");
@@ -186,8 +185,9 @@ function submit() {
           </button>
         </div>
         <p>
-          실제로 이용한 뒤 방향별로 한 번씩 신청합니다. 귀가편부터 신청해도
-          됩니다.
+          <b class="keep">{{ travelWindow }}</b>에 실제로 이용한 교통비를
+          지원합니다. 편도만 신청하거나, 왕복이면 오는 길과 귀가를 각각 한 번씩
+          신청하세요.
         </p>
         <p>
           제출하면 별도 심사 없이 바로 게시됩니다. 신청자는 본인이 적은 내용과
@@ -275,9 +275,7 @@ function submit() {
           </select></label
         >
         <label
-          >{{
-            localRide(l.method) ? "이용 영수증 날짜" : "승차권·항공권 결제일"
-          }}
+          >{{ localRide(l.method) ? "영수증 발급일" : "승차권·항공권 결제일" }}
           <input
             type="date"
             v-model="l.date"
@@ -309,7 +307,7 @@ function submit() {
             min="1"
             max="99999999"
         /></label>
-        <b>이용 완료 내역과 날짜·구간·실결제액이 보이는 증빙</b
+        <b>실제 이용일·이용 완료 내역·구간·실결제액이 보이는 증빙</b
         ><Upload v-model="l.photo" />
       </section>
       <button

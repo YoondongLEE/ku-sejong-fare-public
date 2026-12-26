@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { receiptDate, travelWindow } from "./travel";
 import PostNotes from "./PostNotes.vue";
 import RequestReport from "./RequestReport.vue";
 import OfferProof from "./OfferProof.vue";
@@ -69,8 +70,9 @@ function act(op: string, r: any, msg?: string) {
         <template v-else>현재 후원 예약을 받지 않습니다.</template>
       </p>
       <p v-if="m.booking">
-        신청자가 올린 글과 증빙을 직접 살펴보고 후원해 주세요. 사진은 예약
-        전에만 열 수 있으며 저장하거나 공유하지 마세요.
+        영수증에서 실제 이용일이 <b class="keep">{{ travelWindow }}</b>인지
+        확인해 주세요. 기차·고속버스·비행기는 미리 결제할 수 있으니 탑승일을
+        확인하세요. 사진은 예약 전에만 열 수 있으며 저장하거나 공유하지 마세요.
       </p>
       <RouterLink class="btn primary" to="/sponsorships">{{
         active ? "진행 중인 후원 확인" : "내 후원 내역"
@@ -98,10 +100,8 @@ function act(op: string, r: any, msg?: string) {
       <p v-for="(l, i) in r.legs" :key="i">
         {{ Number(i) + 1 }}. {{ l.route }} · {{ l.method }} ·
         {{ l.won.toLocaleString() }}원
-        <small>{{
-          l.paidAt?.startsWith("2026-12-23")
-            ? l.paidAt.replace("T", " ")
-            : l.paidAt?.slice(0, 10)
+        <small v-if="l.paidAt" class="keep">{{
+          receiptDate(l.method, l.paidAt)
         }}</small>
       </p>
       <RouterLink v-if="r.status === 'RECEIVED'" class="btn" to="/help"

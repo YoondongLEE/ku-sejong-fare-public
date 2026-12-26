@@ -657,13 +657,18 @@ test("신청자 동의·즉시 게시, 증빙 권한, 신고, 예약 및 메시�
     const report = { id, category: "route", detail: "구간 오류" };
     for (const actor of ["s1", "d3"])
       await assert.rejects(rpc(actor, "report", report));
-    await rpc("d1", "report", report);
+    await assert.rejects(
+      rpc("d1", "report", { id, category: "unrecognized" }),
+      /422/,
+    );
+    await rpc("d1", "report", { id, category: "travel_date" });
     await assert.rejects(rpc("d2", "reserve", { id }));
     await assert.rejects(rpc("d2", "proof", { id, slot: 0 }));
     assert(!(await posted()).waiting.some((x) => x.id === id));
     assert(!(await rpc("d1", "offers")).rows.some((x) => x.id === id));
     const problem = async () => (await rpc("op", "me")).reports[0];
-    assert.equal((await problem()).detail, report.detail);
+    assert.equal((await problem()).category, "travel_date");
+    assert.equal((await problem()).detail, "");
     assert.equal(
       await rpc("op", "file", { obj: request.files[0] }),
       request.files[0],
@@ -677,6 +682,7 @@ test("신청자 동의·즉시 게시, 증빙 권한, 신고, 예약 및 메시�
     await rpc("op", "resolveReport", resolution);
     await assert.rejects(rpc("d1", "report", report));
     await rpc("d2", "report", report);
+    assert.equal((await problem()).detail, report.detail);
     await assert.rejects(rpc("op", "resolveReport", resolution));
     await rpc("op", "resolveReport", {
       id,

@@ -274,6 +274,13 @@ try {
   await s
     .locator(".refund-terms")
     .screenshot({ path: "/tmp/ku-refund-student.png" });
+  await s
+    .locator(".receipt-guide")
+    .getByText(/실제 탑승일 12월 26일~28일/)
+    .waitFor();
+  await s
+    .locator(".receipt-guide")
+    .screenshot({ path: "/tmp/ku-travel-guide.png" });
   await s.getByLabel(/후배의 한마디/).fill("후원해 주셔서 감사합니다!");
   await click(s, "교통비 신청하기");
   await s.getByText("매칭 대기", { exact: true }).waitFor();
@@ -289,12 +296,18 @@ try {
     await offer.getByText("시연용 " + label, { exact: false }).waitFor();
   }
   await offer.getByText("신고하기").click();
-  await offer.getByLabel(/중복 신청/).check();
+  await offer
+    .getByText(/결제일 2026-12-23 20:05/)
+    .first()
+    .waitFor();
+  await offer.getByLabel(/실제 이용일이 12월 26~28일을 벗어나요/).check();
+  assert(await offer.getByText("신고 접수").isEnabled());
   await offer.getByLabel(/상세 내용/).fill("신고 테스트");
   await offer.getByText("신고 접수").click();
   await offer.waitFor({ state: "hidden" });
   await refresh(a);
   await reportRow.getByText(/신고 테스트/).waitFor();
+  await reportRow.getByText(/실제 이용일이 12월 26~28일을 벗어나요/).waitFor();
   await reportRow.getByText("신고 기각").click();
   await reportRow.waitFor({ state: "hidden" });
   await refresh(d);
@@ -432,7 +445,14 @@ try {
   await wide.getByText(/주민등록번호와 계좌번호가 필요하지 않습니다/).waitFor();
   const guide = wide.locator(".guide");
   assert.equal(await guide.locator(".step").count(), 4);
-  await guide.getByText("12월 26일~28일").waitFor();
+  await guide.locator(".guide-dates").getByText("12월 26일~28일").waitFor();
+  await guide
+    .getByText(/26일에 세종에 와서 27일 총회에 참석해도 왕복/)
+    .waitFor();
+  const tickets = guide
+    .locator(".receipt-guide dl > div")
+    .filter({ hasText: "기차 · 고속버스 · 비행기" });
+  await tickets.getByText(/실제 탑승일 12월 26일~28일/).waitFor();
   await guide.getByText("12월 23일 오후 8시").waitFor();
   assert(!(await guide.locator(".refund-terms").isVisible()));
   await guide.locator("summary").click();
@@ -442,6 +462,7 @@ try {
   await wide.getByText(/고려대학교 졸업증명서 한 장/).waitFor();
   assert.equal(await guide.locator(".step").count(), 3);
   assert.equal(await guide.locator(".receipt-guide").count(), 0);
+  await guide.getByText(/기차·고속버스·비행기도 실제 탑승일/).waitFor();
   assert(!(await guide.locator(".refund-terms").isVisible()));
   await guide
     .getByText(/15분 안에/)

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { receiptDate } from "./travel";
 import { reportReasons } from "./reportReasons";
 import PostNotes from "./PostNotes.vue";
 import Report from "./Report.vue";
@@ -327,8 +328,10 @@ function resolve(q: any) {
         {{ q.details.direction }} · {{ q.details.amount.toLocaleString() }}원
       </p>
       <p v-for="l in q.details?.legs">
-        {{ l.method }} · {{ l.paidAt?.slice(0, 10) }}
-        {{ l.paidAt?.startsWith("2026-12-23") ? l.paidAt.slice(11) : "" }} ·
+        {{ l.method }} ·
+        <span v-if="l.paidAt" class="keep"
+          >{{ receiptDate(l.method, l.paidAt) }} ·
+        </span>
         {{ l.route }} · {{ l.won.toLocaleString() }}원
       </p>
       <p v-if="issue(q)" class="note">직접 검토 · {{ issue(q) }}</p>

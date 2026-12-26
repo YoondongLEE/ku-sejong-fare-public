@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { travelWindow } from "./travel";
 import { computed, ref } from "vue";
 import { ChevronDown } from "lucide-vue-next";
 import CertificateGuide from "./CertificateGuide.vue";
@@ -45,6 +46,12 @@ const action = computed(() => {
         <dt>학생총회</dt>
         <dd>{{ m.venue.split(" · ")[0].replace(/^2026년 /, "") }}</dd>
       </div>
+      <div>
+        <dt>지원 대상</dt>
+        <dd>
+          <b class="keep">{{ travelWindow }}</b> 이용분
+        </dd>
+      </div>
       <div v-if="m.starts && !demo && !m.ended">
         <dt>{{ student ? "교통비 신청" : "후원 예약" }}</dt>
         <dd>{{ displayTime(m.starts) }}부터</dd>
@@ -64,6 +71,12 @@ const action = computed(() => {
         <dd>{{ m.deadline ? displayTime(m.deadline) : "추후 공지" }}</dd>
       </div>
     </dl>
+    <p class="travel-example">
+      <b
+        >12월 26일에 세종에 와서 27일 총회에 참석해도 왕복 신청이 가능합니다.</b
+      >
+      오는 길과 귀가편 모두 26~28일에 실제로 이용한 경우에 해당합니다.
+    </p>
     <div class="step">
       <h2>
         <span>01</span>{{ student ? "가입 및 학적 인증" : "가입 및 졸업 인증" }}
@@ -93,8 +106,8 @@ const action = computed(() => {
       <div class="step">
         <h2><span>03</span>교통비 신청</h2>
         <p>
-          오는 길과 귀가를 <b>각각 한 번씩</b> 신청합니다. 이용을 마쳤다면
-          귀가편부터 신청해도 됩니다.
+          편도만 신청해도 됩니다. 왕복은 오는 길과 귀가를 이용한 뒤
+          <b>각각 한 번씩</b> 신청하세요. 귀가편부터 신청해도 됩니다.
         </p>
         <p>
           현장 사진과 교통편별 영수증을 함께 제출하면 바로 게시됩니다. 학과·학번
@@ -125,6 +138,11 @@ const action = computed(() => {
         <p>
           <b>후원하기</b>에서 신청 금액, 구간과 증빙을 직접 확인하고 후원할 한
           건을 예약합니다. 현장 사진과 영수증은 매칭 대기 중에만 볼 수 있습니다.
+        </p>
+        <p>
+          기차·고속버스·비행기도 실제 탑승일이 <b>{{ travelWindow }}</b>이어야
+          합니다. 미리 결제한 표는 영수증이나 이용 내역에서 탑승일을 확인해
+          주세요.
         </p>
         <p>
           예약할 때 남긴 한마디는 후배에게 전달되고, 수령 확인 후 홈에
@@ -206,6 +224,9 @@ dd {
 dd b,
 h2 span {
   color: var(--ku);
+}
+.travel-example {
+  margin-top: 14px;
 }
 .step {
   display: grid;

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { travelWindow } from "./travel";
 import { computed, ref } from "vue";
 import { ArrowRight, ChevronDown, ZoomIn, X } from "lucide-vue-next";
 import HomeLists from "./HomeLists.vue";
@@ -63,6 +64,12 @@ const posterText =
         <div v-if="event.place">
           <dt>장소</dt>
           <dd>{{ event.place }}</dd>
+        </div>
+        <div>
+          <dt>이용일</dt>
+          <dd>
+            <span class="keep">{{ travelWindow }}</span> · 왕복 지원
+          </dd>
         </div>
         <div v-if="!demo && m.starts && !m.ended">
           <dt>신청·후원</dt>
