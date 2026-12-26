@@ -64,7 +64,6 @@ const isStudent = (q: any) =>
   q.kind === "verify" && q.details.role === "student";
 const usesNumber = (q: any) =>
   isStudent(q) || (q.kind === "verify" && q.details.proof === "kupid");
-const printed = ref<Record<string, string>>({});
 const needsNewProof = (q: any) => q.details.proof !== "kupid";
 const excluded = (q: any) =>
   /^(대학원 과정|주민등록번호 항목)/.test(issue(q) || "");
@@ -77,8 +76,6 @@ function canApprove(q: any) {
     q.files.length === 1 &&
     !needsNewProof(q) &&
     !excluded(q) &&
-    (q.details.idMatched === true ||
-      /^(19|20)\d{8}$/.test(printed.value[q.files[0]] || "")) &&
     q.details.known &&
     !q.details.conflict &&
     !q.duplicate
@@ -87,30 +84,20 @@ function canApprove(q: any) {
 function review(q: any, approve: boolean) {
   if (approve && !canApprove(q)) return;
   const receipt = q.kind === "request";
-  const alumni = q.kind === "verify" && q.details.role === "alumni";
   const kupidApproval = approve && usesNumber(q);
   const reason = approve ? "" : prompt("보완 사유 (개인정보 제외)");
   if (!approve && !reason) return;
   if (
     approve &&
-    !isStudent(q) &&
+    q.kind !== "verify" &&
     !confirm(
       receipt
         ? "모든 구간의 실제 이용 완료와 실결제액을 확인하고 취소·환불 및 중복 건을 제외하셨습니까? 승인 후 되돌릴 수 없습니다."
-        : alumni && kupidApproval
-          ? "KUPID 학사과정의 학년 옆 ‘졸업’ 표시와 이름, 학번, 학과를 확인하셨습니까?"
-          : alumni
-            ? "고려대학교 졸업증명서에서 성명과 학과, 졸업 사실 및 중복 여부를 확인하셨습니까? 승인 후 되돌릴 수 없습니다."
-            : "증빙과 중복 여부를 확인하셨습니까? 승인 후 되돌릴 수 없습니다.",
+        : "증빙과 중복 여부를 확인하셨습니까? 승인 후 되돌릴 수 없습니다.",
     )
   )
     return;
   const { kind, id, ref, created } = q;
-  const checkNumber =
-    kupidApproval && !q.details.idMatched
-      ? printed.value[q.files[0]]
-      : undefined;
-  if (usesNumber(q) && q.files?.length) delete printed.value[q.files[0]];
   photo.value = "";
   emit("send", "review", {
     kind,
@@ -120,7 +107,7 @@ function review(q: any, approve: boolean) {
     approve,
     usageChecked: receipt && approve,
     reason,
-    ...(kupidApproval ? { kupidReviewed: true, checkNumber } : {}),
+    ...(kupidApproval ? { kupidReviewed: true, obj: q.files[0] } : {}),
   });
 }
 const numberNote = ref("");
@@ -150,7 +137,7 @@ async function inspect(q: any, obj: string) {
         ? "신청자가 입력한 학번 · " + result.submittedNumber
         : result.numberUnavailable
           ? "입력 학번을 불러오지 못했습니다. 증빙을 다시 열어 주세요."
-          : "이 신청은 입력 학번을 따로 보관하지 않아 일치 여부만 확인할 수 있습니다.";
+          : "기존 신청이라 입력한 학번을 표시할 수 없습니다. 증빙의 학번을 확인해 주세요.";
     }
     photo.value = demo ? "demo" : result.image;
     if (demo) viewed.value.add(obj);
@@ -388,24 +375,13 @@ function resolve(q: any) {
           <small v-else-if="q.details.idMatched"
             >학번이 일치합니다. ‘승인’을 누르면 즉시 처리됩니다.</small
           >
-          <label v-else
-            >증빙에 표시된 학번
-            <input
-              inputmode="numeric"
-              autocomplete="off"
-              maxlength="10"
-              placeholder="학번 10자리"
-              v-model="printed[q.files[0]]"
-            />
-            <small v-if="q.details.idMatched === false"
-              >증빙에서 직접 확인한 학번을 입력하세요. 신청 정보와 다르면 보완을
-              요청하세요.</small
-            >
-            <small v-else
-              >학번이 일치하면 즉시 승인됩니다. 학번이나 과정이 보이지 않으면
-              보완을 요청합니다.</small
-            >
-          </label>
+          <small v-else-if="q.details.idMatched === false">
+            학번이 일치하지 않습니다. 직접 승인해도 신청자가 입력한 학번은
+            변경되지 않습니다.
+          </small>
+          <small v-else>
+            ‘승인’을 누르면 신청자가 입력한 학번으로 즉시 승인됩니다.
+          </small>
         </template>
         <div class="pair">
           <button @click="review(q, false)">보완 요청</button>

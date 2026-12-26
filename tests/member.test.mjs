@@ -31,6 +31,7 @@ test("KUPID 학번 불일치, 미판독, 중복 및 정상 승인 분리", async
     );
     await job("switch", { enabled: true });
     await db.exec(text("supabase/migrations/202612240015_alumni_kupid.sql"));
+    await db.exec(text("supabase/migrations/202612240016_manual_kupid.sql"));
     for (const [i, number, expected] of [
       [1, "other", /입력한 학번과 증빙/],
       [2, undefined, /학번 판독/],
@@ -82,12 +83,41 @@ test("KUPID 학번 불일치, 미판독, 중복 및 정상 승인 분리", async
         call("op", "review", { ...review, check_member: "other" }),
         /422/,
       );
-      await call(
-        "op",
-        "review",
-        i === 1
-          ? { ...review, check_member: "m1" }
-          : { ...review, approve: false, reason: "학번 확인" },
+      if (i === 2) {
+        await call("op", "review", {
+          ...review,
+          approve: false,
+          reason: "학번 확인",
+        });
+        continue;
+      }
+      const obj = pending.files[0];
+      const manual = { ...review, obj, reason: "" };
+      await assert.rejects(call("op", "review", review), /422/);
+      await assert.rejects(call("student1", "review", manual));
+      await call("op", "file", { obj });
+      for (const invalid of [
+        { obj: crypto.randomUUID() },
+        { reason: "AUTO_OCR_V2" },
+        { check_member: "bad" },
+        { created: "2000-01-01T00:00:00Z" },
+        { kupid_reviewed: false },
+      ])
+        await assert.rejects(call("op", "review", { ...manual, ...invalid }));
+      await call("op", "review", manual);
+      await assert.rejects(call("op", "review", manual));
+      assert.equal(
+        (await q("select member from fare.profiles where uid='student1'"))
+          .member,
+        "m1",
+      );
+      assert.equal(
+        (
+          await q(
+            "select count(*)::int as total from fare.audit_log where action='manual_kupid'",
+          )
+        ).total,
+        1,
       );
     }
     for (const i of [1, 2, 3]) {
@@ -148,6 +178,59 @@ test("KUPID 학번 불일치, 미판독, 중복 및 정상 승인 분리", async
       );
       if (i === 2) assert.equal(row.matched, false);
     }
+    // Legacy pending proof without an OCR decision, mismatch, duplicates and exclusions.
+    for (const [id, member, digest, issue, allow] of [
+      ["legacy", "m10", "new", null, true],
+      ["repeat", "m10", "second", null, false],
+      ["copied", "m11", "new", null, false],
+      ["grad", "m12", "grad", "대학원 과정 확인", false],
+    ]) {
+      const obj = crypto.randomUUID();
+      await call(id, "join", { role: "student" });
+      await call(id, "batch", { items: [{ obj, digest, size: 60000 }] });
+      await call(id, "verify", {
+        files: [obj],
+        member,
+        details: { name: "가상인", department: "경영", proof: "kupid" },
+      });
+      if (issue)
+        await q(
+          "insert into fare.scan_work(obj,issue,tries) values($1,$2,1) returning tries",
+          [obj, issue],
+        );
+      const { ref, created } = (await call("op", "me")).queue.find((v) =>
+        v.files?.includes(obj),
+      );
+      const manual = {
+        kind: "verify",
+        ref,
+        created,
+        obj,
+        approve: true,
+        kupid_reviewed: true,
+      };
+      await assert.rejects(call("op", "review", manual));
+      await call("op", "file", { obj });
+      if (allow) await call("op", "review", manual);
+      else await assert.rejects(call("op", "review", manual), /409/);
+      assert.equal(
+        (await call(id, "me")).verification,
+        allow ? "APPROVED" : "REVIEW",
+      );
+    }
+    const mismatch = (await call("op", "me")).queue.find(
+      (v) => v.details.role === "alumni" && v.details.idMatched === false,
+    );
+    await call("op", "file", { obj: mismatch.files[0] });
+    await call("op", "review", {
+      kind: "verify",
+      ref: mismatch.ref,
+      created: mismatch.created,
+      obj: mismatch.files[0],
+      approve: true,
+      kupid_reviewed: true,
+    });
+    assert.equal((await call("alum2", "me")).verification, "APPROVED");
   } finally {
     await db.close();
   }

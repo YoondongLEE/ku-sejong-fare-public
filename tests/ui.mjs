@@ -292,24 +292,22 @@ try {
       );
       await a.unroute("**/api");
       await review.getByText(/증빙 1/).click();
-      await a.getByText(/입력 학번을 따로 보관하지 않아/).waitFor();
+      await a.getByText(/입력한 학번을 표시할 수 없습니다/).waitFor();
       await click(a, "닫기");
-      const number = review.getByLabel(/증빙에 표시된 학번/);
-      await number.fill("202612345");
-      assert(await review.getByText("승인", { exact: true }).isDisabled());
-      await number.fill("2026123456");
+      assert.equal(await review.locator("input").count(), 0);
+      await review.getByText(/입력한 학번으로 즉시 승인됩니다/).waitFor();
       assert(await review.getByText("승인", { exact: true }).isEnabled());
-      // The server has now matched the ID but needs a person to check the name.
+      // An OCR mismatch still allows an explicit decision on the viewed file.
       await a.route("**/api", async (route) => {
         const response = await route.fetch();
         const json = await response.json();
         for (const q of json.queue || [])
           if (q.kind === "verify" && q.details.role === "student")
-            q.details.idMatched = true;
+            q.details.idMatched = false;
         await route.fulfill({ response, json });
       });
       await refresh(a);
-      await review.getByText(/학번이 일치합니다/).waitFor();
+      await review.getByText(/학번이 일치하지 않습니다/).waitFor();
       assert.equal(await review.locator("input").count(), 0);
       await a.unroute("**/api");
       const dialogs = [];
@@ -327,6 +325,7 @@ try {
       assert.deepEqual(dialogs, []);
       assert.equal(b.approve, true);
       assert.equal(b.kupidReviewed, true);
+      assert.match(b.obj, /^[0-9a-f-]{36}$/);
       assert.equal(b.numberAbsent, undefined);
       assert.equal(b.checkNumber, undefined);
     } else {
@@ -426,7 +425,12 @@ try {
   assert.equal(await approveAlumni.isDisabled(), true);
   await alumniCard.getByText("증빙 1", { exact: true }).click();
   await click(a, "닫기");
+  const confirmations = [];
+  const onDialog = (dialog) => confirmations.push(dialog.type());
+  a.on("dialog", onDialog);
   await approveAlumni.click();
+  a.off("dialog", onDialog);
+  assert.deepEqual(confirmations, []);
   await alumniCard.waitFor({ state: "hidden" });
   await a.getByLabel("검토 목록 필터").selectOption({ label: "전체" });
   await refresh(wide);
