@@ -17,7 +17,7 @@ const info = ref({
   number: demo && !preview ? "2026123456" : "",
 });
 function useExample() {
-  verificationConsent.value = "";
+  verificationConsent.value = false;
   info.value = {
     name: "김가상",
     department: "경영학과",
@@ -30,7 +30,7 @@ const publication = ref(false);
 const department = ref(demo ? "경영학부" : "");
 const cohort = ref(demo ? "26" : "");
 const message = ref("");
-const verificationConsent = ref<"" | "required" | "all">("");
+const verificationConsent = ref(false);
 const privacyOpen = ref(false);
 const dir = ref(
   ["오는 길", "귀가"].find(
@@ -54,7 +54,7 @@ const agreedVersion = ref("");
 watch(
   () => [photo.value, ...legs.value.map((l) => l.photo)],
   () => {
-    verificationConsent.value = "";
+    verificationConsent.value = false;
     if (props.view === "request") publication.value = false;
   },
 );
@@ -118,7 +118,7 @@ function submit() {
   )
     return;
   const consent =
-    verificationConsent.value === "all" && !demo ? { vision: "vision-v1" } : {};
+    verificationConsent.value && !demo ? { vision: "vision-v1" } : {};
   const files = demo
     ? []
     : props.view === "request"
@@ -407,47 +407,15 @@ function submit() {
     </section>
     <div v-if="view === 'verify'" class="verification-consent">
       <label class="agree">
-        <input
-          type="checkbox"
-          required
-          :checked="!!verificationConsent"
-          aria-describedby="consent-scope"
-          @change="verificationConsent = verificationConsent ? '' : 'all'"
-        />
-        <span>{{
-          verificationConsent === "required"
-            ? "필수 항목에만 동의합니다."
-            : "개인정보 처리 전체 동의"
-        }}</span>
+        <input type="checkbox" required v-model="verificationConsent" />
+        <span>개인정보 처리 전체 동의</span>
       </label>
-      <small id="consent-scope" aria-live="polite">
-        <template v-if="verificationConsent === 'required'"
-          >심사 자료 수집·이용에만 동의합니다. Google 추가 판독은 사용하지
-          않습니다.</template
-        >
-        <template v-else
-          >심사 자료 수집·이용(필수) 및 Google 추가 판독(선택)<br />
-          추가 판독 시 증빙 전체가 Google로 전송되며 국외에서 처리될 수
-          있습니다.</template
-        >
-      </small>
-      <div class="consent-links">
-        <a
-          href="/privacy"
-          aria-haspopup="dialog"
-          @click.prevent="privacyOpen = true"
-          >개인정보 처리 안내</a
-        >
-        <button
-          type="button"
-          @click="
-            verificationConsent =
-              verificationConsent === 'required' ? 'all' : 'required'
-          "
-        >
-          {{ verificationConsent === "required" ? "전체 동의" : "필수만 동의" }}
-        </button>
-      </div>
+      <a
+        href="/privacy"
+        aria-haspopup="dialog"
+        @click.prevent="privacyOpen = true"
+        >개인정보 처리 안내</a
+      >
     </div>
     <label v-else class="agree">
       <input required type="checkbox" v-model="publication" />
@@ -474,23 +442,11 @@ function submit() {
 .verification-consent .agree {
   min-height: 32px;
 }
-.verification-consent small {
-  display: block;
-  margin-left: 29px;
-}
-.consent-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 20px;
-  margin-left: 29px;
-}
-.consent-links a,
-.consent-links button {
+.verification-consent a {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  border: 0;
-  padding: 0;
+  margin-left: 29px;
   color: var(--ku);
   text-decoration: underline;
   text-underline-offset: 3px;

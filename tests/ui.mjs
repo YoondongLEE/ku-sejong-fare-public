@@ -273,6 +273,11 @@ try {
   await openPrivacy();
   await privacy.getByRole("heading", { name: /Google Cloud Vision/ }).waitFor();
   assert.equal(await privacy.getByRole("checkbox").count(), 0);
+  assert.match(await privacy.innerText(), /국외에서 처리될 수 있습니다/);
+  assert.doesNotMatch(
+    await privacy.innerText(),
+    /필수만 동의|추가 판독 \(선택\)/,
+  );
   await chooseStep("닫기");
   assert(!(await requiredConsent.isChecked()));
   await chooseStep("가상 정보·증빙 채우기");
@@ -281,10 +286,18 @@ try {
   await preview.keyboard.press("Escape");
   await privacy.waitFor({ state: "hidden" });
   assert(await requiredConsent.isChecked());
-  await chooseStep("필수만 동의");
-  assert(await requiredConsent.isChecked());
-  await preview.getByText(/추가 판독은 사용하지 않습니다/).waitFor();
-  await chooseStep("전체 동의");
+  const consentArea = preview.locator(".verification-consent");
+  assert.equal(await consentArea.getByRole("button").count(), 0);
+  assert.equal(
+    await consentArea
+      .getByRole("checkbox", { name: "개인정보 처리 전체 동의", exact: true })
+      .count(),
+    1,
+  );
+  assert.doesNotMatch(
+    await consentArea.innerText(),
+    /필수만 동의|선택|추가 판독/,
+  );
   await requiredConsent.uncheck();
   await chooseStep("심사 요청하기");
   assert(await requiredConsent.evaluate((el) => el.validity.valueMissing));
@@ -312,14 +325,14 @@ try {
     0,
   );
   await preview.goto(url + "/demo-verify?role=student&step=form");
-  const submitPreview = async (requiredOnly = false) => {
+  const submitPreview = async () => {
     await chooseStep("가상 정보·증빙 채우기");
-    if (requiredOnly) await chooseStep("필수만 동의");
-    else await requiredConsent.check();
+    assert(!(await requiredConsent.isChecked()));
+    await requiredConsent.check();
     await chooseStep("심사 요청하기");
     await preview.getByRole("heading", { name: "심사 대기 중" }).waitFor();
   };
-  await submitPreview(true);
+  await submitPreview();
   await chooseStep("보완 요청 보기");
   await preview.getByText(/보완 요청 · 이름과 소속/).waitFor();
   await chooseStep("증빙 제출");
