@@ -93,7 +93,9 @@ try {
   await menu.getByText("교통비 지원 현황").waitFor();
   assert.equal(await menu.locator("figure a").count(), 0);
   assert.equal(
-    await menu.getByRole("link", { name: "카카오톡 문의" }).getAttribute("href"),
+    await menu
+      .getByRole("link", { name: "카카오톡 문의" })
+      .getAttribute("href"),
     "https://open.kakao.com/o/seztCR2i",
   );
   await menu.goto(url + "/login");
@@ -267,6 +269,13 @@ try {
       hasText: title === "학적 증빙" ? "학번 입력됨" : "행사 표지와",
     });
     if (title === "학적 증빙") {
+      const filter = a.getByLabel("검토 목록 필터");
+      await review.getByText(/재학생 인증 · #/).waitFor();
+      await filter.selectOption({ label: "졸업생 인증" });
+      assert.equal(await review.count(), 0);
+      await filter.selectOption({ label: "재학생 인증" });
+      await review.getByText(/재학생 인증 · #/).waitFor();
+      await filter.selectOption({ label: "전체" });
       assert(await review.getByText("승인", { exact: true }).isDisabled());
       await review.getByText("증빙 1", { exact: true }).click();
       await click(a, "닫기");
@@ -341,8 +350,14 @@ try {
   assert.equal(await guide.locator(".step").count(), 3);
   assert.equal(await guide.locator(".receipt-guide").count(), 0);
   assert(!(await guide.locator(".refund-terms").isVisible()));
-  await guide.getByText(/15분 안에/).first().waitFor();
-  assert.equal(await wide.locator('img[src="/kupid-example-masked.png"]').count(), 0);
+  await guide
+    .getByText(/15분 안에/)
+    .first()
+    .waitFor();
+  assert.equal(
+    await wide.locator('img[src="/kupid-example-masked.png"]').count(),
+    0,
+  );
   await click(wide, "재학생");
   await wide.goto(url + "/signup");
   await wide.getByText(/고려대학교 재학생은 @korea/).waitFor();
@@ -380,14 +395,17 @@ try {
   await refresh(a);
   const alumniCard = a
     .locator("section")
-    .filter({ hasText: "졸업생 · 김가상" });
+    .filter({ hasText: /졸업생 인증 · #/ })
+    .filter({ hasText: "김가상" });
+  await a.getByLabel("검토 목록 필터").selectOption({ label: "졸업생 인증" });
   const approveAlumni = alumniCard.getByText("승인", { exact: true });
   await approveAlumni.waitFor();
   assert.equal(await approveAlumni.isDisabled(), true);
   await alumniCard.getByText("증빙 1", { exact: true }).click();
   await click(a, "닫기");
   await approveAlumni.click();
-  await a.getByText(/졸업생 · 김가상/).waitFor({ state: "hidden" });
+  await alumniCard.waitFor({ state: "hidden" });
+  await a.getByLabel("검토 목록 필터").selectOption({ label: "전체" });
   await refresh(wide);
   await click(wide, "계속하기");
   await wide.getByText("후원 조건 확인하기").first().waitFor();

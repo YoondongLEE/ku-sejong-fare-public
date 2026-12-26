@@ -38,10 +38,15 @@ function toggleReview() {
     emit("send", "scanSwitch", { enabled: !server.value.enabled });
 }
 const labels: Record<string, string> = {
-  verify: "학적·졸업",
+  student: "재학생 인증",
+  alumni: "졸업생 인증",
   attendance: "현장",
   request: "영수증",
 };
+const queueLabel = (q: any) =>
+  q.kind === "verify"
+    ? (labels[q.details?.role] ?? "자격 인증")
+    : labels[q.kind];
 const filter = ref("전체"),
   photo = ref(""),
   error = ref("");
@@ -52,7 +57,7 @@ const queue = computed(() =>
       (filter.value === "직접 검토" && !!issue(q)) ||
       (filter.value === "신고"
         ? q.details?.status === "DISPUTED"
-        : labels[q.kind] === filter.value),
+        : queueLabel(q) === filter.value),
   ),
 );
 const isStudent = (q: any) =>
@@ -230,7 +235,7 @@ function resolve(q: any) {
     <AutoReview v-else :m="m" :issues="issues" @refresh="emit('refresh')" />
     <div class="between">
       <h2>검토 목록 {{ queue.length }}건</h2>
-      <select style="width: auto" v-model="filter">
+      <select style="width: auto" aria-label="검토 목록 필터" v-model="filter">
         <option
           v-for="x in ['전체', '직접 검토', ...Object.values(labels), '신고']"
         >
@@ -241,14 +246,13 @@ function resolve(q: any) {
     <p v-if="!queue.length">대기 중인 건이 없습니다.</p>
     <section v-for="q in queue" :key="q.created + q.ref + q.id">
       <div class="between">
-        <b>{{ labels[q.kind] }} · #{{ q.id || q.ref.slice(0, 6) }}</b
+        <b>{{ queueLabel(q) }} · #{{ q.id || q.ref.slice(0, 6) }}</b
         ><small
           >{{ Math.floor((Date.now() - Date.parse(q.created)) / 60000) }}분
           경과</small
         >
       </div>
       <p v-if="q.kind === 'verify'">
-        {{ q.details.role === "student" ? "재학생" : "졸업생" }} ·
         {{ q.details.name }} · {{ q.details.department }} ·
         {{
           q.details.role === "alumni"
@@ -357,7 +361,11 @@ function resolve(q: any) {
               placeholder="학번 10자리"
               v-model="printed[q.files[0]]"
             />
-            <small
+            <small v-if="q.details.idMatched === false"
+              >증빙에서 직접 확인한 학번을 입력하세요. 신청 정보와 다르면 보완을
+              요청하세요.</small
+            >
+            <small v-else
               >학번이 일치하면 즉시 승인됩니다. 학번이나 과정이 보이지 않으면
               보완을 요청합니다.</small
             >

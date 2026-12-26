@@ -86,6 +86,15 @@ function submit() {
       agreedVersion.value !== props.m.refundTerms?.version)
   )
     return;
+  if (
+    props.view === "verify" &&
+    !alumni &&
+    !demo &&
+    !confirm(
+      `입력한 이름과 학번이 KUPID 화면과 일치하나요?\n\n${info.value.name.trim()} · ${info.value.number}\n\n수정하려면 취소를 눌러 주세요.`,
+    )
+  )
+    return;
   const consent = vision.value && !demo ? { vision: "vision-v1" } : {};
   const files = demo
     ? []

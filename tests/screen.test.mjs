@@ -1013,3 +1013,39 @@ test("워터마크 보정 후에도 모든 이름 칸과 보정 본문을 대조
   assert.ok(verify({}, "홍길동수\n경영학과").issue);
   assert.ok(verify({ row: [row[0], portalRead("성명 홍길동수")] }).issue);
 });
+
+test("모바일 이름 영역 오독은 두 모델의 두 범위와 본문이 모두 일치할 때만 보정합니다", () => {
+  const text = portal.replace("4학기", "2학년");
+  const row = portalRead(text),
+    pair = [portalRead("홍길동"), portalRead("홍길동")];
+  const check = (patch = {}, best = row, variant = row) =>
+    screen(student, [
+      {
+        ...row,
+        variants: [row, variant],
+        academicBest: best,
+        portal: {
+          desktop: false,
+          grade: "2학년",
+          name: portalRead("홍기준"),
+          nameCell: pair,
+          nameWide: pair,
+          digits: portalRead("2016123456"),
+          original: portalRead("2016123456"),
+          status: portalRead("재학"),
+          ...patch,
+        },
+      },
+    ]);
+  assert.deepEqual(check(), { issue: "", checkNumber: "2016123456" });
+  assert.match(check({ nameWide: undefined }).issue, /이름 칸과 본문 대조/);
+  assert.ok(check({ nameCell: [pair[0], portalRead("홍기준")] }).issue);
+  assert.ok(check({ name: portalRead("홍길동수") }).issue);
+  assert.ok(check({ original: portalRead("2016123457") }).issue);
+  assert.ok(check({}, portalRead(text.replace("홍길동", "미확인"))).issue);
+  assert.ok(check({}, row, portalRead(text.replace("홍길동", "홍길순"))).issue);
+  assert.ok(
+    check({}, row, portalRead(text.replace("학사과정", "대학원 석사과정")))
+      .issue,
+  );
+});

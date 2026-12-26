@@ -581,13 +581,24 @@ function gradeRecord(
             return cell?.s === name && minimumScore(cell) >= agreedNameMinimum;
           }),
         )));
+  // A sparse OCR row may substitute multiple syllables. In that case
+  // require both models on both crops and on the full profile above the
+  // same student number. Never accept a prefix or resolve conflicting names.
+  const repeatedName =
+    !p.desktop &&
+    cellPairs.length === 2 &&
+    dualPage &&
+    !conflictingProfile &&
+    id.s === original.s &&
+    minimumScore(id) >= minimum;
   if (
     person.s !== name &&
     !joinedGender &&
     !(
       confirmedCell &&
       person.s.length === name.length &&
-      [...person.s].filter((c, i) => c !== name[i]).length === 1
+      ([...person.s].filter((c, i) => c !== name[i]).length === 1 ||
+        repeatedName)
     )
   )
     return issue(
@@ -600,7 +611,9 @@ function gradeRecord(
               ? "기본정보 이름 줄"
               : !cellPair
                 ? "이름 칸 재판독"
-                : "이름 길이"),
+                : person.s.length !== name.length
+                  ? "이름 길이"
+                  : "이름 칸과 본문 대조"),
     );
   let deptScore = -1,
     degreeScore = -1,
