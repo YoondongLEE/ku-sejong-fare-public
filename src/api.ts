@@ -111,6 +111,18 @@ export async function api(op: string, b: Record<string, unknown> = {}) {
     throw Error(
       "증빙 업로드와 열람이 일시 중지되었습니다. 운영자 승인 후 재개됩니다.",
     );
+  if (
+    res.status === 422 &&
+    op === "review" &&
+    b.kind === "verify" &&
+    b.approve === true &&
+    b.kupidReviewed === true &&
+    typeof b.checkNumber === "string" &&
+    /^(19|20)\d{8}$/.test(b.checkNumber)
+  )
+    throw Error(
+      "신청자가 입력한 학번과 대조에 실패했습니다. 증빙에 적힌 학번을 확인한 뒤에도 다르면 보완을 요청하세요.",
+    );
   if (!res.ok)
     throw Error(
       (

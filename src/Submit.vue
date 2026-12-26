@@ -145,6 +145,7 @@ function submit() {
             ? {}
             : { number: info.value.number, proof: "kupid" }),
         },
+        ...(proof.value === "kupid" ? { numberNotice: "review-v1" } : {}),
         ...consent,
         files,
       },
@@ -322,8 +323,14 @@ function submit() {
           pattern="(19|20)[0-9]{8}"
           maxlength="10"
           placeholder="학번 10자리"
+          aria-describedby="number-notice"
           v-model="info.number"
-      /></label>
+        />
+      </label>
+      <small v-if="proof === 'kupid'" id="number-notice">
+        입력한 학번은 심사 중에만 암호화해 보관하며, 관리자가 증빙과 함께
+        확인합니다.
+      </small>
       <small
         >이미지 한 장을 제출합니다.
         <span class="keep">JPG, PNG, WebP · 최대 12MB</span></small

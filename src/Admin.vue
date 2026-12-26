@@ -13,7 +13,7 @@ const issue = (q: any) =>
     .find(Boolean) ||
   issues.value.get([q.kind, q.ref, q.created, q.id].join("/"));
 import Quota from "./Quota.vue";
-import { ref, computed } from "vue";
+import { ref, computed, watch } from "vue";
 import { demo, api } from "./api";
 const props = defineProps<{ m: any }>();
 const emit = defineEmits(["send", "refresh"]);
@@ -123,13 +123,39 @@ function review(q: any, approve: boolean) {
     ...(kupidApproval ? { kupidReviewed: true, checkNumber } : {}),
   });
 }
-async function inspect(obj: string) {
+const numberNote = ref("");
+let inspection = 0;
+function closeProof() {
+  inspection++;
+  selectedFile.value = photo.value = error.value = numberNote.value = "";
+}
+watch(queue, () => {
+  if (
+    selectedFile.value &&
+    !queue.value.some((q: any) => q.files?.includes(selectedFile.value))
+  )
+    closeProof();
+});
+async function inspect(q: any, obj: string) {
+  closeProof();
+  const current = inspection;
+  const showSubmittedNumber =
+    usesNumber(q) && !needsNewProof(q) && q.details.known;
   try {
-    const result = await api("file", { obj });
+    const result = await api("file", { obj, showSubmittedNumber });
+    if (inspection !== current) return;
     selectedFile.value = obj;
+    if (showSubmittedNumber) {
+      numberNote.value = result.submittedNumber
+        ? "신청자가 입력한 학번 · " + result.submittedNumber
+        : result.numberUnavailable
+          ? "입력 학번을 불러오지 못했습니다. 증빙을 다시 열어 주세요."
+          : "이 신청은 입력 학번을 따로 보관하지 않아 일치 여부만 확인할 수 있습니다.";
+    }
     photo.value = demo ? "demo" : result.image;
     if (demo) viewed.value.add(obj);
   } catch (e) {
+    if (inspection !== current) return;
     error.value = e instanceof Error ? e.message : "파일을 열 수 없습니다.";
   } finally {
     emit("refresh");
@@ -324,7 +350,7 @@ function resolve(q: any) {
         <button
           v-for="(o, i) in q.files"
           :disabled="m.quotaLocked"
-          @click="inspect(o)"
+          @click="inspect(q, o)"
         >
           증빙 {{ Number(i) + 1 }}{{ viewed.has(o) ? " · 열람함" : "" }}
         </button>
@@ -393,8 +419,11 @@ function resolve(q: any) {
         </div>
       </template>
     </section>
-    <div v-if="photo || error" class="overlay" @click="photo = error = ''">
+    <div v-if="photo || error" class="overlay" @click="closeProof">
       <section>
+        <p v-if="photo && numberNote" class="note" @click.stop>
+          {{ numberNote }}
+        </p>
         <img
           v-if="photo && photo !== 'demo'"
           :key="selectedFile"
@@ -402,7 +431,7 @@ function resolve(q: any) {
           alt="심사 증빙"
           @load="viewed.add(selectedFile)"
           @error="
-            photo = '';
+            closeProof();
             error = '증빙을 표시할 수 없습니다. 다시 열어 주시기 바랍니다.';
           "
         />

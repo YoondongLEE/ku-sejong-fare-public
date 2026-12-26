@@ -1,5 +1,11 @@
 import { Buffer } from "node:buffer";
-import { handle, protect, decode } from "../supabase/functions/fare/handler.ts";
+import {
+  handle,
+  protect,
+  decode,
+  redactQueue,
+  submittedNumber,
+} from "../supabase/functions/fare/handler.ts";
 import { hints } from "../supabase/functions/fare/ocr.ts";
 import jpeg from "npm:jpeg-js@0.4.4";
 import assert from "node:assert/strict";
@@ -42,6 +48,53 @@ Deno.test("계좌 암호화 왕복 · 임의 nonce", async () => {
   const a = await protect("가상은행 DEMO");
   assert.notEqual(a, await protect("가상은행 DEMO"));
   assert.equal(await protect(a, true), "가상은행 DEMO");
+});
+Deno.test("신청 학번은 해당 심사 증빙에만 연결하고 목록에서 제거", async () => {
+  Deno.env.set(
+    "ACCOUNT_KEY",
+    btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))),
+  );
+  const obj = crypto.randomUUID(),
+    number = "2026123456";
+  const numberCipher = await protect(number, false, "kupid:" + obj);
+  const details = {
+    proof: "kupid",
+    role: "student",
+    known: true,
+    numberCipher,
+  };
+  const row = { kind: "verify", files: [obj], details };
+  const admin = { role: "admin", queue: [row] };
+  assert.equal(await submittedNumber(admin, obj), number);
+  assert.equal(
+    await submittedNumber({ ...admin, role: "student" }, obj),
+    undefined,
+  );
+  assert.equal(
+    await submittedNumber({ ...admin, ended: true }, obj),
+    undefined,
+  );
+  assert.equal(await submittedNumber(admin, "other"), undefined);
+  await assert.rejects(protect(numberCipher, true));
+  await assert.rejects(
+    submittedNumber(
+      { ...admin, queue: [{ ...row, files: ["other"] }] },
+      "other",
+    ),
+  );
+  for (const change of [
+    { kind: "request" },
+    { details: { ...details, proof: "certificate" } },
+    { details: { ...details, numberCipher: undefined } },
+  ])
+    assert.equal(
+      await submittedNumber({ ...admin, queue: [{ ...row, ...change }] }, obj),
+      undefined,
+    );
+  details.role = "alumni";
+  assert.equal(await submittedNumber(admin, obj), number);
+  const list = JSON.stringify(redactQueue(admin));
+  assert(!list.includes(numberCipher) && !list.includes(number));
 });
 Deno.test("JPEG 재인코딩과 수동 심사 전환", async () => {
   const data = jpeg.encode(

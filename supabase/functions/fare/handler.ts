@@ -34,7 +34,7 @@ async function mac(text: string) {
     new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(text))),
   );
 }
-export async function protect(value: string, decrypt = false) {
+export async function protect(value: string, decrypt = false, context = "") {
   const key = await crypto.subtle.importKey(
     "raw",
     bytes(env("ACCOUNT_KEY")),
@@ -46,7 +46,7 @@ export async function protect(value: string, decrypt = false) {
     const [iv, cipher] = value.split(".");
     return new TextDecoder().decode(
       await crypto.subtle.decrypt(
-        { name: "AES-GCM", iv: bytes(iv) },
+        { name: "AES-GCM", iv: bytes(iv), additionalData: enc.encode(context) },
         key,
         bytes(cipher),
       ),
@@ -59,13 +59,38 @@ export async function protect(value: string, decrypt = false) {
     base64(
       new Uint8Array(
         await crypto.subtle.encrypt(
-          { name: "AES-GCM", iv },
+          { name: "AES-GCM", iv, additionalData: enc.encode(context) },
           key,
           enc.encode(value),
         ),
       ),
     )
   );
+}
+// Only the admin's explicit file view may return the input for this exact proof.
+// Keep both the number and its ciphertext out of list responses.
+export function redactQueue(data: Body) {
+  for (const row of data.queue ?? []) {
+    if (row.details) delete row.details.numberCipher;
+  }
+  return data;
+}
+export async function submittedNumber(data: Body, obj: string) {
+  if (data.role !== "admin" || data.ended) return undefined;
+  const row = data.queue?.find(
+    (item: Body) =>
+      item.kind === "verify" &&
+      item.files?.length === 1 &&
+      item.files[0] === obj &&
+      item.details?.proof === "kupid" &&
+      item.details.known === true &&
+      ["student", "alumni"].includes(item.details.role),
+  );
+  const cipher = row?.details.numberCipher;
+  if (!row || !cipher) return undefined;
+  const value = await protect(cipher, true, "kupid:" + obj);
+  if (!/^(19|20)\d{8}$/.test(value)) throw Error("422");
+  return value;
 }
 const jwks = createRemoteJWKSet(
   new URL(
@@ -394,7 +419,7 @@ export async function handle(req: Request) {
           reportAuthUsers(data, who),
         ]);
       }
-      return reply(data);
+      return reply(redactQueue(data));
     }
     if (
       req.method !== "POST" ||
@@ -498,7 +523,18 @@ export async function handle(req: Request) {
       const allowed = await call("file", { obj, key });
       if (typeof allowed !== "string" || allowed !== obj) throw Error("503");
       const file = await storage(allowed, "GET");
+      let number;
+      let numberUnavailable = false;
+      if (admin && input.showSubmittedNumber === true) {
+        try {
+          number = await submittedNumber(await call("me", {}), allowed);
+        } catch {
+          numberUnavailable = true;
+        }
+      }
       return reply({
+        submittedNumber: number,
+        numberUnavailable: numberUnavailable || undefined,
         image:
           "data:image/jpeg;base64," +
           base64(new Uint8Array(await file.arrayBuffer())),
@@ -574,6 +610,19 @@ export async function handle(req: Request) {
           ),
         })),
       );
+      // Only new forms that disclose temporary number storage opt into it.
+      // verifications.details is cleared on decision or expiry.
+      if (
+        op === "verify" &&
+        b.details.proof === "kupid" &&
+        input.numberNotice === "review-v1"
+      ) {
+        b.details.numberCipher = await protect(
+          input.details.number,
+          false,
+          "kupid:" + items[0].obj,
+        );
+      }
       phase = "batch";
       const result = await call("batch", { items });
       if (result?.admitted !== true) throw Error("503");

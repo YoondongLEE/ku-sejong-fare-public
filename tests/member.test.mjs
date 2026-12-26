@@ -43,7 +43,12 @@ test("KUPID 학번 불일치, 미판독, 중복 및 정상 승인 분리", async
       await call(id, "batch", { items: [{ obj, digest: id, size: 60000 }] });
       await call(id, "verify", {
         files: [obj],
-        details: { name: "홍길동", department: "경영학과", proof: "kupid" },
+        details: {
+          name: "홍길동",
+          department: "경영학과",
+          proof: "kupid",
+          numberCipher: "encrypted-" + i,
+        },
         member: i === 4 ? "m3" : "m" + i,
       });
       const task = await job("take");
@@ -61,6 +66,38 @@ test("KUPID 학번 불일치, 미판독, 중복 및 정상 승인 분리", async
       assert.equal(row.status, expected ? "REVIEW" : "APPROVED");
       if (expected) assert.match(row.issue, expected);
       if (i === 1) assert.equal(row.matched, false);
+    }
+    for (const i of [1, 2]) {
+      const pending = (await call("op", "me")).queue.find(
+        (item) => item.details?.numberCipher === "encrypted-" + i,
+      );
+      const review = {
+        kind: "verify",
+        ref: pending.ref,
+        created: pending.created,
+        kupid_reviewed: true,
+        approve: true,
+      };
+      await assert.rejects(
+        call("op", "review", { ...review, check_member: "other" }),
+        /422/,
+      );
+      await call(
+        "op",
+        "review",
+        i === 1
+          ? { ...review, check_member: "m1" }
+          : { ...review, approve: false, reason: "학번 확인" },
+      );
+    }
+    for (const i of [1, 2, 3]) {
+      const result = await q(
+        "select status,details,member from fare.verifications where owner=$1",
+        ["student" + i],
+      );
+      assert.equal(result.status, i === 2 ? "NEEDS_CHANGES" : "APPROVED");
+      assert.equal(result.details, null);
+      assert.equal(result.member, null);
     }
     for (const [i, proof, submitted, readBack, expect] of [
       [1, true, "alum1", "alum1", "APPROVED"],

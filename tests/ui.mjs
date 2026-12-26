@@ -277,7 +277,22 @@ try {
       await review.getByText(/재학생 인증 · #/).waitFor();
       await filter.selectOption({ label: "전체" });
       assert(await review.getByText("승인", { exact: true }).isDisabled());
+      await a.route("**/api", async (route) => {
+        const body = route.request().postDataJSON();
+        if (body.op === "file" && body.b.showSubmittedNumber)
+          return route.fulfill({ json: { submittedNumber: "2026123456" } });
+        return route.continue();
+      });
       await review.getByText("증빙 1", { exact: true }).click();
+      await a.getByText("신청자가 입력한 학번 · 2026123456").waitFor();
+      await click(a, "닫기");
+      assert.equal(
+        await a.getByText("신청자가 입력한 학번 · 2026123456").count(),
+        0,
+      );
+      await a.unroute("**/api");
+      await review.getByText(/증빙 1/).click();
+      await a.getByText(/입력 학번을 따로 보관하지 않아/).waitFor();
       await click(a, "닫기");
       const number = review.getByLabel(/증빙에 표시된 학번/);
       await number.fill("202612345");
