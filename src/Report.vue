@@ -72,7 +72,7 @@ function download() {
 <style scoped>
 dl > div {
   padding: 9px 0;
-  border-bottom: 1px solid #eee;
+  border-bottom: 1px solid var(--line);
 }
 dd {
   font-weight: 700;

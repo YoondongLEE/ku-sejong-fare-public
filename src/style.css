@@ -1,12 +1,10 @@
 @import "tailwindcss";
 :root {
   --ku: #790019;
-  --ink: #251f1d;
-  --muted: #69605c;
+  --ink: #000;
   --paper: #fcfaf5;
-  --line: #ded7c9;
-  --gold: #b18b50;
-  --pink: #f7ede8;
+  --line: color-mix(in srgb, var(--ink) 16%, transparent);
+  --control-line: color-mix(in srgb, var(--ink) 48%, transparent);
   --serif: "Nanum Myeongjo", "AppleMyungjo", "Batang", serif;
   font-family: "Pretendard Variable", sans-serif;
   color: var(--ink);
@@ -64,13 +62,13 @@ button,
 .btn,
 .upload {
   cursor: pointer;
-  border: 1px solid #cfc5b8;
+  border: 1px solid var(--control-line);
   border-radius: 4px;
   padding: 10px 16px;
   min-height: 46px;
   font-weight: 650;
   font-size: 15px;
-  background: #fffefa;
+  background: var(--paper);
   transition:
     color 0.18s,
     background-color 0.18s,
@@ -78,12 +76,12 @@ button,
 }
 .primary {
   background: var(--ku);
-  color: #fffbf2;
+  color: var(--paper);
   border-color: var(--ku);
 }
 :focus-visible,
 .upload:focus-within {
-  outline: 3px solid #b37437;
+  outline: 3px solid var(--ku);
   outline-offset: 3px;
 }
 button:disabled {
@@ -92,7 +90,7 @@ button:disabled {
 }
 p,
 small {
-  color: var(--muted);
+  color: var(--ink);
   font-size: 14px;
   line-height: 1.7;
 }
@@ -245,7 +243,7 @@ nav svg {
   height: auto;
 }
 figcaption {
-  color: var(--muted);
+  color: var(--ink);
   font-size: 13px;
   font-weight: 520;
   margin-bottom: -8px;
@@ -271,7 +269,7 @@ dialog {
   overflow: auto;
 }
 dialog::backdrop {
-  background: #170a0aec;
+  background: color-mix(in srgb, var(--ink) 92%, transparent);
 }
 dialog img {
   width: min(1280px, 96vw);
@@ -280,7 +278,7 @@ dialog img {
   object-fit: contain;
 }
 dialog button {
-  color: #fff;
+  color: var(--paper);
   background: none;
   border: 0;
   margin-left: auto;
@@ -301,7 +299,7 @@ body:has(dialog[open]) {
 .status {
   font-size: 14px;
   font-weight: 520;
-  color: var(--muted);
+  color: var(--ink);
   gap: 14px;
 }
 .status span {
@@ -318,7 +316,7 @@ body:has(dialog[open]) {
 .status span:after {
   content: "";
   height: 11px;
-  border-left: 1px solid #b5a898;
+  border-left: 1px solid var(--control-line);
   margin-left: 5px;
 }
 .invitation h1 {
@@ -333,7 +331,7 @@ body:has(dialog[open]) {
 }
 .intro {
   font-size: clamp(15px, 1.26vw, 17px);
-  color: #534b46;
+  color: var(--ink);
   letter-spacing: -0.034em;
 }
 .schedule {
@@ -350,7 +348,7 @@ body:has(dialog[open]) {
   gap: 8px;
 }
 .schedule dt {
-  color: var(--muted);
+  color: var(--ink);
   font-weight: 500;
 }
 .schedule dd {
@@ -439,7 +437,7 @@ body:has(dialog[open]) {
 }
 .stats dt {
   font-size: 14px;
-  color: var(--muted);
+  color: var(--ink);
   font-weight: 530;
 }
 .stats dd {
@@ -494,7 +492,7 @@ details[open] {
 }
 footer {
   text-align: center;
-  color: var(--muted);
+  color: var(--ink);
   font-size: 13px;
   margin-top: 36px;
 }
@@ -539,27 +537,24 @@ section {
   padding: 26px;
   border: 1px solid var(--line);
   border-radius: 4px;
-  background: #fffefa;
+  background: var(--paper);
 }
 section p {
   font-size: 16px;
-  color: #544e48;
+  color: var(--ink);
 }
 section h2:not(:first-child) {
   margin-top: 8px;
 }
 .note {
-  border-left: 2px solid var(--gold);
+  border-left: 2px solid var(--ku);
   padding: 13px 16px;
-  background: #f5efe4;
-  color: #614b33;
+  color: var(--ink);
   font-size: 15px;
 }
 .note.between {
   margin-bottom: 15px;
   color: var(--ku);
-  background: var(--pink);
-  border-color: var(--ku);
 }
 label {
   font-weight: 620;
@@ -571,8 +566,8 @@ select {
   width: 100%;
   min-width: 0;
   min-height: 48px;
-  border: 1px solid #d6ccbe;
-  background: white;
+  border: 1px solid var(--control-line);
+  background: var(--paper);
   padding: 10px 12px;
   border-radius: 3px;
   font-weight: 460;
@@ -593,7 +588,7 @@ input[type="checkbox"] {
   height: 20px;
 }
 .upload {
-  border: 1px dashed #bda790;
+  border: 1px dashed var(--control-line);
   background: var(--paper);
   color: var(--ku);
   min-height: 90px;
@@ -601,7 +596,7 @@ input[type="checkbox"] {
 .overlay {
   position: fixed;
   inset: 0;
-  background: #25161b85;
+  background: color-mix(in srgb, var(--ink) 52%, transparent);
   display: grid;
   place-items: center;
   z-index: 30;
@@ -616,14 +611,13 @@ input[type="checkbox"] {
   button:enabled:hover:not(.poster),
   .btn:hover,
   .upload:hover {
-    background-color: #f5ebde;
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
   button.primary:enabled:hover,
   .btn.primary:hover {
-    background: #590012;
-  }
-  .actions button:not(.primary):hover {
-    background: #f5e9e7;
+    background: var(--ink);
+    border-color: var(--ink);
   }
   nav a:hover,
   footer a:hover,
@@ -707,7 +701,7 @@ input[type="checkbox"] {
     gap: 4px;
     border: 0;
     font-size: 12px;
-    color: var(--muted);
+    color: var(--ink);
   }
   nav svg {
     display: block;

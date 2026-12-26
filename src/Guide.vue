@@ -184,7 +184,7 @@ const action = computed(() => {
   gap: 8px;
 }
 dt {
-  color: var(--muted);
+  color: var(--ink);
 }
 dd {
   font-weight: 600;
@@ -230,7 +230,7 @@ h2 span {
 }
 .guide-help p {
   font-size: 14px;
-  color: var(--muted);
+  color: var(--ink);
 }
 @media (max-width: 480px) {
   .guide-dates {

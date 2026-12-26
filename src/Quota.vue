@@ -134,13 +134,15 @@ function approve(q: Metric) {
 .meter {
   display: grid;
   gap: 7px;
-  --fill: #26765d;
+  --fill: var(--ink);
 }
-.warn {
-  --fill: #ab6504;
-}
+.warn,
 .high {
   --fill: var(--ku);
+}
+.high .bar {
+  outline: 1px solid var(--ku);
+  outline-offset: 2px;
 }
 .meter b:last-child {
   color: var(--fill);
@@ -148,7 +150,7 @@ function approve(q: Metric) {
 }
 .bar {
   position: relative;
-  background: #eee9ea;
+  background: var(--line);
   border-radius: 6px;
   height: 9px;
 }
@@ -162,7 +164,7 @@ function approve(q: Metric) {
   width: 2px;
   top: -2px;
   bottom: -2px;
-  background: #372932;
+  background: var(--ink);
 }
 small {
   font-size: 13px;

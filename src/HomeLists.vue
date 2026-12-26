@@ -121,19 +121,16 @@ h3 {
   font-size: 18px;
 }
 .list-count {
-  padding: 2px 9px;
+  padding: 1px 8px;
+  border: 1px solid currentColor;
   border-radius: 999px;
-  background: var(--pink);
   font-size: 14px;
   font-weight: 650;
   white-space: nowrap;
 }
-.completed .list-count {
-  background: #e6efe8;
-}
 .completed h3,
 .toggle-completed {
-  color: #33634e;
+  color: var(--ink);
 }
 .completed .between {
   position: relative;
@@ -152,14 +149,14 @@ li {
   padding: 10px 0;
   font-size: 15px;
   font-weight: 550;
-  border-bottom: 1px solid #ebe5da;
+  border-bottom: 1px solid var(--line);
 }
 .methods,
 .number,
 .more {
   font-size: 14px;
   font-weight: 500;
-  color: var(--muted);
+  color: var(--ink);
 }
 .number,
 b {
@@ -172,9 +169,6 @@ button {
   background: transparent;
   padding: 0;
   gap: 5px;
-}
-button:hover {
-  text-decoration: underline;
 }
 .sponsor {
   color: var(--ku);

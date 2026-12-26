@@ -54,6 +54,22 @@ try {
       name: /지원 완료 (펼치기|접기)/,
     });
     assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+    for (const item of [
+      completed.getByRole("heading"),
+      completed.locator(".list-count"),
+      toggle,
+    ]) {
+      assert.equal(
+        await item.evaluate((el) => getComputedStyle(el).color),
+        "rgb(0, 0, 0)",
+      );
+    }
+    assert.equal(
+      await waiting
+        .getByRole("heading")
+        .evaluate((el) => getComputedStyle(el).color),
+      "rgb(121, 0, 25)",
+    );
     const first = await waiting.boundingBox(),
       second = await completed.boundingBox();
     assert(
