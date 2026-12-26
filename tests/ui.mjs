@@ -42,10 +42,49 @@ try {
     await p.keyboard.press("Escape");
     await enlarged.waitFor({ state: "hidden" });
     await p.screenshot({ path: "/tmp/ku" + width + ".png" });
+    const lists = p.locator(".ledger + .home-lists");
+    const waiting = lists.getByRole("region", { name: "매칭 대기" });
+    const completed = lists.getByRole("region", { name: "지원 완료" });
+    assert.equal(await waiting.getByRole("listitem").count(), 5);
+    assert.equal(await completed.getByRole("listitem").count(), 5);
+    assert.match(await waiting.innerText(), /#096/);
+    assert.match(await completed.innerText(), /#084/);
+    const first = await waiting.boundingBox(),
+      second = await completed.boundingBox();
+    assert(
+      width < 780 ? first.y + first.height <= second.y : first.y === second.y,
+    );
+    await lists.screenshot({ path: "/tmp/ku-lists-" + width + ".png" });
+    await waiting.getByRole("button", { name: "매칭 대기 더 보기" }).click();
+    assert.equal(await waiting.getByRole("listitem").count(), 10);
+    assert.equal(await completed.getByRole("listitem").count(), 5);
     assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth));
     return p;
   }
   const [s, a, d, wide] = await Promise.all([360, 390, 430, 1200].map(page));
+  // A signed-in home also gets the public lists, without exposing reservation controls to students.
+  const home = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  home.setDefaultTimeout(8000);
+  await home.addInitScript(() => (sessionStorage.actor = "s1"));
+  await home.route("**/api", async (route) => {
+    const response = await route.fetch();
+    const json = await response.json();
+    delete json.publicLists;
+    json.intake = json.booking = false;
+    await route.fulfill({ response, json });
+  });
+  await home.goto(url);
+  await home.getByText("사전등록 중", { exact: true }).waitFor();
+  assert.equal(await home.locator(".home-lists").count(), 0);
+  await home.unroute("**/api");
+  await home.evaluate(() =>
+    document.dispatchEvent(new Event("visibilitychange")),
+  );
+  await home.getByRole("region", { name: "매칭 대기" }).waitFor();
+  await home.reload();
+  await home.getByRole("region", { name: "지원 완료" }).waitFor();
+  assert.equal(await home.locator(".home-lists .sponsor").count(), 0);
+  await home.close();
   async function checkKupidExample(page) {
     await page.getByText(/얼굴 사진은 가리셔도 무방합니다/).waitFor();
     const open = page.getByRole("button", { name: "학적정보 예시 크게 보기" });
@@ -335,7 +374,7 @@ try {
     await refresh(s);
     await click(s, "계속하기");
   }
-  await s.getByText("이동 방향").waitFor();
+  await s.getByRole("heading", { name: "이동 방향" }).waitFor();
   await wide.goto(url + "/admin");
   await wide.locator('a[href="/login?next=admin"]').click();
   await wide.getByText("관리자 로그인", { exact: true }).first().waitFor();
@@ -450,7 +489,7 @@ try {
   await click(a, "85%까지 추가 사용 승인");
   await a.getByText("자동 차단 켜짐", { exact: true }).waitFor();
   await refresh(s);
-  await s.getByText("이동 방향").waitFor();
+  await s.getByRole("heading", { name: "이동 방향" }).waitFor();
   console.log("R2 lock, refresh and owner approval OK");
 } finally {
   await browser.close();

@@ -1,0 +1,165 @@
+<script setup lang="ts">
+import { reactive } from "vue";
+import {
+  ArrowRight,
+  ChevronDown,
+  ChevronUp,
+  CircleCheck,
+  Clock3,
+} from "lucide-vue-next";
+
+type Entry = { id: number; direction: string; methods: string; amount: number };
+const groups = [
+  {
+    key: "waiting",
+    title: "매칭 대기",
+    icon: Clock3,
+    empty: "매칭을 기다리는 신청이 없습니다.",
+  },
+  {
+    key: "completed",
+    title: "지원 완료",
+    icon: CircleCheck,
+    empty: "아직 수령을 확인한 신청이 없습니다.",
+  },
+] as const;
+defineProps<{
+  lists: Record<(typeof groups)[number]["key"], Entry[]>;
+  canSponsor: boolean;
+}>();
+defineEmits(["sponsor"]);
+const size = 5;
+const visible = reactive({ waiting: size, completed: size });
+</script>
+
+<template>
+  <div class="home-lists">
+    <div
+      v-for="{ key, title, icon, empty } in groups"
+      :key="key"
+      role="region"
+      :aria-labelledby="'list-' + key"
+      :class="key"
+    >
+      <div class="between">
+        <h3 :id="'list-' + key">
+          <component :is="icon" :size="19" />{{ title }}
+        </h3>
+        <button
+          v-if="key === 'waiting' && canSponsor && lists[key].length"
+          class="sponsor"
+          @click="$emit('sponsor')"
+        >
+          후원하기 <ArrowRight :size="16" />
+        </button>
+      </div>
+      <p v-if="!lists[key].length">{{ empty }}</p>
+      <ul v-else>
+        <li v-for="row in lists[key].slice(0, visible[key])" :key="row.id">
+          <span class="number">#{{ String(row.id).padStart(3, "0") }}</span>
+          <span>{{ row.direction }}</span>
+          <span class="methods">{{ row.methods }}</span>
+          <b>{{ row.amount.toLocaleString("ko-KR") }}원</b>
+        </li>
+      </ul>
+      <button
+        v-if="visible[key] < lists[key].length"
+        class="more"
+        :aria-label="title + ' 더 보기'"
+        @click="visible[key] += size"
+      >
+        더 보기 <ChevronDown :size="16" />
+      </button>
+      <button
+        v-else-if="visible[key] > size"
+        class="more"
+        :aria-label="title + ' 접기'"
+        @click="visible[key] = size"
+      >
+        접기 <ChevronUp :size="16" />
+      </button>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.home-lists {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7%;
+  padding: 22px 0;
+  border-bottom: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.between {
+  min-height: 44px;
+  border-bottom: 1px solid var(--line);
+}
+h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 18px;
+}
+.completed h3 {
+  color: #33634e;
+}
+li {
+  display: grid;
+  grid-template-columns: minmax(4ch, auto) 3.3em 1fr auto;
+  gap: clamp(8px, 1.3vw, 18px);
+  align-items: center;
+  min-height: 49px;
+  padding: 10px 0;
+  font-size: 15px;
+  font-weight: 550;
+  border-bottom: 1px solid #ebe5da;
+}
+.methods,
+.number,
+.more {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.number,
+b {
+  white-space: nowrap;
+}
+button {
+  font-size: 14px;
+  min-height: 44px;
+  border: none;
+  background: transparent;
+  padding: 0;
+  gap: 5px;
+}
+button:hover {
+  text-decoration: underline;
+}
+.sponsor {
+  color: var(--ku);
+}
+.more {
+  width: 100%;
+}
+p {
+  text-align: center;
+  padding: 26px 0;
+}
+@media (max-width: 780px) {
+  .home-lists {
+    grid-template-columns: 1fr;
+    gap: 16px;
+    padding: 14px 0;
+  }
+  li {
+    font-size: 14px;
+  }
+  .number,
+  .methods {
+    font-size: 13px;
+  }
+}
+</style>

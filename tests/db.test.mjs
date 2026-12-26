@@ -66,6 +66,39 @@ test("공개 인증 수에는 승인된 재학생과 졸업생만 포함", async
     assert.equal(data.stats, undefined);
   }
 });
+test("홈 목록은 개시 후에만 매칭 대기와 수령 확인 건의 공개 항목을 제공", async () => {
+  const data = await summary();
+  const { waiting, completed } = data.publicLists;
+  assert.equal(waiting.length, data.waiting);
+  assert.equal(completed.length, data.count);
+  assert.equal(
+    completed.reduce((sum, row) => sum + row.amount, 0),
+    data.total,
+  );
+  assert.deepEqual(waiting[0], {
+    id: 96,
+    direction: "귀가",
+    methods: "버스",
+    amount: 8000,
+  });
+  assert.equal(completed[0].id, 84);
+  for (const row of [...waiting, ...completed]) {
+    assert.deepEqual(Object.keys(row).sort(), [
+      "amount",
+      "direction",
+      "id",
+      "methods",
+    ]);
+    assert.match(row.methods, /^(버스|기차|지하철|택시)$/);
+  }
+  assert.equal((await call("s1", "me")).publicLists, undefined);
+  try {
+    await db.query("update fare.events set starts=now()+interval '1 hour'");
+    assert.equal((await summary()).publicLists, undefined);
+  } finally {
+    await db.query("update fare.events set starts=now()-interval '1 day'");
+  }
+});
 test("보완, 원본 차단, 삭제 실패와 재시도, 현장 승인", async () => {
   const submit = async () =>
     call("s2", "verify", {
@@ -162,6 +195,7 @@ test("열람 후 잠금, 타인 차단, 송금 미집계, 수령 1회", async ()
   const start = await summary();
   await call("d1", "reserve", { ...acceptance, id: 87 });
   const row = (await call("d1", "me")).rows[0];
+  assert(!(await summary()).publicLists.waiting.some((x) => x.id === 87));
   await call("test87", "consent", row);
   await assert.rejects(call("d2", "reveal", row));
   assert((await call("d1", "reveal", row)).cipher);
@@ -171,12 +205,17 @@ test("열람 후 잠금, 타인 차단, 송금 미집계, 수령 1회", async ()
   await call("d1", "sent", row);
   await assert.rejects(call("d1", "reveal", row));
   assert.equal((await summary()).total, start.total);
+  assert(!(await summary()).publicLists.completed.some((x) => x.id === 87));
   await call("test87", "dispute", row);
   await assert.rejects(call("d2", "reserve", { ...acceptance, id: 87 }));
   const key = uuid();
   await call("test87", "receive", { ...row, key });
   await call("test87", "receive", { ...row, key });
   assert.equal((await summary()).total, start.total + row.amount);
+  assert.equal(
+    (await summary()).publicLists.completed.filter((x) => x.id === 87).length,
+    1,
+  );
   assert.equal(
     (await db.query("select * from fare.payout_accounts where req=87")).rows
       .length,
@@ -384,6 +423,8 @@ test("후원 마감 미정, 중복 자동 승인 방지, 마감과 7일 후 파�
     const x = await rpc(null, "summary");
     assert.equal(x.registration, false);
     assert.equal(x.waiting, 0);
+    assert.deepEqual(x.publicLists.waiting, []);
+    assert.equal(x.publicLists.completed.length, 84);
     assert.equal(Date.parse(x.purge) - Date.parse(x.deadline), 7 * 86400000);
     assert.equal((await rpc("test85", "me")).rows[0].status, "UNMATCHED");
     await assert.rejects(rpc("op", "pause", { intake: true }));
@@ -447,6 +488,7 @@ test("관리자 전용 중복 제거 통계, 마감 30일 보존 및 계정 파�
     assert.equal(admin.stats.average, Math.round(admin.stats.won / 83));
     assert.equal(admin.frozenAt, null);
     assert.equal((await rpc(null, "summary")).stats, undefined);
+    assert.equal((await rpc(null, "summary")).publicLists, undefined);
     await assert.rejects(rpc("op", "me", {}, false));
     // Move the clock fixture past day 30 without changing the production trigger.
     await x.exec(
@@ -455,6 +497,7 @@ test("관리자 전용 중복 제거 통계, 마감 30일 보존 및 계정 파�
     const jobs = await rpc(null, "clean");
     const archived = await rpc("op", "me");
     assert(archived.frozenAt);
+    assert.equal((await rpc(null, "summary")).publicLists, undefined);
     assert.deepEqual(archived.stats, admin.stats);
     assert.deepEqual((await rpc(null, "summary")).verifiedCounts, {
       students: admin.stats.students,

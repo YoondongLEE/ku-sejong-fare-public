@@ -164,6 +164,7 @@ async function sync() {
     if (id === seq) throw error;
   });
   if (id !== seq) return;
+  if (me && !view.value) Object.assign(data, await api("summary"));
   if (
     me &&
     view.value === "fare" &&
@@ -355,6 +356,20 @@ watch(view, () => {
   privacyAgreed.value = false;
   if (ready.value && !busy.value) sync().catch(fail);
 });
+// Keep the homepage current without reloading private histories and admin data.
+let refreshing = false;
+async function refreshHome() {
+  if (document.hidden || busy.value || refreshing || view.value) return;
+  refreshing = true;
+  const id = seq;
+  try {
+    const summary = await api("summary");
+    if (id === seq && !view.value && !busy.value)
+      m.value = { ...m.value, publicLists: undefined, ...summary };
+  } finally {
+    refreshing = false;
+  }
+}
 onMounted(async () => {
   await run(async () => {
     await router.isReady();
@@ -365,7 +380,8 @@ onMounted(async () => {
   if (view.value === "verify-email" && actor.value !== "guest" && !demo)
     await auth("refresh");
   setInterval(() => {
-    if (
+    if (!view.value) refreshHome().catch(fail);
+    else if (
       !document.hidden &&
       !busy.value &&
       [
@@ -381,6 +397,7 @@ onMounted(async () => {
   }, 60000);
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) opened.value = null;
+    else if (!view.value) refreshHome().catch(fail);
     else if (view.value === "verify-email" && !demo && actor.value !== "guest")
       auth("refresh");
   });

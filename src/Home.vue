@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { ArrowRight, ChevronDown, ZoomIn, X } from "lucide-vue-next";
+import HomeLists from "./HomeLists.vue";
 import { demo } from "./api";
 import { displayTime } from "./deadlines";
 const props = defineProps<{ m: any }>();
@@ -149,6 +150,12 @@ const posterText =
       </div>
     </dl>
   </div>
+  <HomeLists
+    v-if="m.publicLists"
+    :lists="m.publicLists"
+    :can-sponsor="m.booking && (!m.role || m.role === 'alumni')"
+    @sponsor="$emit('go', 'alumni')"
+  />
   <div class="help-lines">
     <details>
       <summary>신청 및 후원 기간 <ChevronDown :size="18" /></summary>

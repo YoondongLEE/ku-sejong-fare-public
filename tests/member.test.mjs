@@ -32,6 +32,8 @@ test("KUPID 학번 불일치, 미판독, 중복 및 정상 승인 분리", async
     await job("switch", { enabled: true });
     await db.exec(text("supabase/migrations/202612240015_alumni_kupid.sql"));
     await db.exec(text("supabase/migrations/202612240016_manual_kupid.sql"));
+    await db.exec(text("supabase/migrations/202612240017_home_lists.sql"));
+    assert.equal((await call(null, "summary")).publicLists, undefined);
     for (const [i, number, expected] of [
       [1, "other", /입력한 학번과 증빙/],
       [2, undefined, /학번 판독/],

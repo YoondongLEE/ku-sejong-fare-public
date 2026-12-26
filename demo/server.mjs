@@ -12,6 +12,7 @@ export const setup = [
     "supabase/migrations/202612240006_statistics.sql",
     "supabase/migrations/202612240007_refund_terms.sql",
     "supabase/migrations/202612240012_verified_counts.sql",
+    "supabase/migrations/202612240017_home_lists.sql",
     "demo/seed.sql",
   ].map((x) => readFileSync(x, "utf8")),
 ].join("\n");
