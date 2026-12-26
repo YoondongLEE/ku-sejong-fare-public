@@ -399,7 +399,20 @@ try {
     const title = "학적 증빙";
     await s.getByText(title, { exact: true }).waitFor();
     await checkKupidExample(s);
-    await s.locator("input[type=checkbox]").check();
+    const consent = s.getByRole("checkbox", {
+      name: "개인정보 처리 전체 동의",
+    });
+    await s
+      .locator("form")
+      .getByRole("link", { name: "개인정보 처리 안내" })
+      .click();
+    const policy = s.getByRole("dialog", { name: "개인정보 처리 안내" });
+    await policy
+      .getByRole("heading", { name: /Google Cloud Vision/ })
+      .waitFor();
+    await policy.getByRole("button", { name: "닫기", exact: true }).click();
+    assert(!(await consent.isChecked()));
+    await consent.check();
     await click(s, "심사 요청하기");
     await s.getByText("심사 대기 중").waitFor();
     await refresh(a);
@@ -555,7 +568,10 @@ try {
   await method.selectOption("kupid");
   assert.equal(await wide.getByLabel("학번", { exact: true }).inputValue(), "");
   await method.selectOption("certificate");
-  await wide.locator(".agree input").last().check();
+  await wide.getByRole("button", { name: "필수만 동의" }).click();
+  assert(
+    await wide.getByRole("checkbox", { name: /필수 항목에만/ }).isChecked(),
+  );
   await click(wide, "심사 요청하기");
   await wide.getByText("심사 대기 중").waitFor();
   await refresh(a);

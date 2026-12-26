@@ -5,6 +5,7 @@ import { computed, ref, watch } from "vue";
 import CertificateGuide from "./CertificateGuide.vue";
 import ReceiptGuide from "./ReceiptGuide.vue";
 import Upload from "./Upload.vue";
+import VerificationPrivacy from "./VerificationPrivacy.vue";
 import { demo } from "./api";
 const props = defineProps<{ view: string; m: any }>();
 const emit = defineEmits(["send"]);
@@ -19,14 +20,15 @@ const publication = ref(false);
 const department = ref(demo ? "경영학부" : "");
 const cohort = ref(demo ? "26" : "");
 const message = ref("");
-const vision = ref(false);
+const verificationConsent = ref<"" | "required" | "all">("");
+const privacyOpen = ref(false);
 const proof = ref(
   !alumni || props.m.alumniKupid || demo ? "kupid" : "certificate",
 );
 watch(proof, () => {
   photo.value = "";
   info.value.number = "";
-  vision.value = false;
+  verificationConsent.value = "";
 });
 const dir = ref(
   ["오는 길", "귀가"].find(
@@ -50,7 +52,7 @@ const agreedVersion = ref("");
 watch(
   () => [photo.value, ...legs.value.map((l) => l.photo)],
   () => {
-    vision.value = false;
+    verificationConsent.value = "";
     if (props.view === "request") publication.value = false;
   },
 );
@@ -92,6 +94,11 @@ const incomplete = computed(
 );
 function submit() {
   if (
+    props.view === "verify" &&
+    (incomplete.value || !verificationConsent.value)
+  )
+    return;
+  if (
     props.view === "request" &&
     (incomplete.value ||
       !publication.value ||
@@ -108,7 +115,8 @@ function submit() {
     )
   )
     return;
-  const consent = vision.value && !demo ? { vision: "vision-v1" } : {};
+  const consent =
+    verificationConsent.value === "all" && !demo ? { vision: "vision-v1" } : {};
   const files = demo
     ? []
     : props.view === "request"
@@ -403,33 +411,96 @@ function submit() {
         v-model="agreedVersion"
       />
     </section>
-    <label class="agree">
+    <div v-if="view === 'verify'" class="verification-consent">
+      <label class="agree">
+        <input
+          type="checkbox"
+          required
+          :checked="!!verificationConsent"
+          aria-describedby="consent-scope"
+          @change="verificationConsent = verificationConsent ? '' : 'all'"
+        />
+        <span>{{
+          verificationConsent === "required"
+            ? "필수 항목에만 동의합니다."
+            : "개인정보 처리 전체 동의"
+        }}</span>
+      </label>
+      <small id="consent-scope" aria-live="polite">
+        <template v-if="verificationConsent === 'required'"
+          >심사 자료 수집·이용에만 동의합니다. Google 추가 판독은 사용하지
+          않습니다.</template
+        >
+        <template v-else
+          >심사 자료 수집·이용(필수) 및 Google 추가 판독(선택)<br />
+          추가 판독 시 증빙 전체가 Google로 전송되며 국외에서 처리될 수
+          있습니다.</template
+        >
+      </small>
+      <div class="consent-links">
+        <a
+          href="/privacy"
+          aria-haspopup="dialog"
+          @click.prevent="privacyOpen = true"
+          >개인정보 처리 안내</a
+        >
+        <button
+          type="button"
+          @click="
+            verificationConsent =
+              verificationConsent === 'required' ? 'all' : 'required'
+          "
+        >
+          {{ verificationConsent === "required" ? "전체 동의" : "필수만 동의" }}
+        </button>
+      </div>
+    </div>
+    <label v-else class="agree">
       <input required type="checkbox" v-model="publication" />
       <span
         ><RouterLink to="/privacy" target="_blank"
           >개인정보 처리 안내</RouterLink
-        >를 확인하고
-        <template v-if="view === 'request'"
-          >신청 정보 수집·이용, 학과·학번 두 자리와 글의 공개, 매칭 대기 중 인증
-          졸업생에게 이용 구간·현장 사진·영수증을 제공하는 데
-          동의합니다.</template
-        >
-        <template v-else>심사 자료 수집·이용에 동의합니다.</template>
-      </span>
-    </label>
-    <label v-if="!demo && view === 'verify'" class="agree">
-      <input type="checkbox" v-model="vision" />
-      <span
-        ><strong>[선택] Google Cloud Vision 추가 판독에 동의합니다.</strong
-        ><br />
-        첫 판독이 어려우면 해당 증빙 이미지 전체를 Google에 전송합니다. 국외에서
-        처리될 수 있습니다. 주민등록번호와 계좌번호 등은 미리 가려 주시기
-        바랍니다. 동의하지 않아도 신청할 수 있으며, 판독이 어려우면 운영자가
-        검토합니다.</span
+        >를 확인하고 신청 정보 수집·이용, 학과·학번 두 자리와 글의 공개, 매칭
+        대기 중 인증 졸업생에게 이용 구간·현장 사진·영수증을 제공하는 데
+        동의합니다.</span
       >
     </label>
     <button class="primary" :disabled="incomplete">
       {{ view === "request" ? "교통비 신청하기" : "심사 요청하기" }}
     </button>
   </form>
+  <VerificationPrivacy
+    v-if="privacyOpen && view === 'verify'"
+    :m="m"
+    @close="privacyOpen = false"
+  />
 </template>
+
+<style scoped>
+.verification-consent .agree {
+  min-height: 32px;
+}
+.verification-consent small {
+  display: block;
+  margin-left: 29px;
+}
+.consent-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+  margin-left: 29px;
+}
+.consent-links a,
+.consent-links button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  border: 0;
+  padding: 0;
+  color: var(--ku);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-size: 14px;
+  font-weight: 600;
+}
+</style>
