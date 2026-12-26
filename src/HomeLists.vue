@@ -29,7 +29,7 @@ defineProps<{
 }>();
 defineEmits(["sponsor"]);
 const size = 5;
-const visible = reactive({ waiting: size, completed: size });
+const visible = reactive({ waiting: size, completed: 0 });
 </script>
 
 <template>
@@ -44,6 +44,9 @@ const visible = reactive({ waiting: size, completed: size });
       <div class="between">
         <h3 :id="'list-' + key">
           <component :is="icon" :size="19" />{{ title }}
+          <span class="list-count"
+            >{{ lists[key].length.toLocaleString("ko-KR") }}건</span
+          >
         </h3>
         <button
           v-if="key === 'waiting' && canSponsor && lists[key].length"
@@ -52,32 +55,47 @@ const visible = reactive({ waiting: size, completed: size });
         >
           후원하기 <ArrowRight :size="16" />
         </button>
+        <button
+          v-if="key === 'completed'"
+          class="toggle-completed"
+          :aria-expanded="visible.completed > 0"
+          :aria-label="
+            visible.completed ? '지원 완료 접기' : '지원 완료 펼치기'
+          "
+          @click="visible.completed = visible.completed ? 0 : size"
+        >
+          {{ visible.completed ? "접기" : "펼치기" }}
+          <ChevronUp v-if="visible.completed" :size="16" />
+          <ChevronDown v-else :size="16" />
+        </button>
       </div>
-      <p v-if="!lists[key].length">{{ empty }}</p>
-      <ul v-else>
-        <li v-for="row in lists[key].slice(0, visible[key])" :key="row.id">
-          <span class="number">#{{ String(row.id).padStart(3, "0") }}</span>
-          <span>{{ row.direction }}</span>
-          <span class="methods">{{ row.methods }}</span>
-          <b>{{ row.amount.toLocaleString("ko-KR") }}원</b>
-        </li>
-      </ul>
-      <button
-        v-if="visible[key] < lists[key].length"
-        class="more"
-        :aria-label="title + ' 더 보기'"
-        @click="visible[key] += size"
-      >
-        더 보기 <ChevronDown :size="16" />
-      </button>
-      <button
-        v-else-if="visible[key] > size"
-        class="more"
-        :aria-label="title + ' 접기'"
-        @click="visible[key] = size"
-      >
-        접기 <ChevronUp :size="16" />
-      </button>
+      <template v-if="visible[key]">
+        <p v-if="!lists[key].length">{{ empty }}</p>
+        <ul v-else>
+          <li v-for="row in lists[key].slice(0, visible[key])" :key="row.id">
+            <span class="number">#{{ String(row.id).padStart(3, "0") }}</span>
+            <span>{{ row.direction }}</span>
+            <span class="methods">{{ row.methods }}</span>
+            <b>{{ row.amount.toLocaleString("ko-KR") }}원</b>
+          </li>
+        </ul>
+        <button
+          v-if="visible[key] < lists[key].length"
+          class="more"
+          :aria-label="title + ' 더 보기'"
+          @click="visible[key] += size"
+        >
+          더 보기 <ChevronDown :size="16" />
+        </button>
+        <button
+          v-else-if="key === 'waiting' && visible[key] > size"
+          class="more"
+          :aria-label="title + ' 접기'"
+          @click="visible[key] = size"
+        >
+          접기 <ChevronUp :size="16" />
+        </button>
+      </template>
     </div>
   </div>
 </template>
@@ -102,8 +120,28 @@ h3 {
   margin: 0;
   font-size: 18px;
 }
-.completed h3 {
+.list-count {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--pink);
+  font-size: 14px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.completed .list-count {
+  background: #e6efe8;
+}
+.completed h3,
+.toggle-completed {
   color: #33634e;
+}
+.completed .between {
+  position: relative;
+}
+.toggle-completed::after {
+  content: "";
+  position: absolute;
+  inset: 0;
 }
 li {
   display: grid;

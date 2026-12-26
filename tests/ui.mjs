@@ -46,9 +46,14 @@ try {
     const waiting = lists.getByRole("region", { name: "매칭 대기" });
     const completed = lists.getByRole("region", { name: "지원 완료" });
     assert.equal(await waiting.getByRole("listitem").count(), 5);
-    assert.equal(await completed.getByRole("listitem").count(), 5);
+    assert.equal(await completed.getByRole("listitem").count(), 0);
     assert.match(await waiting.innerText(), /#096/);
-    assert.match(await completed.innerText(), /#084/);
+    assert.match(await waiting.getByRole("heading").innerText(), /12건/);
+    assert.match(await completed.getByRole("heading").innerText(), /84건/);
+    const toggle = completed.getByRole("button", {
+      name: /지원 완료 (펼치기|접기)/,
+    });
+    assert.equal(await toggle.getAttribute("aria-expanded"), "false");
     const first = await waiting.boundingBox(),
       second = await completed.boundingBox();
     assert(
@@ -57,7 +62,17 @@ try {
     await lists.screenshot({ path: "/tmp/ku-lists-" + width + ".png" });
     await waiting.getByRole("button", { name: "매칭 대기 더 보기" }).click();
     assert.equal(await waiting.getByRole("listitem").count(), 10);
+    assert.match(await waiting.getByRole("heading").innerText(), /12건/);
+    assert.equal(await completed.getByRole("listitem").count(), 0);
+    await toggle.click();
+    assert.equal(await toggle.getAttribute("aria-expanded"), "true");
     assert.equal(await completed.getByRole("listitem").count(), 5);
+    assert.match(await completed.innerText(), /#084/);
+    await completed.getByRole("button", { name: "지원 완료 더 보기" }).click();
+    assert.equal(await completed.getByRole("listitem").count(), 10);
+    await toggle.click();
+    assert.equal(await completed.getByRole("listitem").count(), 0);
+    assert.equal(await waiting.getByRole("listitem").count(), 10);
     assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth));
     return p;
   }
@@ -293,7 +308,8 @@ try {
   assert(report.suggestedFilename().endsWith(".xlsx"));
   await report.saveAs("/tmp/ku-operating-test.xlsx");
   await wide.reload();
-  await wide.getByText("85건").waitFor();
+  await wide.locator(".ledger").getByText("85건").waitFor();
+  await wide.getByRole("heading", { name: /지원 완료.*85건/ }).waitFor();
   console.log("three sessions, mobile & desktop OK");
   await s.locator(".switch").click();
   await click(s, "학생 B · 미인증");
