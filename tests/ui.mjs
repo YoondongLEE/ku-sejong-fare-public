@@ -576,6 +576,9 @@ try {
   await s
     .locator(".receipt-guide")
     .screenshot({ path: "/tmp/ku-travel-guide.png" });
+  const accountConsent = s.getByLabel(/매칭된 후원자에게 계좌 정보/);
+  assert(await accountConsent.evaluate((input) => input.validity.valueMissing));
+  await accountConsent.check();
   await s.getByLabel(/후배의 한마디/).fill("후원해 주셔서 감사합니다!");
   await click(s, "교통비 신청하기");
   await s.getByText("매칭 대기", { exact: true }).waitFor();
@@ -615,24 +618,53 @@ try {
   await reportRow.getByText("신고 기각").click();
   await reportRow.waitFor({ state: "hidden" });
   await refresh(d);
+  assert.equal(await offer.getByLabel(/선배의 한마디/).count(), 0);
+  const confirmations = [];
+  const recordConfirm = (dialog) => confirmations.push(dialog.type());
+  d.on("dialog", recordConfirm);
   await offer.getByText("후원하기", { exact: true }).click();
-  assert.equal(await offer.locator("input[type=checkbox]").count(), 0);
+  await d.waitForURL(url + "/sponsorships");
+  await offer.getByText("계좌 확인하기").waitFor();
+  d.off("dialog", recordConfirm);
+  assert.deepEqual(confirmations, []);
+  const optIn = offer.getByLabel(/후원자 정보 입력 및 공개/);
+  assert(!(await optIn.isChecked()));
+  assert.equal(await offer.getByLabel("학과·학부").count(), 0);
   await offer.getByLabel(/선배의 한마디/).fill("조심히 다녀오세요!");
+  await optIn.check();
+  await offer.getByLabel("학과·학부").fill("경영학부");
+  await offer.getByLabel("입학 연도 끝 두 자리").fill("19");
+  await offer.getByLabel("이름 (선택)").fill("홍길동");
+  const assertRevealLast = async () => {
+    const last = offer.getByRole("button").last();
+    assert.equal((await last.innerText()).trim(), "계좌 확인하기");
+    const form = await offer.locator(".sponsor-info").boundingBox();
+    assert((await last.boundingBox()).y >= form.y + form.height);
+  };
+  await assertRevealLast();
   await offer.screenshot({ path: "/tmp/ku-alumni.png" });
-  await offer.getByText("후원 예약하기").click();
-  await d.getByText("학생 동의 대기 중").waitFor();
+  await offer.getByText("후원 정보 저장").click();
+  await offer.getByText(/저장 완료/).waitFor();
+  await assertRevealLast();
   await refresh(s);
   await s.getByText(/조심히 다녀오세요/).waitFor();
-  await click(s, "이 후원자에게 계좌 제공 동의");
-  await s.getByText("동의 철회").waitFor();
-  await refresh(d);
+  assert.equal(await s.getByText(/홍길동/).count(), 0);
+  assert.equal(await s.getByText("이 후원자에게 계좌 제공 동의").count(), 0);
   await click(d, "계좌 확인하기");
   await d.getByText(/DEMO-ONLY/).waitFor();
   await click(d, "송금 완료 표시");
-  await d.getByText("송금 표시 완료").waitFor();
+  await offer.getByText("지원 완료", { exact: true }).waitFor();
+  assert.equal(await offer.getByText(/DEMO-ONLY/).count(), 0);
+  await wide.reload();
+  await wide.getByRole("heading", { name: /지원 완료.*85건/ }).waitFor();
   await refresh(s);
-  await click(s, "수령 확인");
-  await s.getByText("수령 완료").waitFor();
+  assert.equal(await s.getByText("수령 확인", { exact: true }).count(), 0);
+  await s.getByText("감사 인사 남기기 (선택)").click();
+  await s.getByLabel(/후원 감사 메시지/).fill("덕분에 잘 다녀왔어요!");
+  await s.getByText("감사 인사 게시").click();
+  await s.getByText("감사 인사 수정").waitFor();
+  await refresh(d);
+  await offer.getByText(/덕분에 잘 다녀왔어요/).waitFor();
   await refresh(a);
   await a.getByText("운영 통계", { exact: true }).waitFor();
   const stat = (label) =>
@@ -652,27 +684,41 @@ try {
   await wide.getByRole("heading", { name: /지원 완료.*85건/ }).waitFor();
   await wide.getByLabel("지원 완료 펼치기").click();
   await wide.getByText(/조심히 다녀오세요/).waitFor();
+  await wide
+    .getByText("경영학부 19학번 홍길동 선배님이 후원했습니다.")
+    .waitFor();
+  await wide.getByText(/덕분에 잘 다녀왔어요/).waitFor();
   console.log("three sessions, mobile & desktop OK");
   // Seeded requests belong to fictional students outside the role picker.
   // Run the entire reservation flow from a single sponsor session.
   await refresh(d);
   await d.getByText("예시 신청 #96 예약하기").click();
   const example = d.locator("section").filter({ hasText: "#096" });
-  await example.getByText("학생 동의 대기 중").waitFor();
+  await example.getByText("계좌 확인하기").waitFor();
   await example.getByText("예약 취소").click();
   await example.waitFor({ state: "hidden" });
   await d.getByText("후원 목록 보기", { exact: true }).click();
   await example.getByText("후원하기", { exact: true }).click();
-  await example.getByText("후원 예약하기").click();
+
   await d.waitForURL(url + "/sponsorships");
-  await example.getByText("학생 동의 체험하기").waitFor();
+  await example.getByText("계좌 확인하기").waitFor();
+  const again = example.getByLabel(/후원자 정보 입력 및 공개/);
+  assert(!(await again.isChecked()));
+  await again.check();
+  assert.equal(await example.getByLabel("이름 (선택)").inputValue(), "홍길동");
+  await again.uncheck();
+  await example.getByLabel(/선배의 한마디/).fill("응원합니다!");
+  await example.getByText("익명으로 저장").click();
+  await example.getByText(/저장 완료 · 익명 후원/).waitFor();
   await d.reload();
-  await example.getByText("학생 동의 체험하기").click();
   await example.getByText("계좌 확인하기").click();
   await example.getByText(/DEMO-ONLY/).waitFor();
   await example.getByText("송금 완료 표시").click();
-  await example.getByText("학생 수령 확인 체험하기").click();
-  await example.getByText("수령 완료", { exact: true }).waitFor();
+  await example.getByText("지원 완료", { exact: true }).waitFor();
+  await example.getByText("감사 인사 남기기 (선택)").click();
+  await example.getByLabel(/후원 감사 메시지/).fill("감사합니다 선배님!");
+  await example.getByText("감사 인사 게시").click();
+  await example.getByText(/감사합니다 선배님/).waitFor();
   assert.equal(await example.getByText(/DEMO-ONLY/).count(), 0);
   await wide.reload();
   await wide.getByRole("heading", { name: /지원 완료.*86건/ }).waitFor();
@@ -681,7 +727,65 @@ try {
     .getByRole("region", { name: "지원 완료" })
     .getByText("#096")
     .waitFor();
+  await wide
+    .locator("li")
+    .filter({ hasText: "#096" })
+    .getByText("익명의 선배님이 후원했습니다.")
+    .waitFor();
+  await offer.getByText("후원자 정보 공개 철회").click();
+  await offer.getByText("익명의 선배님이 후원했습니다.").waitFor();
+  await wide.reload();
+  await wide.getByLabel("지원 완료 펼치기").click();
+  await wide.getByText(/조심히 다녀오세요/).waitFor();
+  assert.equal(await wide.getByText(/홍길동/).count(), 0);
   console.log("single-tab sponsor demo OK");
+  // Start a second application, switch roles in one tab and follow that same request.
+  await s.getByText("교통비 신청", { exact: true }).first().click();
+  await s.waitForURL(url + "/request");
+  await s.getByLabel(/매칭된 후원자에게 계좌 정보/).check();
+  await s.getByLabel(/개인정보 처리 안내를 확인하고/).check();
+  await s.getByLabel(/실제 이용한 교통비만 신청/).check();
+  await s.getByLabel(/후배의 한마디/).fill("동일 탭 귀가 시연");
+  await click(s, "교통비 신청하기");
+  const oneTab = s.locator("section").filter({ hasText: "동일 탭 귀가 시연" });
+  await oneTab.getByText("데모 · 동문 A로 후원하기").click();
+  await s.waitForURL(url + "/fare");
+  await oneTab.getByText("후원하기", { exact: true }).click();
+  const draft = oneTab.getByLabel(/선배의 한마디/);
+  await draft.fill("안전한 귀가를 응원해요!");
+  await s.getByText("후원 목록 보기", { exact: true }).click();
+  await s.waitForURL(url + "/fare");
+  await s.getByText("진행 중인 후원 확인", { exact: true }).waitFor();
+  assert.equal(await draft.inputValue(), "안전한 귀가를 응원해요!");
+  assert.equal(
+    (await oneTab.getByRole("button").last().innerText()).trim(),
+    "계좌 확인하기",
+  );
+  await s.getByText("진행 중인 후원 확인", { exact: true }).click();
+  await s.waitForURL(url + "/sponsorships");
+  await oneTab.getByText("계좌 확인하기").click();
+  await oneTab.getByText(/DEMO-ONLY/).waitFor();
+  assert.equal(await draft.inputValue(), "안전한 귀가를 응원해요!");
+  await oneTab.getByText("익명으로 저장").click();
+  await oneTab.getByText(/저장 완료/).waitFor();
+  await oneTab.getByText(/DEMO-ONLY/).waitFor();
+  await oneTab
+    .getByRole("button", { name: "송금 완료 표시", exact: true })
+    .click();
+  await oneTab.getByText("데모 · 학생 A로 감사 인사 남기기").click();
+  await s.waitForURL(url + "/my");
+  await oneTab.getByText("감사 인사 남기기 (선택)").click();
+  await oneTab.getByLabel(/후원 감사 메시지/).fill("귀가 지원 감사합니다");
+  await oneTab.getByText("감사 인사 게시").click();
+  await oneTab.getByText("감사 인사 삭제").click();
+  await oneTab.getByText("감사 인사 남기기 (선택)").waitFor();
+  await oneTab
+    .getByRole("button", { name: "미입금·오류 신고", exact: true })
+    .click();
+  await oneTab.getByText("신고 검토 중").waitFor();
+  await oneTab.getByText("입금 확인 후 신고 해제").click();
+  await oneTab.getByText("지원 완료", { exact: true }).waitFor();
+  console.log("single-tab application, direct transfer, thanks & dispute OK");
   await s.locator(".switch").click();
   await click(s, "학생 B · 미인증");
   {

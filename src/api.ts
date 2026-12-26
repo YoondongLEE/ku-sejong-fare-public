@@ -123,6 +123,18 @@ export async function api(op: string, b: Record<string, unknown> = {}) {
     throw Error(
       "신청자가 입력한 학번과 대조에 실패했습니다. 증빙에 적힌 학번을 확인한 뒤에도 다르면 보완을 요청하세요.",
     );
+  if (op === "thank" && res.status === 422)
+    throw Error("감사 인사는 연락처와 링크를 빼고 120자 이내로 작성해 주세요.");
+  if (res.status === 409 && op === "reserve")
+    throw Error(
+      "예약할 수 없는 신청입니다. 진행 중인 후원과 최신 목록을 확인해 주세요.",
+    );
+  if (res.status === 409 && ["sponsorPost", "withdrawSponsor"].includes(op))
+    throw Error("예약 상태가 바뀌었습니다. 내 후원 내역을 확인해 주세요.");
+  if (res.status === 422 && op === "sponsorPost")
+    throw Error(
+      "후원 정보를 확인해 주세요. 학번은 입학 연도 끝 두 자리만 입력하고 연락처와 링크는 빼 주세요.",
+    );
   if (!res.ok)
     throw Error(
       (

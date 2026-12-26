@@ -21,13 +21,16 @@ export function placeCandidate(distance, accuracy) {
 }
 export function canReveal(r, sponsor, now) {
   return r.status==="RESERVED" && !!sponsor && sponsor===r.sponsor &&
-    r.consentFor===r.reservation && !!r.reservation && now<r.expires &&
+    (r.directTransfer===true || r.consentFor===r.reservation) && !!r.reservation && now<r.expires &&
     r.revealedAt===null;
 }
 export function advance(r,event,now) {
   if(event==="expire" && r.status==="RESERVED" && now>=r.expires && r.revealedAt===null)
     return {...r,status:"OPEN",reservation:null,consentFor:null,sponsor:null,expires:null};
-  if(event==="send" && r.status==="REVEALED") return {...r,status:"SENT"};
+  if(event==="send" && r.status==="REVEALED") return {...r,status:r.directTransfer ? "RECEIVED" : "SENT"};
+  if(r.directTransfer && r.status==="RECEIVED" && event==="dispute") return {...r,status:"DISPUTED"};
+  if(event==="receive" && r.status==="DISPUTED") return {...r,status:"RECEIVED"};
+  if(r.directTransfer && event==="receive") throw Error("blocked");
   if(["REVEALED","SENT"].includes(r.status) && event==="dispute") return {...r,status:"DISPUTED"};
   if(["REVEALED","SENT","RECEIVED"].includes(r.status) && event==="receive") return {...r,status:"RECEIVED"};
   throw Error("blocked");

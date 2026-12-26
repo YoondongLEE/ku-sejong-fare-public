@@ -25,14 +25,24 @@ export const setup =
   "\n" +
   readFileSync("supabase/migrations/202612240021_carpool.sql", "utf8") +
   "\n" +
-  readFileSync("supabase/migrations/202612240022_public_carpools.sql", "utf8");
+  readFileSync("supabase/migrations/202612240022_public_carpools.sql", "utf8") +
+  "\n" +
+  readFileSync("supabase/migrations/202612240023_sponsor_info.sql", "utf8") +
+  "\n" +
+  readFileSync("supabase/migrations/202612240024_direct_transfer.sql", "utf8");
 export async function local() {
   const db = new PGlite();
   await db.exec(setup);
+  // Only staged demo fixtures stand in for new student submissions.
+  await db.exec(
+    "update fare.refund_acceptances set account_consent='matched-account-v1' where actor ~ '^test[0-9]+$'",
+  );
   await db.exec(
     `insert into fare.reservations(req,sponsor,expires,active,seen,posting) values(84,'d1',now(),false,now(),'{"message":"먼 길 고생했어요. 안전하게 귀가하세요!"}');`,
   );
   await db.exec(`
+    update fare.fare_requests set posting='{"department":"경제통계학부","cohort":"24"}'
+      where owner ~ '^test[0-9]+$' and status='OPEN' and posting is null;
     insert into fare.carpools(owner,kind,origin,destination,departure,seats,note,chat) values
     ('d1','driver','서울역','세종캠퍼스',date_trunc('hour',now())+interval '3 hours',3,'서울역 15번 출구에서 만나요. 작은 짐은 실을 수 있어요.','https://open.kakao.com/o/demoDriver'),
     ('s1','rider','세종캠퍼스','대전역',date_trunc('hour',now())+interval '8 hours',2,'총회 후 함께 돌아갈 두 명입니다.','https://open.kakao.com/o/demoRider');
@@ -103,31 +113,40 @@ export async function local() {
         await clean();
         return res.end("{}");
       }
-      // Only the local demo can play the student's next step. Resolve the
-      // owner from this sponsor's active reservation, never from client input.
-      if (op === "demoStudentConsent" || op === "demoStudentReceive") {
-        const consent = op === "demoStudentConsent";
+      // Let a demo donor play a synthetic student's optional thank-you.
+      if (op === "demoThank") {
         const { rows } = await db.query(
-          `select q.owner from fare.fare_requests q
-             join fare.reservations r on r.req=q.id
-            where q.id=$1 and r.id=$2 and r.sponsor=$3 and r.active
-              and q.status=$4`,
-          [b.id, b.rid, who, consent ? "RESERVED" : "SENT"],
+          `select q.owner from fare.fare_requests q join fare.reservations r on r.req=q.id
+            where q.id=$1 and r.id=$2 and r.sponsor=$3 and r.sent_at is not null
+              and q.owner ~ '^test[0-9]+$' and q.status='RECEIVED'`,
+          [b.id, b.rid, who],
         );
         if (!rows.length) throw Error("409");
-        await rpc(rows[0].owner, consent ? "consent" : "receive", {
+        await rpc(rows[0].owner, "thank", {
           id: b.id,
           rid: b.rid,
+          message: b.message,
         });
-        if (!consent) await clean();
         return res.end("{}");
       }
       const out = await rpc(who, op, b);
+      if (op === "me" && out.role === "alumni") {
+        const simulated = (
+          await db.query(
+            "select id,owner from fare.fare_requests where status='RECEIVED'",
+          )
+        ).rows;
+        for (const row of out.rows.filter((r) => r.canThank)) {
+          const owner = simulated.find((q) => q.id === row.id)?.owner;
+          if (owner === "s1") row.demoStudent = true;
+          else if (/^test[0-9]+$/.test(owner)) row.demoExample = true;
+        }
+      }
       if (
         op === "me" &&
         out.role === "alumni" &&
         out.booking &&
-        !out.rows.some((row) => row.rid && row.status !== "RECEIVED")
+        !out.rows.some((row) => row.active)
       ) {
         // Offer a shortcut for visitors landing on /sponsorships after expiry.
         out.demoOffer = (
@@ -144,7 +163,7 @@ export async function local() {
       if (op === "me" && out.role === "admin" && !out.frozenAt)
         out.authUsers = out.stats.members + 1;
       if (out?.blocked) throw Error("R2_LOCKED");
-      if (["receive", "review", "retry", "resolveReport"].includes(op))
+      if (["sent", "receive", "review", "retry", "resolveReport"].includes(op))
         await clean();
       res.end(JSON.stringify(op === "reveal" ? { account: out.cipher } : out));
     } catch (err) {

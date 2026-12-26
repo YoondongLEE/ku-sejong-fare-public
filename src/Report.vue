@@ -30,7 +30,7 @@ function download() {
     </div>
     <p>
       신청·지원·후원 인원은 계정별로 한 번만 계산합니다. 지원금과 후원 인원은
-      학생의 수령 확인 기준입니다.
+      후원자의 송금 완료 표시 기준입니다. 미입금 신고 확인 중인 건은 제외합니다.
     </p>
     <dl>
       <div v-for="[key, label, unit] in columns" :key="key" class="between">

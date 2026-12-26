@@ -17,6 +17,7 @@ after(async () => {
 });
 const publication = {
   publication: "direct-v2",
+  accountConsent: "matched-account-v1",
   department: "경영학부",
   cohort: "26",
 };
@@ -261,6 +262,17 @@ test("서버 금액 계산, 순서 무관, 방향별 중복 차단, 멱등성", 
     [14000, 186000],
   );
 });
+const identity = { department: "경영학부", cohort: "09", name: "홍길동" };
+const optIn = { publication: "sponsor-v1", ...identity };
+async function cleared(rid) {
+  const record = (
+    await db.query(
+      "select posting,sponsor_identity,sponsor_consent_at,sponsor_consent_version,sponsor_saved_at from fare.reservations where id=$1",
+      [rid],
+    )
+  ).rows[0];
+  assert(Object.values(record).every((value) => value === null));
+}
 test("동시 예약 · 신청과 동문 각각 하나, 동의 철회 및 만료", async () => {
   const race = async (jobs) =>
     assert.equal(
@@ -276,17 +288,34 @@ test("동시 예약 · 신청과 동문 각각 하나, 동의 철회 및 만료"
   ).rows[0];
   const b = { id: 85, rid: first.id };
   await assert.rejects(call(first.sponsor, "reveal", b));
+  await call(first.sponsor, "sponsorPost", {
+    ...b,
+    ...optIn,
+    message: "응원합니다",
+  });
   await call("test85", "consent", b);
   await call("test85", "cancel", b);
+  await cleared(b.rid);
+  await assert.rejects(
+    call(first.sponsor, "sponsorPost", { ...b, ...optIn }),
+    /409/,
+  );
   await assert.rejects(call(first.sponsor, "reveal", b));
   await race(
     [85, 86].map((id) => call("d1", "reserve", { ...acceptance, id })),
   );
   const second = (await call("d1", "me")).rows[0];
   await call("test" + second.id, "consent", second);
+  assert(!second.sponsorIdentity);
+  await call("d1", "sponsorPost", { ...second, ...optIn });
   await db.query("update fare.reservations set expires=now() where active");
   await assert.rejects(call("d1", "reveal", second));
+  await assert.rejects(
+    call("d1", "sponsorPost", { ...second, ...optIn }),
+    /409/,
+  );
   await call(null, "expire");
+  await cleared(second.rid);
   assert.equal((await call("d1", "me")).rows.length, 0);
 });
 test("열람 후 잠금, 타인 차단, 송금 미집계, 수령 1회", async () => {
@@ -294,6 +323,38 @@ test("열람 후 잠금, 타인 차단, 송금 미집계, 수령 1회", async ()
   await call("d1", "reserve", { ...acceptance, id: 87 });
   const row = (await call("d1", "me")).rows[0];
   assert(!(await summary()).publicLists.waiting.some((x) => x.id === 87));
+  const post = { id: 87, rid: row.rid, message: "응원합니다!" };
+  await assert.rejects(call("d2", "reserve", { id: 87 }), /409/);
+  await assert.rejects(call("d2", "sponsorPost", { ...post, ...optIn }), /409/);
+  await assert.rejects(
+    call("test87", "sponsorPost", { ...post, ...optIn }),
+    /403/,
+  );
+  for (const bad of [
+    identity,
+    { ...optIn, cohort: "2023999999" },
+    { ...optIn, name: "01012345678" },
+    { ...optIn, department: "" },
+    { ...optIn, publication: "direct-v2" },
+  ])
+    await assert.rejects(call("d1", "sponsorPost", { ...post, ...bad }), /422/);
+  await call("d1", "sponsorPost", post);
+  assert.equal((await call("d1", "me")).rows[0].sponsorIdentity, null);
+  await call("d1", "sponsorPost", { ...post, ...optIn, name: undefined });
+  assert.deepEqual((await call("d1", "me")).rows[0].sponsorIdentity, {
+    department: identity.department,
+    cohort: "09",
+  });
+  await call("d1", "sponsorPost", { ...post, ...optIn });
+  const own = (await call("d1", "me")).rows[0];
+  assert.deepEqual(own.sponsorIdentity, identity);
+  assert.equal(own.expires, row.expires);
+  assert(own.sponsorSavedAt);
+  const student = (await call("test87", "me")).rows[0];
+  assert.deepEqual(student.sponsorPost, { message: post.message });
+  assert(!student.sponsorIdentity);
+  assert(!JSON.stringify(await summary()).includes(identity.name));
+  await assert.rejects(call("d1", "reveal", row));
   await call("test87", "consent", row);
   await assert.rejects(call("d2", "reveal", row));
   assert((await call("d1", "reveal", row)).cipher);
@@ -310,6 +371,15 @@ test("열람 후 잠금, 타인 차단, 송금 미집계, 수령 1회", async ()
   await call("test87", "receive", { ...row, key });
   await call("test87", "receive", { ...row, key });
   assert.equal((await summary()).total, start.total + row.amount);
+  const publicPost = async () =>
+    (await summary()).publicLists.completed.find((x) => x.id === 87)
+      .sponsorPost;
+  assert.deepEqual(await publicPost(), { ...identity, message: post.message });
+  await assert.rejects(call("d1", "sponsorPost", post), /409/);
+  await assert.rejects(call("d2", "withdrawSponsor", row), /409/);
+  await call("d1", "withdrawSponsor", row);
+  assert.deepEqual(await publicPost(), { message: post.message });
+  assert(!(await call("d1", "me")).rows[0].sponsorIdentity);
   assert.equal(
     (await summary()).publicLists.completed.filter((x) => x.id === 87).length,
     1,
@@ -319,6 +389,97 @@ test("열람 후 잠금, 타인 차단, 송금 미집계, 수령 1회", async ()
       .length,
     0,
   );
+});
+
+test("사전 동의는 해당 신청에만 적용, 즉시 완료·감사 인사·미입금 신고와 재신청", async () => {
+  const start = await summary();
+  const find = async (who, id) =>
+    (await call(who, "me")).rows.find((r) => r.id === id);
+  const displayed = async (id) =>
+    (await summary()).publicLists.completed.find((r) => r.id === id);
+  await db.query(
+    "update fare.refund_acceptances set account_consent='matched-account-v1' where req in (95,96)",
+  );
+  await db.query("update fare.fare_requests set posting=$1 where id=95", [
+    JSON.stringify({ department: "경제통계학부", cohort: "24" }),
+  ]);
+  for (const id of [96, 95]) {
+    const owner = "test" + id;
+    await call("d3", "reserve", { id });
+    const row = await find("d3", id);
+    assert(row.consent && row.active && row.directTransfer);
+    const b = { id, rid: row.rid };
+    await assert.rejects(call("d2", "reveal", b));
+    await assert.rejects(call("d3", "sent", b));
+    await assert.rejects(call(owner, "thank", { ...b, message: "이른 감사" }));
+    assert((await call("d3", "reveal", b)).cipher);
+    await assert.rejects(call(owner, "receive", b));
+    await assert.rejects(call("d3", "cancel", b));
+    await assert.rejects(call(owner, "sent", b));
+    const key = uuid();
+    await call("d3", "sent", { ...b, key });
+    await call("d3", "sent", { ...b, key });
+    await assert.rejects(call("d3", "sent", b));
+    await assert.rejects(call("d3", "reveal", b));
+    assert(!(await find("d3", id)).active);
+    assert.equal((await find(owner, id)).status, "RECEIVED");
+    assert.equal((await summary()).total, start.total + row.amount);
+    assert.equal(
+      (await db.query("select * from fare.payout_accounts where req=$1", [id]))
+        .rows.length,
+      0,
+    );
+    assert.equal(
+      (
+        await db.query(
+          "select * from fare.evidence where req=$1 and not blocked",
+          [id],
+        )
+      ).rows.length,
+      0,
+    );
+    assert(!(await displayed(id)).thanks);
+    const thanks = { ...b, message: "덕분에 무사히 도착했습니다." };
+    await assert.rejects(call("d3", "thank", thanks));
+    await assert.rejects(call(owner, "thank", { ...thanks, rid: uuid() }));
+    await assert.rejects(
+      call(owner, "thank", { ...b, message: "010-1111-2222" }),
+    );
+    await call(owner, "thank", thanks);
+    assert.equal((await find("d3", id)).thanks, thanks.message);
+    assert.equal((await displayed(id)).thanks, thanks.message);
+    await call(owner, "thank", { ...b, message: "" });
+    assert(!(await displayed(id)).thanks);
+    await call(owner, "thank", thanks);
+    await call("d3", "reserve", { id: 94 });
+    const other = await find("d3", 94);
+    assert(!other.consent);
+    await assert.rejects(call("d2", "dispute", b));
+    await call(owner, "dispute", b);
+    assert.equal((await summary()).total, start.total);
+    assert(!(await displayed(id)));
+    assert.equal((await find(owner, id)).status, "DISPUTED");
+    assert.equal(
+      (await call("op", "me")).queue.find((q) => q.id === id).details.rid,
+      b.rid,
+    );
+    await assert.rejects(call("d2", "reserve", { id }));
+    await assert.rejects(call(owner, "thank", thanks));
+    assert((await find("d3", 94)).active);
+    await call("d3", "cancel", other);
+    if (id === 96) {
+      await assert.rejects(call("op", "unpaid", b));
+      await call("op", "unpaid", { ...b, both: true });
+      assert.equal((await find(owner, id)).status, "NEEDS_CHANGES");
+      await assert.rejects(call("d2", "reserve", { id }));
+      await cleared(b.rid);
+    } else {
+      await call(owner, "receive", b);
+      assert.equal((await summary()).total, start.total + row.amount);
+      await call(owner, "thank", thanks);
+      assert.equal((await displayed(id)).thanks, thanks.message);
+    }
+  }
 });
 
 const quota = async (metric) =>
@@ -412,6 +573,7 @@ test("읽기 80%, 보존 기간 경과와 무료 삭제, 계좌 및 신고 유�
   const r = (await call("d1", "me")).rows.find((x) => x.id === 91);
   await call("test91", "consent", r);
   await call("d1", "reveal", r);
+  await call("d1", "sponsorPost", { ...r, ...optIn });
   await call("test91", "dispute", r);
   await call("test91", "receive", r);
   await db.query("update fare.r2_daily set day=day-32");
@@ -446,16 +608,36 @@ test("중지 스위치, 신고 해제, 최종 파기와 고아 파일", async ()
   await assert.rejects(call("d1", "reveal", r));
   await call("op", "pause", { sharing: true });
   await call("d1", "reveal", r);
+  await call("d1", "sponsorPost", { ...r, ...optIn });
   await call("op", "dispute", r);
   await assert.rejects(call("op", "unpaid", r));
   await call("op", "unpaid", { ...r, both: true });
+  await cleared(r.rid);
   await call("d2", "reserve", { ...acceptance, id: 90 });
   await assert.rejects(call("d1", "reveal", r));
   const orphan = await file("s1");
-  await db.query("update fare.deletion_jobs set due=now()");
+  // The cleanup worker reads 25 jobs at a time. Make this orphan the oldest.
+  await db.query(
+    "update fare.deletion_jobs set due=now()-interval '1 day' where obj=$1",
+    [orphan],
+  );
   assert((await call(null, "clean")).includes(orphan));
+  const saved = (
+    await db.query(
+      "select id from fare.reservations where sponsor_consent_version='sponsor-v1' and sponsor_consent_at is not null and req=91",
+    )
+  ).rows[0];
   await db.query("update fare.events set purge=now()");
   await call(null, "clean");
+  await cleared(saved.id);
+  assert.equal(
+    (
+      await db.query(
+        "select * from fare.fare_requests where thanks is not null",
+      )
+    ).rows.length,
+    0,
+  );
   assert.equal(
     (await db.query("select * from fare.payout_accounts")).rows.length,
     0,
@@ -707,6 +889,8 @@ test("신청자 동의·즉시 게시, 증빙 권한, 신고, 예약 및 메시�
       { ...acceptance, termsAccepted: false },
       { ...acceptance, termsAccepted: "true" },
       { ...acceptance, termsVersion: "stale" },
+      { ...acceptance, accountConsent: undefined },
+      { ...acceptance, accountConsent: true },
     ];
     for (const b of invalid)
       await assert.rejects(rpc("s1", "request", { ...request, ...b }), /422/);
@@ -742,7 +926,7 @@ test("신청자 동의·즉시 게시, 증빙 권한, 신고, 예약 및 메시�
     await rpc("d3", "reserve", { id });
     const reserved = (await rpc("d3", "me")).rows.find((x) => x.id === id);
     await assert.rejects(rpc("d3", "proof", { id, slot: 1 }));
-    await assert.rejects(rpc("d3", "reveal", reserved));
+    assert.equal(reserved.directTransfer, true);
     await rpc("d3", "cancel", reserved);
     const posted = async () => (await rpc(null, "summary")).publicLists;
     const publicRow = (await posted()).waiting.find((x) => x.id === id);
@@ -835,9 +1019,15 @@ test("신청자 동의·즉시 게시, 증빙 권한, 신고, 예약 및 메시�
     assert(!(await posted()).waiting.find((x) => x.id === id).sponsorPost);
     await rpc("d1", "reserve", { id, message: "안전하게 다녀오세요" });
     const next = (await rpc("d1", "me")).rows.find((x) => x.id === id);
-    await rpc("s1", "consent", next);
+    await rpc("d1", "sponsorPost", {
+      id,
+      rid: next.rid,
+      message: "안전하게 다녀오세요",
+      ...optIn,
+    });
+    assert(next.consent);
     await rpc("d1", "reveal", next);
-    await rpc("s1", "receive", next);
+    await rpc("d1", "sent", next);
     assert.equal(
       (await posted()).completed.find((x) => x.id === id).sponsorPost.message,
       "안전하게 다녀오세요",
@@ -845,6 +1035,7 @@ test("신청자 동의·즉시 게시, 증빙 권한, 신고, 예약 및 메시�
     await assert.rejects(rpc("d1", "proof", { id, slot: 0 }));
     await rpc("d2", "report", report);
     assert(!(await posted()).completed.find((x) => x.id === id).studentPost);
+    assert(!(await posted()).completed.find((x) => x.id === id).sponsorPost);
     await rpc("op", "resolveReport", {
       id,
       reportId: (await problem()).reportId,
@@ -863,6 +1054,7 @@ test("신청자 동의·즉시 게시, 증빙 권한, 신고, 예약 및 메시�
           !h.rid &&
           h.version === terms.version &&
           h.publication === "direct-v2" &&
+          h.account_consent === "matched-account-v1" &&
           h.amount === 12000 &&
           h.accepted_at,
       ),

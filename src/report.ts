@@ -7,9 +7,9 @@ export const columns = [
   ["applicants", "교통비 신청 인원", "명"],
   ["recipients", "실제 지원 인원", "명"],
   ["donors", "실제 후원 인원", "명"],
-  ["completed", "수령 완료", "건"],
+  ["completed", "지원 완료", "건"],
   ["unmatched", "미매칭 종료", "건"],
-  ["unconfirmed", "계좌 열람 후 수령 미확인", "건"],
+  ["unconfirmed", "송금 진행·분쟁 확인 중", "건"],
   ["won", "총 지원금", "원"],
   ["average", "지원받은 1인당 평균", "원"],
 ] as const;
@@ -40,7 +40,7 @@ export function reportFile(
   }
   rows.push(
     ["인원은 회원 계정별로 한 번만 집계합니다."],
-    ["금액과 후원 인원은 수령 완료 기준입니다."],
+    ["금액과 후원 인원은 후원자 송금 완료 표시 기준입니다."],
   );
   const sheet = rows
     .map(

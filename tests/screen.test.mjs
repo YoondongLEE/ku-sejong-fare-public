@@ -1068,6 +1068,54 @@ test("모바일 이름 영역 오독은 두 모델의 두 범위와 본문이 �
   );
 });
 
+test("모바일 이름 줄이 짧게 읽혀도 두 모델이 두 영역에서 이름 전체를 확인해야 합니다", () => {
+  const page = portal
+    .replace("4학기", "1학년")
+    .replace("홍길동 남", "홍긴\nHONG,GILDONG");
+  const pair = [portalRead("홍길동"), portalRead("홍길동")];
+  const verify = (patch = {}, text = page) => {
+    const row = portalRead(text, "홍긴", 45);
+    return screen(student, [
+      {
+        ...row,
+        variants: [row, row],
+        academicBest: row,
+        portal: {
+          desktop: false,
+          grade: "1학년",
+          status: portalRead("재학"),
+          digits: portalRead("2016123456"),
+          original: portalRead("2016123456", "2016123456", 60),
+          name: portalRead("홍긴", "홍긴", 45),
+          nameCell: pair,
+          nameWide: pair,
+          ...patch,
+        },
+      },
+    ]);
+  };
+  assert.deepEqual(verify(), { issue: "", checkNumber: "2016123456" });
+  assert.deepEqual(verify({ name: portalRead("홍긴") }), verify());
+  for (const patch of [
+    { name: portalRead("홍긴"), nameWide: undefined },
+    { name: portalRead("홍길동수", "홍길동수", 40) },
+    { nameWide: undefined },
+    { nameCell: [pair[0], portalRead("홍길")] },
+    { nameWide: [pair[0], portalRead("홍길순")] },
+    { nameCell: [pair[0], portalRead("홍길동", "홍길동", 70)] },
+    { original: portalRead("2016123457") },
+  ])
+    assert.ok(verify(patch).issue);
+  for (const [key, value] of [
+    ["홍긴", "홍길순 남"],
+    ["홍긴", "홍길순"],
+    ["2016123456", "2016123457"],
+    ["재학", "졸업"],
+    ["학사과정", "석사과정"],
+  ])
+    assert.ok(verify({}, page.replace(key, value)).issue);
+});
+
 test("졸업생 KUPID는 학년 옆 졸업만 인정하고 졸업증명서와 분리합니다", () => {
   const alumni = {
     kind: "verify",
@@ -1177,4 +1225,147 @@ test("학과의 가운데점이 저신뢰 하이픈으로 읽혀도 나머지 �
   ])
     assert.match(check(wrong).issue, /학과/);
   assert.match(check("전자·기계융합공학과", "기계융합공학과").issue, /학과/);
+});
+
+test("학과 중간의 콜론 오독과 학사과정 판독을 구분합니다", () => {
+  const check = (department, read, degree = "학사과정", spatial = true) => {
+    const q = { ...student, details: { ...student.details, department } };
+    const r = portalRead(
+      portal
+        .replace("4학기", "4학년")
+        .replace("경영학과(경영)", read)
+        .replace("학사과정", degree),
+      ":",
+      0,
+    );
+    if (!spatial) return verifyPortal(r, r, r, undefined, q);
+    return screen(q, [
+      {
+        ...r,
+        variants: [r, r],
+        portal: {
+          desktop: false,
+          grade: "4학년",
+          name: portalRead("홍길동"),
+          status: portalRead("재학"),
+          digits: portalRead("2016123456"),
+          original: portalRead("2016123456"),
+        },
+      },
+    ]);
+  };
+  for (const spatial of [true, false]) {
+    for (const sep of [":", "：", "∶", " : "])
+      for (const dept of ["전자·기계융합공학과", "디스플레이·반도체물리학부"])
+        assert.deepEqual(
+          check(dept, dept.replace("·", sep), "학사과정", spatial),
+          { issue: "", checkNumber: "2016123456" },
+        );
+    assert.match(
+      check("전자·기계융합공학과", "전자:정보융합공학과", "학사과정", spatial)
+        .issue,
+      /학과( 표기)?$/,
+    );
+    for (const degree of [
+      "미확인",
+      "주민등록번호 과정 학사과정",
+      "학사과정아님",
+    ])
+      assert.match(
+        check("전자·기계융합공학과", "전자:기계융합공학과", degree, spatial)
+          .issue,
+        /필요 · 학사과정$/,
+      );
+    assert.match(
+      check("경영학과", "경영학과", "대학원 석사과정", spatial).issue,
+      /대학원/,
+    );
+  }
+});
+
+test("낮은 학번 점수는 숫자 칸과 원문 두 모델이 같은 학번 전체를 확인해야 합니다", () => {
+  const id = "2016123456";
+  const text = portal
+    .replace("4학기", "1학년")
+    .replace("홍길동 남", "홍길동 남\nABC13579");
+  const row = portalRead(text, id, 55);
+  const check = (patch = {}, best = row, initial = row, sparse = row) =>
+    screen(student, [
+      {
+        ...initial,
+        variants: [initial, sparse],
+        academicBest: best,
+        portal: {
+          desktop: false,
+          grade: "1학년",
+          name: portalRead("홍길동"),
+          status: portalRead("재학"),
+          digits: portalRead(id, id, 78),
+          original: portalRead(id, id, 83),
+          ...patch,
+        },
+      },
+    ]);
+  const ok = { issue: "", checkNumber: id };
+  assert.deepEqual(check(), ok);
+  assert.deepEqual(check({}, portalRead(text + "\n계좌번호 2016999999")), ok);
+  for (const bad of [
+    { digits: portalRead(id, id, 60) },
+    { original: portalRead(id, id, 79) },
+    { digits: portalRead(id + "1") },
+    { original: portalRead("2016123457", "2016123457", 83) },
+    { name: portalRead("홍길순") },
+    { status: portalRead("휴학") },
+  ])
+    assert.ok(check(bad).issue);
+  for (const bad of [
+    text.replace(id, "2016123457"),
+    text.replace(id, "1" + id),
+    text.replace(id, "계좌번호 " + id),
+    text.replace("홍길동", "홍길순"),
+    text.replace("1학년", "2학년"),
+    text.replace("학사과정", "석사과정"),
+    text.replace(id, id + "\n" + id),
+  ]) {
+    assert.ok(check({}, portalRead(bad)).issue);
+    assert.ok(check({}, row, portalRead(bad)).issue);
+  }
+  assert.ok(
+    check({}, row, row, portalRead(text.replace(id, "2016123457"))).issue,
+  );
+  assert.ok(check({}, null).issue);
+});
+
+test("학부와 소속 전공을 합친 입력은 소속 관계와 명시된 전공을 확인합니다", () => {
+  const check = (proof, department) => {
+    const r = portalRead(portal.replace("경영학과(경영)", proof));
+    return verifyPortal(r, r, r, undefined, {
+      ...student,
+      details: { ...student.details, department },
+    });
+  };
+  const faculty = "공공사회·통일외교학부";
+  for (const [proof, typed] of [
+    [faculty, "공공사회통일외교안보학부"],
+    [faculty + " 통일외교안보전공", "공공사회통일외교안보학부"],
+    ["국제스포츠학부", "국제스포츠과학과"],
+    ["융합경영학부", "융합경영학부 글로벌경영전공"],
+    ["글로벌학부", "글로벌학부(한국학전공)"],
+    ["경제통계학부", "경제통계학부 빅데이터전공"],
+    ["가상융합학부 융합디자인전공", "가상융합디자인학부"],
+  ])
+    assert.deepEqual(check(proof, typed), {
+      issue: "",
+      checkNumber: "2016123456",
+    });
+  for (const [proof, typed] of [
+    [faculty, "공공사회통일외교안전학부"],
+    [faculty, "통일외교안보전공"],
+    [faculty, "공공사회통일외교학부 한국학전공"],
+    [faculty + " 공공사회학전공", "공공사회통일외교안보학부"],
+    ["융합경영학부 글로벌경영전공", "융합경영학부 디지털경영전공"],
+    ["국제스포츠학부", "국제스포츠경제학과"],
+    ["가상융합학부", "가상융합디자인학부"],
+  ])
+    assert.match(check(proof, typed).issue, /학과/);
 });

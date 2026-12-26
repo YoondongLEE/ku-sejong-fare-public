@@ -27,6 +27,7 @@ function useExample() {
 }
 const photo = ref("");
 const publication = ref(false);
+const accountConsent = ref(false);
 const department = ref(demo ? "경영학부" : "");
 const cohort = ref(demo ? "26" : "");
 const message = ref("");
@@ -85,6 +86,9 @@ const amount = computed(() =>
 const bank = ref(demo ? "가상은행" : ""),
   holder = ref(demo ? "김가상" : ""),
   number = ref(demo ? "DEMO-ONLY" : "");
+watch([bank, holder, number, dir], () => {
+  accountConsent.value = false;
+});
 const incomplete = computed(
   () =>
     (preview && !sample.value && !photo.value) ||
@@ -105,6 +109,7 @@ function submit() {
     props.view === "request" &&
     (incomplete.value ||
       !publication.value ||
+      !accountConsent.value ||
       !agreedVersion.value ||
       agreedVersion.value !== props.m.refundTerms?.version)
   )
@@ -143,6 +148,7 @@ function submit() {
           number: number.value,
           holder: holder.value,
         },
+        accountConsent: "matched-account-v1",
         publication: "direct-v2",
         department: department.value.trim(),
         cohort: cohort.value,
@@ -349,9 +355,16 @@ function submit() {
             placeholder="숫자만 입력"
         /></label>
         <p>
-          후원 예약이 들어오면 ‘내 요청’에서 계좌 제공에 동의합니다. 동의한
-          후원자 한 명만 계좌를 볼 수 있습니다.
+          이 신청을 예약한 후원자 한 명이 송금을 위해 은행·계좌번호·예금주를
+          바로 확인할 수 있습니다. 후원자는 이체 후 계좌 정보를 즉시 삭제해야
+          합니다. 동의하지 않으면 신청할 수 없습니다.
         </p>
+        <label class="agree">
+          <input type="checkbox" required v-model="accountConsent" />
+          <span
+            >[필수] 매칭된 후원자에게 계좌 정보를 제공하는 데 동의합니다.</span
+          >
+        </label>
       </section>
       <div class="between">
         <b>지원 요청액</b>

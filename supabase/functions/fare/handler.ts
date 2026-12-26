@@ -391,10 +391,13 @@ export async function handle(req: Request) {
         "file",
         "retry",
         "reserve",
+        "sponsorPost",
+        "withdrawSponsor",
         "consent",
         "cancel",
         "reveal",
         "sent",
+        "thank",
         "receive",
         "dispute",
         "unpaid",
@@ -545,16 +548,46 @@ export async function handle(req: Request) {
           base64(new Uint8Array(await file.arrayBuffer())),
       });
     }
-    if (op === "request" || op === "reserve") {
+    if (op === "thank" || op === "sponsorPost" || op === "withdrawSponsor") {
+      if (
+        !Number.isSafeInteger(id) ||
+        typeof rid !== "string" ||
+        !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(rid)
+      )
+        throw Error("422");
+      if (op === "thank") {
+        b.message = input.message === "" ? "" : field(input.message, 120);
+      } else if (op === "sponsorPost" && input.publication === "sponsor-v1") {
+        if (
+          typeof input.cohort !== "string" ||
+          !/^[0-9]{2}$/.test(input.cohort)
+        )
+          throw Error("422");
+        b.publication = input.publication;
+        b.department = field(input.department, 50);
+        b.cohort = input.cohort;
+        if (input.name) b.name = field(input.name);
+      } else if (
+        input.publication ||
+        input.department ||
+        input.cohort ||
+        input.name
+      ) {
+        throw Error("422");
+      }
+    }
+    if (op === "request" || op === "reserve" || op === "sponsorPost") {
       if (input.message) b.message = field(input.message, 120);
     }
     if (op === "request") {
       if (
+        input.accountConsent !== "matched-account-v1" ||
         input.publication !== "direct-v2" ||
         typeof input.cohort !== "string" ||
         !/^\d{2}$/.test(input.cohort)
       )
         throw Error("422");
+      b.accountConsent = input.accountConsent;
       b.publication = input.publication;
       b.department = field(input.department, 50);
       b.cohort = input.cohort;
@@ -703,14 +736,20 @@ export async function handle(req: Request) {
       [
         "request",
         "reserve",
+        "sponsorPost",
+        "withdrawSponsor",
         "cancel",
+        "sent",
+        "thank",
+        "dispute",
+        "unpaid",
         "receive",
         "report",
         "resolveReport",
       ].includes(op)
     )
       cache = undefined;
-    if (["review", "receive", "resolveReport"].includes(op))
+    if (["review", "sent", "receive", "resolveReport"].includes(op))
       await clean().catch(() => {});
     return reply(out);
   } catch (e) {
@@ -817,9 +856,22 @@ async function runScan(req: Request) {
             );
           }
         }
+        let reason = result.issue;
+        if (
+          task.details?.role === "student" &&
+          reason.includes("성명 불일치")
+        ) {
+          const eligible =
+            visionCandidates(task, scans, result, now).length > 0;
+          reason += !eligible
+            ? " · 추가 판독 제외"
+            : input.secondary
+              ? " · 추가 판독 미충족"
+              : " · 추가 판독 결과 없음";
+        }
         await scanRPC("finish", {
           lease,
-          issue: result.issue,
+          issue: reason,
           matched: !result.issue,
           kupid: task.kind === "verify" && task.details?.proof === "kupid",
           check_member: result.checkNumber

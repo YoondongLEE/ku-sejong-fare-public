@@ -118,7 +118,7 @@ const event = computed(() => {
   <div class="ledger">
     <div class="ledger-title">
       <h2>교통비 지원 현황</h2>
-      <small>수령 확인 기준</small>
+      <small>후원자 송금 완료 표시 기준</small>
     </div>
     <dl class="stats" :class="{ large: m.total >= 1000000 }">
       <div

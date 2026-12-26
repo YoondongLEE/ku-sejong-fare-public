@@ -15,6 +15,7 @@ import {
 type Entry = {
   studentPost?: Post;
   sponsorPost?: Post;
+  thanks?: string;
   id: number;
   direction: string;
   methods: string;
@@ -110,6 +111,8 @@ const visible = reactive({ waiting: size, completed: 0 });
               <PostNotes
                 :student="row.studentPost"
                 :sponsor="row.sponsorPost"
+                :thanks="row.thanks"
+                :completed="key === 'completed'"
               />
               <RequestReport
                 v-if="

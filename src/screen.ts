@@ -287,10 +287,10 @@ function confirmsCertificateCell(scan: Scan, name: string) {
   );
 }
 
-// OCR often reads a middle dot as a dash. Ignore separators only between
+// OCR often reads a middle dot as a dash or colon. Ignore separators only between
 // Korean syllables in department fields, never in names, IDs or status.
 const departmentSeparator =
-  /(?<=[가-힣])[·.．ㆍ•・･/／⋅∙\p{Pd}−]+(?=[가-힣])/gu;
+  /(?<=[가-힣])[·.．ㆍ•・･/／⋅∙:：∶\p{Pd}−]+(?=[가-힣])/gu;
 function departmentKey(value: string) {
   return value.replace(departmentSeparator, "");
 }
@@ -341,6 +341,51 @@ function departmentPart(value: string, department: string) {
   )
     return;
   if (parts && matches(parts[2])) return parts[2];
+}
+
+// Sejong faculty/major directory and older cohorts' tuition table:
+// https://sejong.korea.ac.kr/bbs/kucec/132/165755/download.do
+// https://sejong.korea.ac.kr/sites/koreaSejong/download/%EB%8C%80%ED%95%9925.pdf
+const facultyMajors = new Map<string, string[]>([
+  ["응용수리과학부", ["데이터계산과학", "사이버보안"]],
+  ["디스플레이반도체물리학부", ["디스플레이융합", "반도체물리"]],
+  ["글로벌학부", ["한국학", "중국학", "영미학", "독일학"]],
+  ["융합경영학부", ["글로벌경영", "디지털경영"]],
+  ["공공사회통일외교학부", ["공공사회학", "통일외교안보"]],
+  ["경제통계학부", ["경제정책학", "국가통계", "빅데이터"]],
+  ["국제스포츠학부", ["스포츠과학", "스포츠비즈니스"]],
+  ["문화창의학부", ["미디어문예창작", "미디어문예창작학", "문화콘텐츠"]],
+  ["문화유산학부", ["고고미술사학", "문화ICT융합"]],
+]);
+
+// Match the full faculty, optionally followed by its major. When KUPID
+// gives a specific major, never substitute a sibling from the directory.
+function portalDepartment(value: string, department: string) {
+  const direct = departmentPart(value, department);
+  if (direct) return direct;
+  const key = departmentKey(value);
+  const parts = key.match(/^(.+?학부)(?:[(（]([^()（）]+)[)）]|(.+))?$/u);
+  if (!parts) return;
+  const faculty = parts[1];
+  const explicit = parts[2] ?? parts[3];
+  const majors = explicit
+    ? [explicit.replace(/전공$/u, "")]
+    : facultyMajors.get(faculty);
+  if (!majors) return;
+  const base = faculty.slice(0, -2);
+  const typed = subjectForms(department.replace(/[()（）]/gu, ""));
+  for (const major of majors) {
+    if (major.length < 2) continue;
+    // Accept both a full concatenation and a shared suffix/prefix,
+    // e.g. 공공사회통일외교 + 통일외교안보 → 공공사회통일외교안보.
+    if (typed.has(faculty + major) || typed.has(base + major)) return value;
+    for (let n = Math.min(base.length, major.length - 1); n >= 2; n--) {
+      if (base.endsWith(major.slice(0, n))) {
+        if (typed.has(base + major.slice(n))) return value;
+        break;
+      }
+    }
+  }
 }
 
 // Match complete fields on graduation certificates. Retain the original
@@ -434,6 +479,30 @@ function conflictingGraduateStatus(text: string) {
   return /\d학[년기][:：]?(?:재학|휴학|수료|초과학기|학사학위취득유예|졸업(?:유예|예정|일자|일시|연도|년도|학기|취소|불가|요건|신청)|미졸업|제적|자퇴|미재학)/u.test(
     text,
   );
+}
+
+// Score the two fields separately within one KUPID block. A separator
+// inside a major must not hide the degree, or vice versa.
+function programFields(text: string) {
+  const label = text.match(/학과[\/／]?전공[:：]?/u);
+  if (!label) return {};
+  const start = label.index! + label[0].length;
+  const block = text
+    .slice(start, start + 110)
+    .split(
+      /주민등록번호|지도교수|은행명|계좌번호|졸업일자|졸업[년연]|입학사항|학과[\/／]?전공/u,
+      1,
+    )[0];
+  const boundary = block.match(/과정[:：]?/u);
+  if (!boundary || boundary.index! > 80) return {};
+  const offset = boundary.index! + boundary[0].length;
+  const degree = block
+    .slice(offset)
+    .match(/^(학부학사과정|학사과정|학부과정|학부)(?=$|[^가-힣])/u);
+  return {
+    major: { value: block.slice(0, boundary.index), start },
+    degree: degree && { value: degree[1], start: start + offset },
+  };
 }
 
 // A worker-only layout links a name, number, and the status beside the grade.
@@ -533,9 +602,60 @@ function gradeRecord(
     )
       return issue("학번 판독 결과 불일치 · 본문 교차 확인 필요");
   }
-  const number = [id, original].find(
+  let number = [id, original].find(
     (v) => validNumber.test(v.s) && minimumScore(v) >= minimum,
   );
+  if (
+    !number &&
+    !graduate &&
+    scan.academicBest &&
+    validNumber.test(id.s) &&
+    id.s === original.s &&
+    Math.min(minimumScore(id), minimumScore(original)) >= 70 &&
+    Math.max(minimumScore(id), minimumScore(original)) >= 80 &&
+    person.s === name &&
+    minimumScore(person) >= minimum
+  ) {
+    // The two cell reads must agree with both page models in the
+    // name/grade block. The sparse page is already counted as original.
+    // Send only this exact ID to the existing server-side member check.
+    const confirms = (index: number) => {
+      const page = pages[index];
+      if (!page) return false;
+      const start = page.s.indexOf("기본정보");
+      const at = page.s.indexOf(id.s);
+      if (
+        start < 0 ||
+        at < start + 4 ||
+        at > start + 104 ||
+        at !== page.s.lastIndexOf(id.s)
+      )
+        return false;
+      const before = page.s.slice(start + 4, at);
+      const after = page.s.slice(at + 10);
+      // Preserve the token boundary: the Latin name above the ID can
+      // end in OCR digits which compact() would join to the ID.
+      return (
+        readings[index].text.split(/\s+/u).includes(id.s) &&
+        before.includes(name) &&
+        !/학과|주민등록번호|계좌번호/u.test(before) &&
+        after.startsWith(p.grade) &&
+        after
+          .slice(p.grade.length)
+          .replace(/^[^가-힣\d]{0,3}/u, "")
+          .startsWith(status.s)
+      );
+    };
+    const conflicting = readings.some((reading) =>
+      reading.text
+        .split(/학\s*과\s*[\/／]?\s*전\s*공|주민등록번호|계좌번호/u, 1)[0]
+        .split(/\s+/u)
+        .some((token) => validNumber.test(token) && token !== id.s),
+    );
+    if (conflicting)
+      return issue("학번 판독 결과 불일치 · 본문 교차 확인 필요");
+    if (confirms(3) && (confirms(0) || confirms(1))) number = id;
+  }
   // Use the native-resolution cell only with a matching complete name
   // in the same profile block above this exact ID. Ignore photo noise.
   const cellPairs = [p.nameCell, p.nameWide].filter(
@@ -552,7 +672,8 @@ function gradeRecord(
   );
   const cellPair = cellPairs.length > 0;
   let profileNumber = false,
-    conflictingProfile = false;
+    conflictingProfile = false,
+    otherProfileName = false;
   const matchingPages = pages.map((v) => {
     if (!v || !number) return false;
     const start = v.s.indexOf("기본정보");
@@ -566,6 +687,16 @@ function gradeRecord(
       return false;
     const prefix = v.s.slice(start + 4, end);
     profileNumber = true;
+    const first = prefix.match(/^([가-힣]{2,6})(?=[A-Za-z]|$)/u)?.[1];
+    if (
+      first &&
+      first !== name &&
+      !(first.startsWith(name) && /^[남여]$/u.test(first.slice(name.length))) &&
+      v.scores
+        .slice(start + 4, start + 4 + first.length)
+        .every((x) => x >= minimum)
+    )
+      otherProfileName = true;
     const explicit = prefix.match(/^([가-힣]{2,6}?)[남여](?:[A-Za-z]|$)/u)?.[1];
     if (
       explicit &&
@@ -616,17 +747,35 @@ function gradeRecord(
     !conflictingProfile &&
     id.s === original.s &&
     minimumScore(id) >= minimum;
+  // Sparse layout OCR can confidently merge syllables beside a mask.
+  // Ignore that short row's score only when both models read the complete
+  // name on both crops and the two ID readings agree with the profile.
+  const recoveredShortRow =
+    !graduate &&
+    confirmedCell &&
+    cellPairs.length === 2 &&
+    profileNumber &&
+    !conflictingProfile &&
+    !otherProfileName &&
+    /^[가-힣]{2,5}$/u.test(person.s) &&
+    person.s.length < name.length &&
+    id.s === original.s &&
+    !!number &&
+    cellPairs.every((pair) =>
+      pair!.every((pass) => minimumScore(scoredText(pass, 32)!) >= minimum),
+    );
   if (
     person.s !== name &&
     !joinedGender &&
+    !recoveredShortRow &&
     !(
       confirmedCell &&
       person.s.length === name.length &&
       ([...person.s].filter((c, i) => c !== name[i]).length === 1 ||
         repeatedName)
     )
-  )
-    return issue(
+  ) {
+    const mismatch = issue(
       "KUPID 확인 필요 · 성명 불일치 · " +
         (p.desktop
           ? "PC"
@@ -640,6 +789,33 @@ function gradeRecord(
                   ? "이름 길이"
                   : "이름 칸과 본문 대조"),
     );
+    if (!graduate && !p.desktop) {
+      // Only the count and reason go to the reviewer. The normal server
+      // comparison can still verify the ID without saving any OCR text.
+      const cells = [
+        ...(Array.isArray(p.nameCell) ? p.nameCell : []),
+        ...(Array.isArray(p.nameWide) ? p.nameWide : []),
+      ].map((pass) => scoredText(pass, 32));
+      const exact = cells.filter((v) => v?.s === name);
+      const strong = exact.filter((v) => v && minimumScore(v) >= minimum);
+      const detail =
+        conflictingProfile || otherProfileName
+          ? "본문 상충"
+          : !profileNumber
+            ? "본문 학번 미확인"
+            : id.s !== original.s
+              ? "숫자 칸 대조 필요"
+              : person.s.length > name.length
+                ? "이름 줄 길이 초과"
+                : person.s.length === name.length
+                  ? "이름 줄 상충"
+                  : "이름 줄 잘림";
+      mismatch.issue += ` · 이름 칸 ${cells.length}회 중 일치 ${exact.length}회(고신뢰 ${strong.length}회) · ${detail}`;
+      if (profileNumber && number && id.s === original.s)
+        mismatch.checkNumber = number.s;
+    }
+    return mismatch;
+  }
   let deptScore = -1,
     degreeScore = -1,
     school = -1,
@@ -672,23 +848,24 @@ function gradeRecord(
   }
   for (const v of program ? [program] : pages) {
     if (!v) continue;
-    const m = v.s.match(
-      /학과[\/／]?전공[:：]?([^:：]{1,80}?)과정[:：]?(학부학사과정|학사과정|학부과정|학부)(?=주민등록번호|지도교수|은행명|계좌번호|졸업일자|졸업[년연]|입학사항|$|[^가-힣])/,
-    );
-    if (!m) continue;
-    const offset = m.index! + m[0].length - m[2].length;
-    degreeScore = Math.max(degreeScore, score(v, offset, m[2].length));
-    const valueStart = m.index! + m[0].indexOf(m[1], 4);
+    const { major, degree } = programFields(v.s);
+    if (degree)
+      degreeScore = Math.max(
+        degreeScore,
+        score(v, degree.start, degree.value.length),
+      );
+    if (!major?.value) continue;
+    const { value, start: valueStart } = major;
     majors.push({
-      value: departmentKey(m[1]),
+      value: departmentKey(value),
       scores: departmentScores(
-        m[1],
-        v.scores.slice(valueStart, valueStart + m[1].length),
+        value,
+        v.scores.slice(valueStart, valueStart + value.length),
       ),
     });
-    const part = departmentPart(m[1], department);
+    const part = portalDepartment(value, department);
     if (part) {
-      const start = valueStart + m[1].indexOf(part);
+      const start = valueStart + value.indexOf(part);
       deptScore = Math.max(
         deptScore,
         departmentScore(part, v.scores.slice(start, start + part.length)),
@@ -734,7 +911,7 @@ function gradeRecord(
       pages.some(
         (v) =>
           v &&
-          /^.{0,12}기본정보.{1,100}개인정보변경.*학과[\/／]전공.+과정학사과정/u.test(
+          /^.{0,12}기본정보.{1,100}개인정보변경.*학과[\/／]전공.+과정[:：]?학사과정/u.test(
             v.s,
           ),
       )
@@ -937,17 +1114,12 @@ function academicRecord(
         state[1].length,
       );
     }
-    const dept = body.match(/학과[\/／]?전공[:：]?([^\n]{1,80}?)과정[:：]?/);
-    if (!dept) continue;
-    const program = body.slice(dept.index! + dept[0].length);
-    const degree = program.match(
-      /^(?:학부학사과정|학사과정|학부과정|학부)(?=주민등록번호|지도교수|은행명|계좌번호|졸업일자|졸업[년연]|입학사항|$|[^가-힣])/,
-    );
-    if (degree)
-      mark("학사과정", idEnd + dept.index! + dept[0].length, degree[0].length);
-    const value = dept[1];
-    const valueStart = idEnd + dept.index! + dept[0].indexOf(dept[1]);
-    const part = departmentPart(value, department);
+    const { major, degree } = programFields(body);
+    if (degree) mark("학사과정", idEnd + degree.start, degree.value.length);
+    if (!major?.value) continue;
+    const value = major.value;
+    const valueStart = idEnd + major.start;
+    const part = portalDepartment(value, department);
     if (part) mark("학과", valueStart + value.indexOf(part), part.length);
   }
   if (byGrade) return gradeRecord(name, department, scan, readings, graduate);
@@ -1224,8 +1396,21 @@ export function visionCandidates(
     scans.length > 3
   )
     return [];
+  // The first OCR can misread the profile row beside a masked portrait.
+  // Retry only student KUPID. Vision must independently match the full name.
   if (
-    /중복|대학원|학적 상태 불일치|성명 불일치|성명 재판독 결과 불일치|학번 판독 결과 불일치|증빙 구성|증명서 원본|학번 확인 필요/.test(
+    primary.issue.includes("성명 불일치") &&
+    !(
+      task.kind === "verify" &&
+      task.details?.role === "student" &&
+      task.details.proof === "kupid" &&
+      task.details.known === true &&
+      primary.issue.startsWith("KUPID 확인 필요 · ")
+    )
+  )
+    return [];
+  if (
+    /중복|대학원|학적 상태 불일치|성명 재판독 결과 불일치|학번 판독 결과 불일치|증빙 구성|증명서 원본|학번 확인 필요/.test(
       primary.issue,
     )
   )

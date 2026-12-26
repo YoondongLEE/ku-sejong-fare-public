@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { receiptDate, travelWindow } from "./travel";
+import ThanksNote from "./ThanksNote.vue";
+import SponsorInfo from "./SponsorInfo.vue";
 import PostNotes from "./PostNotes.vue";
 import RequestReport from "./RequestReport.vue";
 import OfferProof from "./OfferProof.vue";
@@ -12,7 +14,7 @@ const DemoSponsor =
     ? defineAsyncComponent(() => import("./DemoSponsor.vue"))
     : null;
 const props = defineProps<{ m: any; view: string; opened: any }>();
-const emit = defineEmits(["send"]);
+const emit = defineEmits(["send", "demoStep"]);
 function sendDemo(op: string, body: { id: number; rid?: string }) {
   if (demo) emit("send", op, body);
 }
@@ -23,39 +25,44 @@ const names: Record<string, string> = {
   RESERVED: "예약 중",
   REVEALED: "계좌 열람 완료",
   SENT: "송금 표시 완료",
-  RECEIVED: "수령 완료",
+  RECEIVED: "지원 완료",
   DISPUTED: "신고 검토 중",
   NEEDS_CHANGES: "보완 필요",
 };
 const student = computed(() => props.m.role === "student");
-const active = computed(() =>
-  props.m.rows.find((x: any) => x.rid && x.status !== "RECEIVED"),
-);
+const active = computed(() => props.m.rows.find((x: any) => x.active));
 const now = ref(Date.now());
 const timer = setInterval(() => (now.value = Date.now()), 1000);
 onUnmounted(() => clearInterval(timer));
 function remaining(date: string) {
-  const s = Math.max(0, Math.ceil((Date.parse(date) - now.value) / 1000));
+  const s = Math.min(
+    15 * 60,
+    Math.max(0, Math.ceil((Date.parse(date) - now.value) / 1000)),
+  );
   return s
     ? Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0")
     : "만료 · 새로고침";
 }
-const selected = ref<number>();
-const sponsorMessage = ref("");
-function selectOffer(id?: number) {
-  sponsorMessage.value = "";
-  selected.value = id;
-}
+const rows = computed(() => {
+  const first = active.value;
+  if (props.view !== "sponsorships" || !first) return props.m.rows;
+  return [first, ...props.m.rows.filter((row: any) => row !== first)];
+});
+const previous = computed(
+  () =>
+    props.m.rows
+      .filter(
+        (row: any) =>
+          row.status === "RECEIVED" && row.sponsorIdentity && !row.reported,
+      )
+      .sort(
+        (a: any, b: any) =>
+          Date.parse(b.sponsorSavedAt) - Date.parse(a.sponsorSavedAt),
+      )[0]?.sponsorIdentity,
+);
 function reserve(r: any) {
-  if (r.id !== selected.value || !props.m.booking || active.value) return;
-  if (!confirm("#" + r.id + " 신청을 15분 동안 예약하시겠습니까?")) return;
-  emit(
-    "send",
-    "reserve",
-    { id: r.id, message: sponsorMessage.value.trim() },
-    "/sponsorships",
-  );
-  selectOffer();
+  if (!props.m.booking || active.value) return;
+  emit("send", "reserve", { id: r.id }, "/sponsorships");
 }
 function act(op: string, r: any, msg?: string) {
   if (msg && !confirm(msg)) return;
@@ -67,8 +74,9 @@ function act(op: string, r: any, msg?: string) {
     <template v-if="view === 'fare'">
       <p class="note">
         <template v-if="m.booking"
-          >한 번에 한 건만 예약할 수 있습니다. 학생이 동의하면 예약 시점부터
-          15분 안에 계좌를 확인합니다.</template
+          >‘후원하기’를 누르면 즉시 15분간 예약됩니다. 한 번에 한 건만 예약할 수
+          있으며, 예약 후 내 후원에서 한마디와 공개 정보를 입력할 수
+          있습니다.</template
         >
         <template v-else-if="m.ended">후원 예약이 마감되었습니다.</template>
         <template v-else-if="m.starts && Date.parse(m.starts) > Date.now()"
@@ -99,7 +107,7 @@ function act(op: string, r: any, msg?: string) {
     <p v-if="!m.rows.length && (view !== 'fare' || m.booking)" class="note">
       아직 표시할 내역이 없습니다.
     </p>
-    <section v-for="r in m.rows" :key="r.id">
+    <section v-for="r in rows" :key="r.id">
       <div class="between">
         <b>#{{ String(r.id).padStart(3, "0") }} · {{ r.direction }}</b
         ><strong>{{ r.reported ? "신고 확인 중" : names[r.status] }}</strong>
@@ -108,7 +116,12 @@ function act(op: string, r: any, msg?: string) {
         <p>{{ r.methods }}</p>
         <h2>{{ r.amount.toLocaleString() }}원</h2>
       </div>
-      <PostNotes :student="r.studentPost" :sponsor="r.sponsorPost" />
+      <PostNotes
+        :student="r.studentPost"
+        :sponsor="r.sponsorPost"
+        :thanks="r.thanks"
+        :completed="r.status === 'RECEIVED' && !r.reported"
+      />
       <p v-for="(l, i) in r.legs" :key="i">
         {{ Number(i) + 1 }}. {{ l.route }} · {{ l.method }} ·
         {{ l.won.toLocaleString() }}원
@@ -116,6 +129,37 @@ function act(op: string, r: any, msg?: string) {
           receiptDate(l.method, l.paidAt)
         }}</small>
       </p>
+      <button
+        v-if="demo && student && r.status === 'OPEN' && !r.reported"
+        @click="emit('demoStep', 'd1')"
+      >
+        데모 · 동문 A로 후원하기
+      </button>
+      <template v-if="r.status === 'RECEIVED'">
+        <p v-if="student && r.directTransfer" class="note">
+          후원자가 송금 완료를 표시했습니다. 은행 앱에서 입금액을 확인해 주세요.
+          입금되지 않았거나 금액이 다르면 아래에서 신고할 수 있습니다.
+        </p>
+        <p v-else-if="!student && r.directTransfer">
+          송금 완료를 표시했습니다. 추가로 송금하지 마세요.
+        </p>
+        <ThanksNote
+          v-if="
+            r.canThank &&
+            (student || (demo && r.demoExample && view === 'sponsorships'))
+          "
+          :key="r.rid"
+          :row="r"
+          :simulate="!student"
+          @send="(op, b) => emit('send', op, b)"
+        />
+        <button
+          v-if="demo && r.demoStudent && !student"
+          @click="emit('demoStep', 's1')"
+        >
+          데모 · 학생 A로 감사 인사 남기기
+        </button>
+      </template>
       <RouterLink v-if="r.status === 'RECEIVED'" class="btn" to="/help"
         >취소·환불 신고 안내</RouterLink
       >
@@ -123,47 +167,29 @@ function act(op: string, r: any, msg?: string) {
       <template v-if="view === 'fare' && r.status === 'OPEN'">
         <OfferProof v-if="r.proofCount" :id="r.id" :count="r.proofCount" />
         <button
-          v-if="selected !== r.id"
+          class="primary"
           :disabled="!!active || !m.booking"
-          @click="selectOffer(r.id)"
+          @click="reserve(r)"
         >
           후원하기
         </button>
-        <template v-else>
-          <label
-            >선배의 한마디 (선택)<input
-              maxlength="120"
-              v-model="sponsorMessage"
-              placeholder="후배에게 전할 글을 적어 주세요 (120자 이내)"
-          /></label>
-          <small
-            >예약하면 후배에게 전달되고 수령 확인 후 홈에 공개됩니다. 이름과
-            연락처는 적지 마세요.</small
-          >
-          <div class="pair">
-            <button @click="selectOffer()">닫기</button>
-            <button
-              class="primary"
-              :disabled="!!active || !m.booking"
-              @click="reserve(r)"
-            >
-              후원 예약하기
-            </button>
-          </div>
-        </template>
       </template>
       <RouterLink class="btn" v-if="r.status === 'NEEDS_CHANGES'" to="/request"
         >보완하기</RouterLink
       >
       <template v-if="r.status === 'RESERVED'">
         <b>예약 {{ r.alias }} · {{ remaining(r.expires) }}</b>
-        <p v-if="student">
-          이 후원자 한 명에게 송금에 필요한 예금주, 은행, 계좌번호를 제공합니다.
-          후원자는 이체 후 정보를 즉시 삭제해야 합니다.
+        <small v-if="!student && r.directTransfer"
+          >지금 바로 계좌를 확인할 수 있습니다. 계좌를 열기 전까지 예약을 취소할
+          수 있습니다.</small
+        >
+        <p v-if="student && r.directTransfer">
+          신청할 때 계좌 제공에 동의했습니다. 후원자가 송금하면 내 요청에서
+          확인할 수 있습니다.
         </p>
-        <p v-if="student">
-          거절하면 예약이 취소됩니다. 후원자가 계좌를 열기 전까지 동의를 철회할
-          수 있습니다.
+        <p v-else-if="student">
+          동의하면 예약한 후원자 한 명에게 송금에 필요한 예금주, 은행,
+          계좌번호를 제공합니다. 열람 전까지 동의를 철회할 수 있습니다.
         </p>
         <button
           class="primary"
@@ -172,32 +198,39 @@ function act(op: string, r: any, msg?: string) {
         >
           이 후원자에게 계좌 제공 동의
         </button>
-        <button
-          class="primary"
-          v-else-if="!student && r.consent"
-          :disabled="!m.sharing"
-          @click="
-            act(
-              'reveal',
-              r,
-              '열람 후에는 예약을 취소할 수 없습니다. 이체 후 계좌 정보를 즉시 폐기하시기 바랍니다.',
-            )
-          "
-        >
-          계좌 확인하기
-        </button>
-        <p v-else>
-          {{ r.consent ? "동의 완료 · 열람 대기" : "학생 동의 대기 중" }}
+        <p v-else-if="!r.directTransfer && (student || !r.consent)">
+          {{
+            r.consent
+              ? "동의 완료 · 열람 대기"
+              : "기존 신청 · 학생 동의 대기 중"
+          }}
         </p>
-        <DemoSponsor
-          v-if="DemoSponsor && !student && !r.consent"
-          :row="r"
-          @send="sendDemo"
-        />
-        <button @click="act('cancel', r)">
+        <button v-if="!student || !r.directTransfer" @click="act('cancel', r)">
           {{ student ? (r.consent ? "동의 철회" : "예약 거절") : "예약 취소" }}
         </button>
       </template>
+      <SponsorInfo
+        v-if="!student && r.rid && (view === 'sponsorships' || r.active)"
+        :key="r.rid"
+        :row="r"
+        :prefill="previous"
+        :expired="r.status === 'RESERVED' && Date.parse(r.expires) <= now"
+        @send="(op, body) => emit('send', op, body)"
+      />
+      <button
+        class="primary"
+        v-if="r.status === 'RESERVED' && !student && r.consent"
+        :disabled="!m.sharing"
+        @click="
+          act(
+            'reveal',
+            r,
+            '열람 후에는 예약을 취소할 수 없습니다. 이체 후 계좌 정보를 즉시 폐기하시기 바랍니다.',
+          )
+        "
+      >
+        계좌 확인하기
+      </button>
       <template v-if="r.status === 'REVEALED' && !student">
         <div v-if="opened?.id === r.id && m.sharing" class="note">
           {{ opened.account }}
@@ -218,20 +251,21 @@ function act(op: string, r: any, msg?: string) {
             act(
               'sent',
               r,
-              '송금 완료를 표시하면 계좌를 다시 볼 수 없습니다. 계속하시겠습니까?',
+              demo
+                ? '가상 송금을 완료하고 지원 완료 목록에 표시할까요?'
+                : '은행 앱에서 신청 금액 전액을 송금했나요? 완료하면 지원 완료 목록에 표시되고 계좌를 다시 볼 수 없습니다.',
             )
           "
         >
           송금 완료 표시
         </button>
       </template>
-      <DemoSponsor
-        v-if="DemoSponsor && !student && r.status === 'SENT'"
-        :row="r"
-        @send="sendDemo"
-      />
       <button
-        v-if="student && ['REVEALED', 'SENT', 'DISPUTED'].includes(r.status)"
+        v-if="
+          student &&
+          (r.status === 'DISPUTED' ||
+            (!r.directTransfer && ['REVEALED', 'SENT'].includes(r.status)))
+        "
         class="primary"
         @click="
           act(
@@ -241,10 +275,10 @@ function act(op: string, r: any, msg?: string) {
           )
         "
       >
-        수령 확인
+        {{ r.status === "DISPUTED" ? "입금 확인 후 신고 해제" : "수령 확인" }}
       </button>
       <button
-        v-if="['REVEALED', 'SENT'].includes(r.status)"
+        v-if="r.canDispute || ['REVEALED', 'SENT'].includes(r.status)"
         @click="
           act(
             'dispute',

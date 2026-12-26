@@ -63,7 +63,7 @@ function approve(q: Metric) {
     </div>
     <p v-if="locked" class="note" role="alert">
       증빙 업로드와 열람을 중지했습니다. 사용량이 줄어도 소유자가 승인해야
-      재개됩니다. 수령 확인·신고·삭제는 계속됩니다.
+      재개됩니다. 송금 완료·신고·삭제는 계속됩니다.
     </p>
     <div
       v-for="q in metrics"

@@ -1,9 +1,19 @@
 <script setup lang="ts">
-export type Post = { department?: string; cohort?: string; message?: string };
-defineProps<{ student?: Post | null; sponsor?: Post | null }>();
+export type Post = {
+  name?: string;
+  department?: string;
+  cohort?: string;
+  message?: string;
+};
+defineProps<{
+  completed?: boolean;
+  thanks?: string | null;
+  student?: Post | null;
+  sponsor?: Post | null;
+}>();
 </script>
 <template>
-  <div class="notes" v-if="student || sponsor?.message">
+  <div class="notes" v-if="student || sponsor?.message || completed || thanks">
     <div v-if="student?.department" class="major">
       {{ student.department }}
       <span v-if="student.cohort" class="keep">· {{ student.cohort }}학번</span>
@@ -11,9 +21,18 @@ defineProps<{ student?: Post | null; sponsor?: Post | null }>();
     <div v-if="student?.message" class="quote">
       <b>후배의 한마디</b>{{ student.message }}
     </div>
+    <div v-if="completed" class="major">
+      <template v-if="sponsor?.department && sponsor.cohort"
+        >{{ sponsor.department }} {{ sponsor.cohort }}학번
+        {{ sponsor.name ? sponsor.name + " " : "" }}선배님이
+        후원했습니다.</template
+      >
+      <template v-else>익명의 선배님이 후원했습니다.</template>
+    </div>
     <div v-if="sponsor?.message" class="quote">
       <b>선배의 한마디</b>{{ sponsor.message }}
     </div>
+    <div v-if="thanks" class="quote"><b>후배의 감사 인사</b>{{ thanks }}</div>
   </div>
 </template>
 <style scoped>

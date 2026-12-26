@@ -19,7 +19,7 @@ test('위치 경계는 오차 포함, 실제 참석 승인은 별도',()=>{
   assert.ok(placeCandidate(150,50));
   for(const p of [[151,50],[100,51],[1,0],[null,10],[-1,5]]) assert.ok(!placeCandidate(...p));
 });
-test('계좌 열람에는 예약별 동의와 기한 필요',()=>{
+test('기존 신청의 계좌 열람에는 예약별 동의와 기한 필요',()=>{
   assert.ok(canReveal(held,'d1',899));
   assert.ok(!canReveal(held,'d2',1)); assert.ok(!canReveal(held,'d1',900));
   for(const consentFor of ['v0',null]) assert.ok(!canReveal({...held,consentFor},'d1',20));
@@ -31,10 +31,19 @@ test('만료된 미열람 건만 재개',()=>{
 test('미입금 신고 후 재배정 잠금',()=>{
   const row=advance(seen,'dispute');assert.equal(row.status,'DISPUTED');assert.throws(()=>advance(row,'expire',901));
 });
-test('송금 표시는 미집계, 수령 재시도는 한 번만',()=>{
+test('기존 신청의 송금 표시는 미집계, 수령 재시도는 한 번만',()=>{
   const sent=advance(seen,'send');assert.equal(total([sent]),0);
   const done=advance(sent,'receive');assert.equal(total([done,advance(done,'receive')]),15300);
 });
-test('동문이 돌아오지 않아도 학생이 직접 수령 확인',()=>{
+test('기존 신청에서 학생이 직접 수령 확인',()=>{
   assert.equal(advance(seen,'receive').status,'RECEIVED');assert.throws(()=>advance(held,'receive'));
+});
+test('사전 동의 후 즉시 계좌 열람, 송금 표시로 완료하고 신고 시 집계 제외',()=>{
+  const direct={...held,consentFor:null,directTransfer:true};
+  assert.ok(canReveal(direct,'d1',1));
+  assert.ok(!canReveal(direct,'d2',1));
+  assert.ok(!canReveal(direct,'d1',900));
+  const done=advance({...seen,directTransfer:true},'send');
+  assert.equal(total([done]),15300);
+  assert.equal(total([advance(done,'dispute')]),0);
 });

@@ -148,6 +148,69 @@ test("Vision must independently verify all fields and never override duplicate o
     assert.deepEqual(visionCandidates(task, weak, { issue: "" }), []);
   }
 });
+test("KUPID 학생 이름 줄 오독은 독립 판독에서 전체 정보가 일치할 때만 복구합니다", () => {
+  const details = {
+    role: "student",
+    proof: "kupid",
+    known: true,
+    name: "홍길동",
+    department: "글로벌학부",
+  };
+  const task = { kind: "verify", details };
+  const full =
+    "KUPID 학사행정\n학적정보\n기본정보\n홍길동\nHONG,GILDONG\n2016123456\n1학년 재학\n개인정보변경\n학과/전공\n글로벌학부\n과정\n학사과정";
+  const weak = scan(full.replace("홍길동", "홍길둥"));
+  const source = {
+    ...weak,
+    variants: [weak, weak],
+    portal: {
+      desktop: false,
+      grade: "1학년",
+      status: scan("재학"),
+      name: scan("홍길둥", 54),
+      original: scan("2016123456"),
+      digits: scan("2016123456"),
+    },
+  };
+  const run = (extra) => check(task, [source], [extra]);
+  const { primary, indexes, result } = run(scan(full));
+  assert.match(
+    primary.issue,
+    /^KUPID 확인 필요 · 성명 불일치 · 기본정보 이름 줄 · 이름 칸 0회/,
+  );
+  assert.doesNotMatch(primary.issue, /홍길|2016123456/);
+  assert.equal(primary.checkNumber, "2016123456");
+  assert.deepEqual(indexes, [0]);
+  assert.equal(result.issue, "");
+  assert.equal(result.checkNumber, "2016123456");
+  for (const bad of [
+    weak,
+    scan(full, 60),
+    scan(full.replace("홍길동", "홍길동민")),
+    scan(weak.text + "\n지도교수 홍길동"),
+    scan(full.replace("2016123456", "2016123457")),
+    scan(full.replace("재학", "휴학")),
+    scan(full.replace("글로벌학부", "경영학과")),
+    scan(full.replace("학사과정", "석사과정")),
+  ])
+    assert.ok(run(bad).result.issue);
+  for (const other of [
+    { ...task, duplicate: true },
+    ...[
+      { conflict: true },
+      { known: false },
+      { role: "alumni" },
+      { proof: "certificate" },
+    ].map((d) => ({ ...task, details: { ...details, ...d } })),
+  ])
+    assert.deepEqual(visionCandidates(other, [source], primary), []);
+  for (const issue of [
+    "성명 재판독 결과 불일치",
+    "학번 판독 결과 불일치",
+    "학적 상태 불일치",
+  ])
+    assert.deepEqual(visionCandidates(task, [source], { issue }), []);
+});
 test("Receipts only retry unreadable legs, never cancellations or conflicting totals", () => {
   const task = {
     kind: "request",

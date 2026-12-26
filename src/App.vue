@@ -286,11 +286,16 @@ async function refreshPage() {
 }
 async function send(op: string, b: any = {}, url = "") {
   await run(async () => {
-    opened.value = null;
+    if (op !== "sponsorPost" && op !== "withdrawSponsor") opened.value = null;
     const startActor = actor.value;
     const startRoute = route.path;
     const data = await api(op, b).catch(async (e) => {
-      if (e.message?.includes("일시 중지") || op === "approveQuota")
+      if (
+        e.message?.includes("일시 중지") ||
+        ["approveQuota", "reserve", "sponsorPost", "withdrawSponsor"].includes(
+          op,
+        )
+      )
         await sync();
       throw e;
     });
@@ -326,6 +331,11 @@ function go(r: string) {
     destination.value = path;
     modal.value = true;
   } else router.push(path);
+}
+function demoStep(id: string) {
+  if (!demo) return;
+  destination.value = id === "s1" ? "/my" : "/fare";
+  choose(id);
 }
 async function choose(id: string) {
   modal.value = false;
@@ -714,6 +724,7 @@ onMounted(async () => {
         :view="page"
         :m="m"
         :opened="opened"
+        @demo-step="demoStep"
         @send="send"
       />
       <section
@@ -768,7 +779,7 @@ onMounted(async () => {
       <section v-else-if="m.quotaLocked" role="status">
         <h2>증빙 접수가 일시 중지되었습니다</h2>
         <p>
-          잠시 후 다시 시도하시기 바랍니다. 내역 조회, 수령 확인, 신고는 계속
+          잠시 후 다시 시도하시기 바랍니다. 내역 조회, 감사 인사, 신고는 계속
           이용할 수 있습니다.
         </p>
         <ContactLink :contact="m.contact" v-if="!demo" class="btn"

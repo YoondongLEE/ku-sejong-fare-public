@@ -154,7 +154,7 @@ function resolveReport(q: any, resolution: "remove" | "dismiss") {
     resolution === "dismiss"
       ? "신고를 기각하고 게시를 재개하시겠습니까?"
       : q.status === "RECEIVED"
-        ? "수령 기록은 유지하고 공개 글과 학과·학번을 삭제하시겠습니까?"
+        ? "지원 기록은 유지하고 공개 글과 학과·학번을 삭제하시겠습니까?"
         : "게시를 중단하고 신청자에게 다시 제출하도록 안내하시겠습니까?";
   if (confirm(msg))
     emit("send", "resolveReport", {
@@ -172,7 +172,9 @@ function confirmFlag(i: number) {
 function resolve(q: any) {
   if (
     confirm(
-      "양측 모두 송금이 이루어지지 않았다고 확인했습니까? 이전 예약을 종료하고 새 예약을 허용합니다.",
+      q.details.sent
+        ? "양측 모두 미송금을 확인했습니까? 기존 계좌와 증빙이 파기되어 학생이 다시 신청해야 합니다."
+        : "양측 모두 송금이 이루어지지 않았다고 확인했습니까? 이전 예약을 종료하고 새 예약을 허용합니다.",
     )
   )
     emit("send", "unpaid", { id: q.id, rid: q.details.rid, both: true });
@@ -305,7 +307,11 @@ function resolve(q: any) {
               : "신규 예약 중지"
           }}
         </p>
-        <PostNotes :student="q.studentPost" :sponsor="q.sponsorPost" />
+        <PostNotes
+          :student="q.studentPost"
+          :sponsor="q.sponsorPost"
+          :thanks="q.thanks"
+        />
       </template>
       <p v-if="q.kind !== 'verify'">
         {{ q.details.direction }} · {{ q.details.amount.toLocaleString() }}원
@@ -350,7 +356,11 @@ function resolve(q: any) {
         </button>
       </div>
       <button v-else-if="q.details?.status === 'DISPUTED'" @click="resolve(q)">
-        신고 · 양측 미송금 확인 후 재개
+        {{
+          q.details.sent
+            ? "양측 미송금 확인 후 재신청 안내"
+            : "신고 · 양측 미송금 확인 후 재개"
+        }}
       </button>
       <button
         v-else-if="['REVEALED', 'SENT'].includes(q.details?.status)"
