@@ -229,36 +229,6 @@ nav svg {
   gap: clamp(32px, 5vw, 80px);
   align-items: center;
 }
-.poster {
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  display: block;
-  width: 100%;
-  cursor: zoom-in;
-  background: var(--ku);
-}
-.poster img {
-  width: 100%;
-  height: auto;
-}
-figcaption {
-  color: var(--ink);
-  font-size: 13px;
-  font-weight: 520;
-  margin-bottom: -8px;
-}
-figcaption button {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-inline: auto;
-  min-height: 40px;
-  padding: 0;
-  font: inherit;
-  background: none;
-  border: 0;
-}
 dialog {
   position: fixed;
   inset: 0;
@@ -608,7 +578,7 @@ input[type="checkbox"] {
   overflow: auto;
 }
 @media (hover: hover) {
-  button:enabled:hover:not(.poster),
+  button:enabled:hover,
   .btn:hover,
   .upload:hover {
     text-decoration: underline;
@@ -830,8 +800,7 @@ input[type="checkbox"] {
   .front {
     padding-top: 17px;
   }
-  .status,
-  figcaption {
+  .status {
     font-size: 12px;
   }
   .invitation {

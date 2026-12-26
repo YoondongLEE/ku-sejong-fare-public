@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { travelWindow } from "./travel";
-import { computed, ref } from "vue";
-import { ArrowRight, ChevronDown, ZoomIn, X } from "lucide-vue-next";
+import { computed } from "vue";
+import { ArrowRight, ChevronDown } from "lucide-vue-next";
+import AssemblyGallery from "./AssemblyGallery.vue";
 import HomeLists from "./HomeLists.vue";
 import { demo } from "./api";
 import { displayTime } from "./deadlines";
 const props = defineProps<{ m: any }>();
 const emit = defineEmits(["go", "send"]);
-const poster = ref<HTMLDialogElement>();
 const status = computed(() =>
   props.m.ended
     ? "접수 마감"
@@ -24,32 +24,11 @@ const event = computed(() => {
   const [date, ...place] = (venue || "").split(" · ");
   return { date, place: place.join(" · ") };
 });
-const posterText =
-  "民族高大. 고대의 기개로 세종의 정신으로. 이 탁류의 역사를 정화시키지 못한다면 우리는 후세의 영원한 저주를 면치 못하리라. 고려대학교 세종캠퍼스 학생총회";
 </script>
 
 <template>
   <div class="cover">
-    <figure>
-      <button
-        class="poster"
-        aria-label="학생총회 포스터 크게 보기"
-        @click="poster?.showModal()"
-      >
-        <img
-          src="/sejong-assembly.jpg"
-          :alt="posterText"
-          width="1280"
-          height="960"
-          fetchpriority="high"
-        />
-      </button>
-      <figcaption>
-        <button @click="poster?.showModal()">
-          <ZoomIn :size="15" /> 포스터 크게 보기
-        </button>
-      </figcaption>
-    </figure>
+    <AssemblyGallery />
     <div class="invitation">
       <div class="status">
         <span>{{ status }}</span>동문 자율 운영
@@ -188,17 +167,4 @@ const posterText =
   <p class="terms">
     후원 마감까지 동문과 연결되지 않으면 교통비를 지원받을 수 없습니다.
   </p>
-  <dialog
-    ref="poster"
-    aria-label="고려대학교 세종캠퍼스 학생총회 포스터"
-    @click.self="poster?.close()"
-  >
-    <button aria-label="닫기" @click="poster?.close()"><X :size="24" /></button>
-    <img
-      src="/sejong-assembly.jpg"
-      :alt="posterText"
-      width="1280"
-      height="960"
-    />
-  </dialog>
 </template>

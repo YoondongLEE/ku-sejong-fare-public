@@ -93,6 +93,50 @@ try {
     return p;
   }
   const [s, a, d, wide] = await Promise.all([360, 390, 430, 1200].map(page));
+  // Check the home gallery independently of elapsed time in the rest of the suite.
+  const gallery = await browser.newPage({
+    viewport: { width: 320, height: 740 },
+    hasTouch: true,
+  });
+  gallery.setDefaultTimeout(5000);
+  await gallery.clock.install();
+  await gallery.goto(url);
+  const activePrint = (name) =>
+    gallery.getByRole("button", { name, exact: true, pressed: true }).waitFor();
+  const galleryButton = (name) =>
+    gallery.getByRole("button", { name, exact: true });
+  await activePrint("포스터");
+  await gallery.clock.fastForward(5100);
+  await activePrint("피켓 앞면");
+  await gallery.clock.fastForward(5100);
+  await activePrint("피켓 뒷면");
+  await gallery.clock.fastForward(7000);
+  await activePrint("피켓 뒷면");
+  await gallery.clock.fastForward(3100);
+  await activePrint("포스터");
+  await galleryButton("자동 넘김 일시정지").click();
+  await gallery.clock.fastForward(11000);
+  await activePrint("포스터");
+  await galleryButton("자동 넘김 재생").click();
+  await gallery.clock.fastForward(5100);
+  await activePrint("피켓 앞면");
+  await galleryButton("학생총회 피켓 앞면 크게 보기").tap();
+  await gallery.clock.fastForward(11000);
+  const zoom = gallery.getByRole("dialog");
+  await zoom.getByText(/피켓 앞면/).waitFor();
+  await zoom.getByRole("button", { name: "다음" }).click();
+  await zoom.getByText(/피켓 뒷면/).waitFor();
+  await gallery.keyboard.press("Escape");
+  await zoom.waitFor({ state: "hidden" });
+  await gallery.emulateMedia({ reducedMotion: "reduce" });
+  await galleryButton("자동 넘김 재생").waitFor();
+  await gallery.clock.fastForward(11000);
+  await activePrint("피켓 뒷면");
+  await galleryButton("다음 이미지").click();
+  await activePrint("포스터");
+  assert(await gallery.evaluate(() => document.body.scrollWidth <= innerWidth));
+  await gallery.close();
+  console.log("home gallery autoplay, pause, zoom and reduced motion OK");
   // A signed-in home also gets the public lists, without exposing reservation controls to students.
   const home = await browser.newPage({ viewport: { width: 390, height: 844 } });
   home.setDefaultTimeout(8000);
