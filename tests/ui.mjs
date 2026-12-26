@@ -93,6 +93,75 @@ try {
     return p;
   }
   const [s, a, d, wide] = await Promise.all([360, 390, 430, 1200].map(page));
+  // Carpool is shared by members without exposing links to guests.
+  const ridePage = async (width, role) => {
+    const p = await browser.newPage({ viewport: { width, height: 800 } });
+    p.setDefaultTimeout(6000);
+    p.on("dialog", (d) => d.accept());
+    await p.goto(url);
+    await p.locator('nav a[href="/carpool"]').click();
+    await p.getByText("로그인이 필요합니다.").waitFor();
+    assert.equal(await p.locator("article").count(), 0);
+    await p
+      .getByRole("button", { name: "데모 역할 선택", exact: true })
+      .click();
+    await p.getByRole("button", { name: role, exact: true }).click();
+    await p.getByText("서울역", { exact: true }).waitFor();
+    assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth));
+    assert.equal(
+      await p
+        .getByRole("button", { name: "글쓰기" })
+        .evaluate((el) => getComputedStyle(el).backgroundColor),
+      "rgb(121, 0, 25)",
+    );
+    await p.screenshot({
+      path: "/tmp/ku-board-" + width + ".png",
+      fullPage: true,
+    });
+    return p;
+  };
+  const writer = await ridePage(360, "학생 B · 미인증");
+  const reader = await ridePage(930, "동문 B");
+  const act = (name) =>
+    writer.getByRole("button", { name, exact: true }).click();
+  await act("글쓰기");
+  await act("차를 구해요");
+  await writer.getByLabel("출발지").fill("수원역");
+  await writer.getByLabel("도착지").fill("조치원역");
+  await writer
+    .getByLabel(/출발 일시/)
+    .fill(new Date(Date.now() + 10 * 3600000).toISOString().slice(0, 16));
+  await writer.getByLabel(/탑승 인원/).selectOption("2");
+  const input = writer.getByLabel("카카오톡 오픈채팅 링크");
+  await input.fill("https://other.invalid/o/Example");
+  await act("모집 글 올리기");
+  await writer
+    .getByRole("alert")
+    .getByText(/초대 링크/)
+    .waitFor();
+  assert(await writer.evaluate(() => document.body.scrollWidth <= innerWidth));
+  const chat = "https://open.kakao.com/o/Example";
+  await input.fill(chat);
+  await act("모집 글 올리기");
+  await writer.getByText("모집 글을 올렸습니다.").waitFor();
+  const post = (p) => p.locator("article").filter({ hasText: "수원역" });
+  await post(writer).waitFor();
+  await reader.getByLabel("새로고침").click();
+  await post(reader).waitFor();
+  assert.equal(await post(reader).getByRole("link").getAttribute("href"), chat);
+  assert.equal(await post(reader).getByRole("button").count(), 0);
+  await act("모집 마감");
+  await post(writer).waitFor({ state: "hidden" });
+  await reader.getByLabel("새로고침").click();
+  await post(reader).waitFor({ state: "hidden" });
+  await act("내 글 보기");
+  await act("다시 모집");
+  await post(writer).getByRole("link").waitFor();
+  await act("삭제");
+  await post(writer).waitFor({ state: "hidden" });
+  await writer.close();
+  await reader.close();
+  console.log("carpool membership, posts, links, close, reopen and delete OK");
   // Check the home gallery independently of elapsed time in the rest of the suite.
   const gallery = await browser.newPage({
     viewport: { width: 320, height: 740 },

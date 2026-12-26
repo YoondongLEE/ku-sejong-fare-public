@@ -21,13 +21,20 @@ export const setupBeforeEmailSponsors = [
 export const setup =
   setupBeforeEmailSponsors +
   "\n" +
-  readFileSync("supabase/migrations/202612240020_email_sponsors.sql", "utf8");
+  readFileSync("supabase/migrations/202612240020_email_sponsors.sql", "utf8") +
+  "\n" +
+  readFileSync("supabase/migrations/202612240021_carpool.sql", "utf8");
 export async function local() {
   const db = new PGlite();
   await db.exec(setup);
   await db.exec(
     `insert into fare.reservations(req,sponsor,expires,active,seen,posting) values(84,'d1',now(),false,now(),'{"message":"먼 길 고생했어요. 안전하게 귀가하세요!"}');`,
   );
+  await db.exec(`
+    insert into fare.carpools(owner,kind,origin,destination,departure,seats,note,chat) values
+    ('d1','driver','서울역','세종캠퍼스',date_trunc('hour',now())+interval '3 hours',3,'서울역 15번 출구에서 만나요. 작은 짐은 실을 수 있어요.','https://open.kakao.com/o/demoDriver'),
+    ('s1','rider','세종캠퍼스','대전역',date_trunc('hour',now())+interval '8 hours',2,'총회 후 함께 돌아갈 두 명입니다.','https://open.kakao.com/o/demoRider');
+  `);
   const rpc = async (who, op, b = {}) =>
     (
       await db.query("select public.fare_guard($1,$2,$3,$4,$5) as data", [

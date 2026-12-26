@@ -5,6 +5,7 @@ import { computed, ref, watch, onMounted, defineAsyncComponent } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {
   House,
+  CarFront,
   BookOpen,
   ClipboardList,
   HeartHandshake,
@@ -15,6 +16,7 @@ import {
   X,
   ShieldCheck,
 } from "lucide-vue-next";
+import Carpool from "./Carpool.vue";
 import Home from "./Home.vue";
 import RolePicker from "./RolePicker.vue";
 import Submit from "./Submit.vue";
@@ -42,6 +44,7 @@ const router = useRouter(),
   route = useRoute();
 const titles: Record<string, string> = {
   guide: "이용 안내",
+  carpool: "카풀 모집",
   privacy: "개인정보 처리 안내",
   help: "문의 및 신고",
   my: "내 요청",
@@ -76,11 +79,19 @@ const m = ref<any>({}),
   email = ref(""),
   password = ref("");
 const destination = ref("");
+const board = ref<InstanceType<typeof Carpool>>();
+const toBoard = computed(
+  () => view.value === "carpool" || route.query.next === "carpool",
+);
 const adminLogin = computed(
   () => view.value === "login" && route.query.next === "admin",
 );
 const loginLink = computed(() =>
-  view.value === "admin" ? "/login?next=admin" : "/login",
+  view.value === "admin"
+    ? "/login?next=admin"
+    : toBoard.value
+      ? "/login?next=carpool"
+      : "/login",
 );
 const factorInput = ref("");
 const privacyAgreed = ref(false);
@@ -112,6 +123,7 @@ const nav = computed(
       ["/", "홈", House],
       ["/guide", "이용 안내", BookOpen],
       ["/fare", "후원하기", HeartHandshake],
+      ["/carpool", "카풀 모집", CarFront],
       [
         mine.value,
         m.value.role === "admin"
@@ -135,6 +147,7 @@ const page = computed(() => {
   if (!verified()) return "verify-email";
   if (v === "admin") return m.value.role === "admin" ? "admin" : "factor";
   if (!m.value.role) return "enroll";
+  if (v === "carpool") return v;
   if (
     m.value.role === "admin" ||
     (["fare", "sponsorships"].includes(v) && m.value.role !== "alumni") ||
@@ -282,15 +295,18 @@ async function choose(id: string) {
     if (demo) switchUser(id);
     else await account("logout", "", "");
     const dest =
-      id === "op"
-        ? "/admin"
-        : id.startsWith("d")
-          ? "/fare"
-          : id.startsWith("s")
-            ? destination.value === "/my"
-              ? "/my"
-              : "/request"
-            : "/";
+      (destination.value === "/carpool" || view.value === "carpool") &&
+      id !== "guest"
+        ? "/carpool"
+        : id === "op"
+          ? "/admin"
+          : id.startsWith("d")
+            ? "/fare"
+            : id.startsWith("s")
+              ? destination.value === "/my"
+                ? "/my"
+                : "/request"
+              : "/";
     destination.value = "";
     await router.push(dest);
     await sync();
@@ -335,7 +351,9 @@ async function auth(action: string) {
       return;
     }
     if (!verified()) {
-      await router.push("/verify-email");
+      await router.push(
+        toBoard.value ? "/verify-email?next=carpool" : "/verify-email",
+      );
       if (action === "refresh")
         message.value = "인증 링크를 누른 후 다시 확인하시기 바랍니다.";
       return;
@@ -345,11 +363,13 @@ async function auth(action: string) {
     // Resolve the account before rendering the public role registration form.
     m.value = await api("me");
     await router.replace(
-      m.value.role === "alumni"
-        ? "/fare"
-        : m.value.verification === "APPROVED"
-          ? mine.value
-          : "/verify",
+      toBoard.value
+        ? "/carpool"
+        : m.value.role === "alumni"
+          ? "/fare"
+          : m.value.verification === "APPROVED"
+            ? mine.value
+            : "/verify",
     );
   });
 }
@@ -462,7 +482,10 @@ onMounted(async () => {
         <ChevronLeft />
       </button>
       <h1>{{ titles[page] || titles[view] || "홈" }}</h1>
-      <button aria-label="새로고침" @click="run(sync)">
+      <button
+        aria-label="새로고침"
+        @click="board ? board.refresh() : run(sync)"
+      >
         <RefreshCw :size="19" />
       </button>
     </div>
@@ -479,6 +502,14 @@ onMounted(async () => {
         @continue="choose"
       />
       <Home v-else-if="!titles[view]" :m="m" @go="go" @send="send" />
+      <Carpool
+        v-else-if="page === 'carpool'"
+        ref="board"
+        :key="actor"
+        :admin="m.role === 'admin'"
+        :ended="m.ended"
+        :deadline="m.deadline"
+      />
       <Guide v-else-if="page === 'guide'" :m="m" @go="go" />
       <Info
         v-else-if="['privacy', 'help'].includes(page)"
@@ -496,6 +527,10 @@ onMounted(async () => {
         <p v-if="view === 'admin'">
           관리자 계정으로 로그인한 뒤 추가 인증을 진행합니다.
         </p>
+        <p v-else-if="view === 'carpool'">
+          재학생과 졸업생 모두 로그인하면 카풀을 모집하거나 오픈채팅에 참여할 수
+          있습니다.
+        </p>
         <p v-else>
           교통비를 신청하려면 ‘재학생’을, 후원하려면 ‘졸업생’을 선택합니다.
         </p>
@@ -512,7 +547,7 @@ onMounted(async () => {
         <RouterLink
           v-if="actor === 'guest' && view !== 'admin'"
           class="btn"
-          to="/signup"
+          :to="toBoard ? '/signup?next=carpool' : '/signup'"
           @click="
             view === 'fare' || view === 'sponsorships'
               ? (role = 'alumni')
@@ -528,7 +563,11 @@ onMounted(async () => {
         v-else-if="['signup', 'login', 'enroll'].includes(page)"
         @submit.prevent="
           page === 'enroll'
-            ? send('join', { role }, role === 'alumni' ? '/fare' : '/verify')
+            ? send(
+                'join',
+                { role },
+                toBoard ? '/carpool' : role === 'alumni' ? '/fare' : '/verify',
+              )
             : auth(page)
         "
       >
@@ -567,15 +606,17 @@ onMounted(async () => {
                 ? "로그인"
                 : page === "signup"
                   ? "가입하고 이메일 인증"
-                  : role === "alumni"
-                    ? "후원 화면으로"
-                    : "학적 인증하기"
+                  : toBoard
+                    ? "카풀 모집으로"
+                    : role === "alumni"
+                      ? "후원 화면으로"
+                      : "학적 인증하기"
             }}
           </button>
           <button v-if="page === 'login'" type="button" @click="auth('reset')">
             비밀번호 재설정
           </button>
-          <RouterLink v-else-if="page === 'signup'" class="btn" to="/login"
+          <RouterLink v-else-if="page === 'signup'" class="btn" :to="loginLink"
             >이미 가입했다면 로그인</RouterLink
           >
         </section>
@@ -586,7 +627,7 @@ onMounted(async () => {
           않으면 스팸함을 확인합니다.
         </p>
         <p>다른 기기에서 인증했다면 다시 로그인합니다.</p>
-        <RouterLink v-if="actor === 'guest'" class="btn primary" to="/login"
+        <RouterLink v-if="actor === 'guest'" class="btn primary" :to="loginLink"
           >다시 로그인</RouterLink
         ><template v-else
           ><button class="primary" @click="auth('refresh')">
@@ -727,7 +768,7 @@ onMounted(async () => {
       <RouterLink
         v-if="actor === 'guest'"
         class="btn"
-        to="/signup"
+        :to="toBoard ? '/signup?next=carpool' : '/signup'"
         @click="modal = false"
         >회원가입</RouterLink
       ><RouterLink

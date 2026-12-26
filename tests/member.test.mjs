@@ -27,7 +27,7 @@ test("KUPID 학번 불일치, 미판독, 중복 및 정상 승인 분리", async
       .filter((n) => n.endsWith(".sql"))
       .sort()) {
       // Exercise the transition with real pending, returned and approved records.
-      if (f.startsWith("202612240020_")) continue;
+      if (f >= "202612240020_") continue;
       await db.exec(text("supabase/migrations/" + f));
       if (/^20261224001[5-9]_/.test(f))
         await db.exec(text("supabase/migrations/" + f));
@@ -242,6 +242,9 @@ test("KUPID 학번 불일치, 미판독, 중복 및 정상 승인 분리", async
     assert(pending);
     await db.exec(upgrade);
     await db.exec(upgrade);
+    const board = text("supabase/migrations/202612240021_carpool.sql");
+    await db.exec(board);
+    await db.exec(board);
     await call("fresh", "join", { role: "alumni" });
     for (const who of ["fresh", "alum1", "alum3", "alum5"]) {
       assert.equal((await call(who, "me")).verification, "NOT_REQUIRED");

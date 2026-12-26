@@ -373,6 +373,10 @@ export async function handle(req: Request) {
       ![
         "me",
         "offers",
+        "carpools",
+        "carpoolCreate",
+        "carpoolClose",
+        "carpoolDelete",
         "join",
         "read",
         "verify",
@@ -411,6 +415,8 @@ export async function handle(req: Request) {
         { ...body, ownerUid: admin ? Deno.env.get("R2_OWNER_UID") : undefined },
         admin,
       );
+    if (op === "carpools" && req.method === "GET")
+      return reply(await call(op, {}));
     if (["me", "offers"].includes(op) && req.method === "GET") {
       await system("expire");
       const data = await call(op, {});
@@ -440,6 +446,27 @@ export async function handle(req: Request) {
       !/^[0-9a-f-]{36}$/i.test(input.key)
     )
       throw Error("422");
+    if (op === "carpools") throw Error("422");
+    if (op === "carpoolCreate") {
+      return reply(
+        await call(op, {
+          key: input.key,
+          kind: field(input.kind, 6),
+          origin: field(input.origin, 40),
+          destination: field(input.destination, 40),
+          seats: input.seats,
+          departure: field(input.departure, 16),
+          note: input.note ? field(input.note, 120) : "",
+          chat: field(input.chat, 110),
+        }),
+      );
+    }
+    if (op === "carpoolClose" || op === "carpoolDelete") {
+      if (!Number.isSafeInteger(input.id)) throw Error("422");
+      return reply(
+        await call(op, { key: input.key, id: input.id, closed: input.closed }),
+      );
+    }
     if (op === "scanSwitch") {
       if (!admin || who !== scanOwner() || typeof input.enabled !== "boolean")
         throw Error("403");

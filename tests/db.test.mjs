@@ -63,6 +63,68 @@ test("RLS, RPC 차단, 미승인·가짜 관리자 차단", async () => {
   await assert.rejects(call("s1", "pause", { intake: false }, true));
   await assert.rejects(call("d1", "file", { obj: uuid() }));
 });
+test("카풀은 학적 인증과 무관한 회원 전용이며 글쓴이만 마감하고 운영자는 삭제 가능", async () => {
+  const departure = new Date(Date.now() + (9 + 2) * 3600000)
+    .toISOString()
+    .slice(0, 16);
+  const post = {
+    kind: "driver",
+    origin: "천안역",
+    destination: "세종캠퍼스",
+    seats: 3,
+    departure,
+    chat: "https://open.kakao.com/o/KuRide",
+    note: "역 앞에서 만나요.",
+  };
+  const list = async (who) => (await call(who, "carpools")).posts;
+  await assert.rejects(list("guest"), /403/);
+  await assert.rejects(call("op", "carpools", {}, false), /403/);
+  await assert.rejects(call("op", "carpoolCreate", post), /403/);
+  for (const invalid of [
+    { chat: "https://open.kakao.com.evil.test/o/foo" },
+    { chat: "javascript:alert(1)" },
+    { chat: "https://open.kakao.com/o/link?next=bad" },
+    { departure: "2000-01-01T10:00" },
+    { departure: "2026-02-30T12:15" },
+    { seats: 0 },
+    { note: "010-0000-0000" },
+    { origin: post.destination },
+  ])
+    await assert.rejects(
+      call("s2", "carpoolCreate", { ...post, ...invalid }),
+      /422/,
+    );
+  await call("s2", "carpoolCreate", post);
+  const [other] = await list("d3");
+  assert.equal(other.mine, false);
+  assert.equal(other.chat, post.chat);
+  assert.equal(Date.parse(other.departure), Date.parse(departure + "+09:00"));
+  assert.equal(other.owner, undefined);
+  assert.equal((await list("s2"))[0].mine, true);
+  const id = other.id;
+  await assert.rejects(call("d3", "carpoolDelete", { id }), /409/);
+  await assert.rejects(call("d3", "carpoolClose", { id, closed: true }), /409/);
+  await call("s2", "carpoolClose", { id, closed: true });
+  assert.deepEqual(await list("d3"), []);
+  assert.equal((await list("s2"))[0].chat, null);
+  await call("s2", "carpoolClose", { id, closed: false });
+  assert.equal((await list("d1"))[0].chat, post.chat);
+  await call("s2", "carpoolDelete", { id });
+  await call("d3", "carpoolCreate", { ...post, kind: "rider" });
+  await call("op", "carpoolDelete", { id: (await list("s1"))[0].id });
+  assert.deepEqual(await list("s1"), []);
+  await call("d1", "carpoolCreate", post);
+  await db.query(
+    "update fare.carpools set departure=now()-interval '1 minute'",
+  );
+  assert.deepEqual(await list("s1"), []);
+  await call(null, "clean");
+  assert.equal(
+    (await db.query("select count(*)::int as n from fare.carpools")).rows[0].n,
+    0,
+  );
+});
+
 test("공개 참여 수는 재학생 인증과 졸업생 가입으로 집계", async () => {
   const counts = { students: 99, alumni: 3 };
   for (const data of [

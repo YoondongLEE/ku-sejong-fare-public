@@ -33,6 +33,13 @@ Deno.test("운영 비활성, 잘못된 출처와 미인증 요청 차단", async
   Deno.env.set("LIVE_ENABLED", "yes");
   assert.equal((await get("me", "https://other.invalid")).status, 403);
   assert.equal((await get("me")).status, 401);
+  for (const op of [
+    "carpools",
+    "carpoolCreate",
+    "carpoolClose",
+    "carpoolDelete",
+  ])
+    assert.equal((await get(op)).status, 401);
   assert.equal((await get("stage")).status, 403);
   assert.equal((await get("worker")).status, 403);
   assert.equal(

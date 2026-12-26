@@ -81,7 +81,7 @@ export async function account(action: string, email: string, password: string) {
 export async function api(op: string, b: Record<string, unknown> = {}) {
   const token =
     !demo && op !== "summary" ? await auth?.currentUser?.getIdToken() : "";
-  const read = ["summary", "offers", "me"].includes(op);
+  const read = ["summary", "offers", "me", "carpools"].includes(op);
   const res = await fetch(demo ? "/api" : env.VITE_API_URL + "/" + op, {
     method: read && !demo ? "GET" : "POST",
     cache: "no-store",
