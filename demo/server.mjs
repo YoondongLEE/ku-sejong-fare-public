@@ -13,12 +13,16 @@ export const setup = [
     "supabase/migrations/202612240007_refund_terms.sql",
     "supabase/migrations/202612240012_verified_counts.sql",
     "supabase/migrations/202612240017_home_lists.sql",
+    "supabase/migrations/202612240018_direct_matching.sql",
     "demo/seed.sql",
   ].map((x) => readFileSync(x, "utf8")),
 ].join("\n");
 export async function local() {
   const db = new PGlite();
   await db.exec(setup);
+  await db.exec(
+    `insert into fare.reservations(req,sponsor,expires,active,seen,posting) values(84,'d1',now(),false,now(),'{"message":"먼 길 고생했어요. 안전하게 귀가하세요!"}');`,
+  );
   const rpc = async (who, op, b = {}) =>
     (
       await db.query("select public.fare_guard($1,$2,$3,$4,$5) as data", [
@@ -62,9 +66,9 @@ export async function local() {
         await rpc(who, "me");
         return res.end("{}");
       }
-      if (["verify", "attendance", "request"].includes(op)) {
+      if (["verify", "request"].includes(op)) {
         const items = Array.from(
-          { length: Math.min(4, b.legs?.length || 1) },
+          { length: op === "request" ? Math.min(4, b.legs.length + 1) : 1 },
           () => ({ obj: randomUUID(), size: 500000 }),
         );
         const permit = await rpc(who, "batch", { items });
@@ -86,11 +90,14 @@ export async function local() {
         return res.end("{}");
       }
       const out = await rpc(who, op, b);
+      if (op === "proof" && typeof out === "string")
+        return res.end(JSON.stringify({ demo: true }));
       // The demo has no Firebase project. Simulate one additional unverified account.
       if (op === "me" && out.role === "admin" && !out.frozenAt)
         out.authUsers = out.stats.members + 1;
       if (out?.blocked) throw Error("R2_LOCKED");
-      if (["receive", "review", "retry"].includes(op)) await clean();
+      if (["receive", "review", "retry", "resolveReport"].includes(op))
+        await clean();
       res.end(JSON.stringify(op === "reveal" ? { account: out.cipher } : out));
     } catch (err) {
       if (err.message === "R2_LOCKED") {

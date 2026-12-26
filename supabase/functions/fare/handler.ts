@@ -287,7 +287,7 @@ async function read(req: Request) {
     const { value, done } = await reader.read();
     if (done) break;
     size += value.byteLength;
-    if (size > 2800000) {
+    if (size > 3750000) {
       await reader.cancel();
       throw Error("422");
     }
@@ -351,7 +351,11 @@ export async function handle(req: Request) {
       return reply(await runScan(req));
     if (req.headers.get("origin") !== origin) throw Error("403");
     if (op === "summary" && req.method === "GET") {
-      if (!cache || cache.until < Date.now())
+      if (
+        !cache ||
+        (cache.value as Body).publicLists ||
+        cache.until < Date.now()
+      )
         cache = {
           until: Date.now() + 15000,
           value: await rpc(null, null, "summary", {}),
@@ -361,6 +365,7 @@ export async function handle(req: Request) {
         certificateReviewVersion: 4,
         certificateUploadVersion: 2,
         receiptVersion: 2,
+        directMatchingVersion: 1,
         refundVersion: 1,
       });
     }
@@ -371,7 +376,9 @@ export async function handle(req: Request) {
         "join",
         "read",
         "verify",
-        "attendance",
+        "report",
+        "resolveReport",
+        "proof",
         "request",
         "approveQuota",
         "pause",
@@ -491,17 +498,47 @@ export async function handle(req: Request) {
       throw Error("403");
     if (["retry", "file", "pause", "unpaid", "review"].includes(op) && !admin)
       throw Error("403");
+    if (op === "report") {
+      b.category = field(input.category, 16);
+      b.detail = input.detail ? field(input.detail, 70) : "";
+    }
+    if (op === "resolveReport") {
+      if (!admin) throw Error("403");
+      b.reportId = field(input.reportId, 36);
+      b.resolution = field(input.resolution, 10);
+    }
+    if (op === "proof") {
+      if (!Number.isInteger(input.slot) || input.slot < 0 || input.slot > 3)
+        throw Error("422");
+      const allowed = await call("proof", { key, id, slot: input.slot });
+      if (typeof allowed !== "string") throw Error("409");
+      const file = await storage(allowed, "GET");
+      return reply({
+        image:
+          "data:image/jpeg;base64," +
+          base64(new Uint8Array(await file.arrayBuffer())),
+      });
+    }
     if (op === "request" || op === "reserve") {
+      if (input.message) b.message = field(input.message, 120);
+    }
+    if (op === "request") {
+      if (
+        input.publication !== "direct-v1" ||
+        typeof input.cohort !== "string" ||
+        !/^\d{2}$/.test(input.cohort)
+      )
+        throw Error("422");
+      b.publication = input.publication;
+      b.department = field(input.department, 50);
+      b.cohort = input.cohort;
       if (input.termsAccepted !== true || input.termsVersion !== "refund-v1") {
         throw Error("422");
       }
       b.termsAccepted = true;
       b.termsVersion = input.termsVersion;
     }
-    if (op === "review" && kind === "request" && approve) {
-      if (input.usageChecked !== true) throw Error("422");
-      b.usageChecked = true;
-    }
+    if (op === "review" && kind !== "verify") throw Error("403");
     if (op === "review" && kind === "verify" && approve === true) {
       if (input.numberAbsent) throw Error("422");
       if (input.checkNumber !== undefined) {
@@ -540,11 +577,11 @@ export async function handle(req: Request) {
           base64(new Uint8Array(await file.arrayBuffer())),
       });
     }
-    if (["verify", "attendance", "request"].includes(op)) {
+    if (["verify", "request"].includes(op)) {
       if (
         !Array.isArray(input.files) ||
         input.files.length < 1 ||
-        input.files.length > (op === "request" ? 3 : 1)
+        input.files.length > (op === "request" ? 4 : 1)
       )
         throw Error("422");
       if (op === "verify") {
@@ -580,7 +617,8 @@ export async function handle(req: Request) {
         if (
           !/^\d{6,20}$/.test(a.number) ||
           !Array.isArray(input.legs) ||
-          input.legs.length !== input.files.length
+          input.legs.length < 1 ||
+          input.legs.length + 1 !== input.files.length
         )
           throw Error("422");
         b.cipher = await protect(
@@ -627,7 +665,7 @@ export async function handle(req: Request) {
       const result = await call("batch", { items });
       if (result?.admitted !== true) throw Error("503");
       b.files = items.map((item) => item.obj);
-      if (input.vision === "vision-v1") {
+      if (op === "verify" && input.vision === "vision-v1") {
         // Failure to register consent leaves these files on the local-only path.
         await rpc(who, null, "vision", {
           action: "consent",
@@ -645,7 +683,19 @@ export async function handle(req: Request) {
     const out = await call(op, b);
     if (op === "reveal" && out.cipher)
       return reply({ account: await protect(out.cipher, true) });
-    if (["review", "receive"].includes(op)) await clean().catch(() => {});
+    if (
+      [
+        "request",
+        "reserve",
+        "cancel",
+        "receive",
+        "report",
+        "resolveReport",
+      ].includes(op)
+    )
+      cache = undefined;
+    if (["review", "receive", "resolveReport"].includes(op))
+      await clean().catch(() => {});
     return reply(out);
   } catch (e) {
     if (e instanceof Error && e.message === "R2_LOCKED")

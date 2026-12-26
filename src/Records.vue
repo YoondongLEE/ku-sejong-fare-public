@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import RefundTerms from "./RefundTerms.vue";
+import PostNotes from "./PostNotes.vue";
+import RequestReport from "./RequestReport.vue";
+import OfferProof from "./OfferProof.vue";
 import ContactLink from "./ContactLink.vue";
 import { computed, ref, onUnmounted } from "vue";
 import { displayTime } from "./deadlines";
@@ -31,25 +33,18 @@ function remaining(date: string) {
     : "만료 · 새로고침";
 }
 const selected = ref<number>();
-const agreedVersion = ref("");
+const sponsorMessage = ref("");
 function selectOffer(id?: number) {
-  agreedVersion.value = "";
+  sponsorMessage.value = "";
   selected.value = id;
 }
 function reserve(r: any) {
-  if (
-    r.id !== selected.value ||
-    !agreedVersion.value ||
-    agreedVersion.value !== props.m.refundTerms?.version ||
-    !props.m.booking ||
-    active.value
-  )
-    return;
+  if (r.id !== selected.value || !props.m.booking || active.value) return;
   if (!confirm("#" + r.id + " 신청을 15분 동안 예약하시겠습니까?")) return;
   emit(
     "send",
     "reserve",
-    { id: r.id, termsAccepted: true, termsVersion: agreedVersion.value },
+    { id: r.id, message: sponsorMessage.value.trim() },
     "/sponsorships",
   );
   selectOffer();
@@ -73,17 +68,16 @@ function act(op: string, r: any, msg?: string) {
         >
         <template v-else>현재 후원 예약을 받지 않습니다.</template>
       </p>
+      <p v-if="m.booking">
+        신청자가 올린 글과 증빙을 직접 살펴보고 후원해 주세요. 사진은 예약
+        전에만 열 수 있으며 저장하거나 공유하지 마세요.
+      </p>
       <RouterLink class="btn primary" to="/sponsorships">{{
         active ? "진행 중인 후원 확인" : "내 후원 내역"
       }}</RouterLink>
     </template>
-    <RouterLink
-      v-else-if="student"
-      class="btn primary"
-      :to="m.attendance === 'APPROVED' ? '/request' : '/attendance'"
-      >{{
-        m.attendance === "APPROVED" ? "교통비 신청" : "현장 인증 확인"
-      }}</RouterLink
+    <RouterLink v-else-if="student" class="btn primary" to="/request"
+      >교통비 신청</RouterLink
     >
     <RouterLink v-else class="btn primary" to="/fare"
       >후원 목록 보기</RouterLink
@@ -94,40 +88,51 @@ function act(op: string, r: any, msg?: string) {
     <section v-for="r in m.rows" :key="r.id">
       <div class="between">
         <b>#{{ String(r.id).padStart(3, "0") }} · {{ r.direction }}</b
-        ><strong>{{ names[r.status] }}</strong>
+        ><strong>{{ r.reported ? "신고 확인 중" : names[r.status] }}</strong>
       </div>
       <div class="between">
         <p>{{ r.methods }}</p>
         <h2>{{ r.amount.toLocaleString() }}원</h2>
       </div>
+      <PostNotes :student="r.studentPost" :sponsor="r.sponsorPost" />
+      <p v-for="(l, i) in r.legs" :key="i">
+        {{ Number(i) + 1 }}. {{ l.route }} · {{ l.method }} ·
+        {{ l.won.toLocaleString() }}원
+        <small>{{
+          l.paidAt?.startsWith("2026-12-23")
+            ? l.paidAt.replace("T", " ")
+            : l.paidAt?.slice(0, 10)
+        }}</small>
+      </p>
       <RouterLink v-if="r.status === 'RECEIVED'" class="btn" to="/help"
         >취소·환불 신고 안내</RouterLink
       >
       <p v-if="r.reason">{{ r.reason }}</p>
       <template v-if="view === 'fare' && r.status === 'OPEN'">
+        <OfferProof v-if="r.proofCount" :id="r.id" :count="r.proofCount" />
         <button
           v-if="selected !== r.id"
           :disabled="!!active || !m.booking"
           @click="selectOffer(r.id)"
         >
-          후원 조건 확인하기
+          후원하기
         </button>
         <template v-else>
-          <RefundTerms
-            party="alumni"
-            :terms="m.refundTerms"
-            v-model="agreedVersion"
-          />
+          <label
+            >선배의 한마디 (선택)<input
+              maxlength="120"
+              v-model="sponsorMessage"
+              placeholder="후배에게 전할 글을 적어 주세요 (120자 이내)"
+          /></label>
+          <small
+            >예약하면 후배에게 전달되고 수령 확인 후 홈에 공개됩니다. 이름과
+            연락처는 적지 마세요.</small
+          >
           <div class="pair">
             <button @click="selectOffer()">닫기</button>
             <button
               class="primary"
-              :disabled="
-                !!active ||
-                !m.booking ||
-                !agreedVersion ||
-                agreedVersion !== m.refundTerms?.version
-              "
+              :disabled="!!active || !m.booking"
               @click="reserve(r)"
             >
               후원 예약하기
@@ -236,6 +241,15 @@ function act(op: string, r: any, msg?: string) {
           >신고 안내</RouterLink
         >
       </p>
+      <RequestReport
+        v-if="
+          !student && !r.reported && ['OPEN', 'RECEIVED'].includes(r.status)
+        "
+        :id="r.id"
+        eligible
+        :completed="r.status === 'RECEIVED'"
+        @report="emit('send', 'report', $event)"
+      />
     </section>
   </div>
 </template>

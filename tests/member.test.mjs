@@ -24,15 +24,15 @@ test("KUPID 학번 불일치, 미판독, 중복 및 정상 승인 분리", async
     );
     for (const f of readdirSync("supabase/migrations")
       .filter((n) => n.endsWith(".sql"))
-      .sort())
+      .sort()) {
       await db.exec(text("supabase/migrations/" + f));
+      if (/^20261224001[5-8]_/.test(f))
+        await db.exec(text("supabase/migrations/" + f));
+    }
     await db.exec(
       "update fare.events set starts=now()+interval '1 day',deadline=now()+interval '5 days',purge=now()+interval '12 days',intake=true,booking=true,sharing=true,cap=200000,venue='v',notice='n',policy='p',contact='test' where id=1; insert into fare.profiles(uid,email_key,role) values ('op','op','admin')",
     );
     await job("switch", { enabled: true });
-    await db.exec(text("supabase/migrations/202612240015_alumni_kupid.sql"));
-    await db.exec(text("supabase/migrations/202612240016_manual_kupid.sql"));
-    await db.exec(text("supabase/migrations/202612240017_home_lists.sql"));
     assert.equal((await call(null, "summary")).publicLists, undefined);
     for (const [i, number, expected] of [
       [1, "other", /입력한 학번과 증빙/],

@@ -9,9 +9,7 @@ const on = ref(false),
   status = ref("");
 const key = (q: any) => [q.kind, q.ref, q.created, q.id].join("/");
 const queue = computed(() =>
-  props.m.queue.filter(
-    (q: any) => !q.details?.status || q.details.status === "REVIEW",
-  ),
+  props.m.queue.filter((q: any) => q.kind === "verify"),
 );
 const ready = computed(
   () =>
@@ -64,7 +62,7 @@ async function start() {
       (x: any) => !done.has(key(x)) && !props.issues.has(key(x)),
     );
     if (!q) {
-      status.value = "새 신청을 기다리는 중";
+      status.value = "새 자격 인증을 기다리는 중";
       later(5000);
       return;
     }
@@ -127,7 +125,6 @@ async function start() {
         checkNumber: result.checkNumber,
         kupidReviewed: q.kind === "verify" && q.details.proof === "kupid",
         approve: true,
-        usageChecked: kind === "request",
         reason: "AUTO_OCR_V2",
       });
       if (valid()) {
@@ -170,8 +167,8 @@ async function start() {
     <template v-else>
       <p>
         <template v-if="!on">
-          새 신청은 검토 목록에 먼저 표시됩니다. ‘자동 심사 시작’을 누르면 대기
-          중인 건과 새로 들어오는 건을 차례로 판독합니다.
+          자격 인증은 검토 목록에 먼저 표시됩니다. ‘자동 심사 시작’을 누르면
+          대기 중인 건과 새로 들어오는 건을 차례로 판독합니다.
         </template>
         이 탭을 보는 동안만 실행됩니다. 중지 전에 전송한 승인은 완료될 수
         있습니다.

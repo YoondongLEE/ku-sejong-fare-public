@@ -46,7 +46,7 @@ const action = computed(() => {
         <dd>{{ m.venue.split(" · ")[0].replace(/^2026년 /, "") }}</dd>
       </div>
       <div v-if="m.starts && !demo && !m.ended">
-        <dt>{{ student ? "현장 인증·신청" : "후원 예약" }}</dt>
+        <dt>{{ student ? "교통비 신청" : "후원 예약" }}</dt>
         <dd>{{ displayTime(m.starts) }}부터</dd>
       </div>
       <div v-if="student && m.cap">
@@ -79,7 +79,7 @@ const action = computed(() => {
     </div>
     <template v-if="student">
       <div class="step">
-        <h2><span>02</span>현장 인증</h2>
+        <h2><span>02</span>현장 사진 준비</h2>
         <p>
           세종캠퍼스 테니스장에서 <b>행사 표지가 보이도록</b> 사진을 찍습니다.
           갤러리에서 사진의 상세 정보를 열고 사진과 촬영 날짜, 시각, 장소가 함께
@@ -93,8 +93,13 @@ const action = computed(() => {
       <div class="step">
         <h2><span>03</span>교통비 신청</h2>
         <p>
-          현장 인증 후 오는 길과 귀가를 <b>각각 한 번씩</b> 신청합니다. 이용을
-          마쳤다면 귀가편부터 신청해도 됩니다.
+          오는 길과 귀가를 <b>각각 한 번씩</b> 신청합니다. 이용을 마쳤다면
+          귀가편부터 신청해도 됩니다.
+        </p>
+        <p>
+          현장 사진과 교통편별 영수증을 함께 제출하면 바로 게시됩니다. 학과·학번
+          두 자리와 글은 홈에 공개됩니다. 매칭 대기 중에는 인증 졸업생이 증빙을
+          볼 수 있으니 개인정보와 QR·바코드는 가려 주세요.
         </p>
         <ReceiptGuide />
         <p>
@@ -118,8 +123,12 @@ const action = computed(() => {
       <div class="step">
         <h2><span>02</span>후원 예약</h2>
         <p>
-          <b>후원하기</b>에서 신청 금액을 확인하고 한 건을 선택합니다. 반환
-          조건에 동의한 뒤 예약합니다.
+          <b>후원하기</b>에서 신청 금액, 구간과 증빙을 직접 확인하고 후원할 한
+          건을 예약합니다. 현장 사진과 영수증은 매칭 대기 중에만 볼 수 있습니다.
+        </p>
+        <p>
+          예약할 때 남긴 한마디는 후배에게 전달되고, 수령 확인 후 홈에
+          공개됩니다.
         </p>
         <p>
           <b>내 후원</b>에서 학생의 동의를 기다립니다.
@@ -140,6 +149,11 @@ const action = computed(() => {
         </p>
       </div>
     </template>
+    <p>
+      신청 내용이 의심되면 해당 글의 <b>신고하기</b>를 눌러 주세요. 확인이 끝날
+      때까지 새 예약을 받지 않습니다. 송금 문제는 내역에서 ‘미입금·오류 신고’를
+      이용하세요.
+    </p>
     <details :key="String(student)" class="conditions">
       <summary>취소·환불 및 반환 조건 <ChevronDown :size="18" /></summary>
       <RefundTerms :terms="m.refundTerms" />

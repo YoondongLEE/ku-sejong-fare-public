@@ -14,6 +14,10 @@ const info = ref({
   number: demo ? "2026123456" : "",
 });
 const photo = ref("");
+const publication = ref(false);
+const department = ref(demo ? "경영학부" : "");
+const cohort = ref(demo ? "26" : "");
+const message = ref("");
 const vision = ref(false);
 const proof = ref(
   !alumni || props.m.alumniKupid || demo ? "kupid" : "certificate",
@@ -48,6 +52,7 @@ watch(
   () => [photo.value, ...legs.value.map((l) => l.photo)],
   () => {
     vision.value = false;
+    if (props.view === "request") publication.value = false;
   },
 );
 watch(
@@ -83,13 +88,14 @@ const incomplete = computed(
       (!remaining.value || !props.m.refundTerms?.wording)) ||
     (!demo &&
       (props.view === "request"
-        ? legs.value.some((x) => !x.photo)
+        ? !photo.value || legs.value.some((x) => !x.photo)
         : !photo.value)),
 );
 function submit() {
   if (
     props.view === "request" &&
     (incomplete.value ||
+      !publication.value ||
       !agreedVersion.value ||
       agreedVersion.value !== props.m.refundTerms?.version)
   )
@@ -107,7 +113,7 @@ function submit() {
   const files = demo
     ? []
     : props.view === "request"
-      ? legs.value.map((x) => x.photo)
+      ? [photo.value, ...legs.value.map((x) => x.photo)]
       : [photo.value];
   if (props.view === "request")
     emit(
@@ -128,7 +134,10 @@ function submit() {
           number: number.value,
           holder: holder.value,
         },
-        ...consent,
+        publication: "direct-v1",
+        department: department.value.trim(),
+        cohort: cohort.value,
+        message: message.value.trim(),
         files,
       },
       "/my",
@@ -151,7 +160,6 @@ function submit() {
       },
       "/verify",
     );
-  else emit("send", "attendance", { files, ...consent }, "/attendance");
 }
 </script>
 <template>
@@ -182,9 +190,10 @@ function submit() {
           됩니다.
         </p>
         <p>
-          승인 후 홈에 신청 번호, 이동 방향, 교통수단과 지원 금액이 공개됩니다.
+          제출하면 별도 심사 없이 바로 게시됩니다. 신청자는 본인이 적은 내용과
+          제출한 증빙에 책임을 집니다.
         </p>
-        <ReceiptGuide />
+
         <p>
           왕복 최대 <b>{{ m.cap.toLocaleString() }}원</b> ·
           <span class="keep"
@@ -193,6 +202,51 @@ function submit() {
         </p>
         <p v-if="!remaining">지원 한도를 모두 사용했습니다.</p>
       </section>
+      <section>
+        <h2>후원자에게 전할 글</h2>
+        <p>
+          신청 번호, 방향, 교통수단, 금액과 아래 정보는 매칭 대기 및 지원 완료
+          목록에 공개됩니다. 실명과 연락처는 적지 마세요.
+        </p>
+        <label
+          >학과·전공<input
+            required
+            v-model="department"
+            maxlength="50"
+            pattern=".*[가-힣A-Za-z].*"
+            placeholder="예) 경영학부"
+        /></label>
+        <label
+          >학번 <small>입학 연도 끝 두 자리</small
+          ><input
+            required
+            v-model="cohort"
+            maxlength="2"
+            pattern="[0-9]{2}"
+            inputmode="numeric"
+            placeholder="예) 26"
+        /></label>
+        <label
+          >후배의 한마디 (선택)<input
+            v-model="message"
+            maxlength="120"
+            placeholder="선배에게 전할 글을 적어 주세요 (120자 이내)"
+        /></label>
+      </section>
+      <section>
+        <h2>현장 사진</h2>
+        <p>
+          갤러리에서 행사 표지와 촬영 날짜·시각·장소가 함께 보이는 상세 화면을
+          캡처해 주세요.
+        </p>
+        <p class="note">
+          인증된 졸업생이 매칭 대기 중 현장 사진과 영수증을 볼 수 있습니다.
+          얼굴, 상세 주소, 이름, 연락처, 카드·계좌번호, 예매번호와 QR·바코드는
+          미리 가려 주세요.
+        </p>
+        <Upload v-model="photo" />
+      </section>
+      <section><ReceiptGuide /></section>
       <section v-for="(l, i) in legs" :key="i">
         <div class="between">
           <h2>교통편 {{ i + 1 }}</h2>
@@ -344,28 +398,6 @@ function submit() {
         :certificate="m.certificateUploadVersion === 2"
       />
     </section>
-    <section v-else>
-      <h2>현장 사진 상세 화면 제출</h2>
-      <p>
-        갤러리에서 행사 표지가 나온 사진을 엽니다. 위로 쓸어 올리거나 ⓘ를 눌러
-        상세 정보를 확인합니다.
-      </p>
-      <div class="note">
-        사진과 촬영 연월일, 시각, 장소가 한 화면에 보이도록 캡처합니다. 다른
-        사람의 얼굴과 불필요한 위치 정보는 가립니다.
-      </div>
-      <Upload v-model="photo" />
-      <p>
-        <span class="keep">12월 27일 오전 9시</span>부터
-        <span class="keep">28일 오전 6시</span>까지 촬영한 사진을 자동으로
-        심사합니다. 촬영 연도나 테니스장 이름이 보이지 않거나 촬영 시간이 이
-        범위를 벗어나면 운영자가 확인합니다.
-      </p>
-      <p>
-        접수 기간에는 귀가 후에도 제출할 수 있습니다. 실시간 위치는 수집하지
-        않습니다.
-      </p>
-    </section>
     <section v-if="view === 'request'">
       <RefundTerms
         party="student"
@@ -373,17 +405,21 @@ function submit() {
         v-model="agreedVersion"
       />
     </section>
-    <label class="agree"
-      ><input required type="checkbox" /><span
+    <label class="agree">
+      <input required type="checkbox" v-model="publication" />
+      <span
         ><RouterLink to="/privacy" target="_blank"
           >개인정보 처리 안내</RouterLink
         >를 확인하고
-        {{
-          view === "attendance" ? "사진에 표시된 촬영 시간·위치를 포함한 " : ""
-        }}심사 자료 수집·이용에 동의합니다.</span
-      ></label
-    >
-    <label v-if="!demo" class="agree">
+        <template v-if="view === 'request'"
+          >신청 정보 수집·이용, 학과·학번 두 자리와 글의 공개, 매칭 대기 중 인증
+          졸업생에게 이용 구간·현장 사진·영수증을 제공하는 데
+          동의합니다.</template
+        >
+        <template v-else>심사 자료 수집·이용에 동의합니다.</template>
+      </span>
+    </label>
+    <label v-if="!demo && view === 'verify'" class="agree">
       <input type="checkbox" v-model="vision" />
       <span
         ><strong>[선택] Google Cloud Vision 추가 판독에 동의합니다.</strong

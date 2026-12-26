@@ -5,7 +5,7 @@ import HomeLists from "./HomeLists.vue";
 import { demo } from "./api";
 import { displayTime } from "./deadlines";
 const props = defineProps<{ m: any }>();
-defineEmits(["go"]);
+const emit = defineEmits(["go", "send"]);
 const poster = ref<HTMLDialogElement>();
 const status = computed(() =>
   props.m.ended
@@ -153,6 +153,8 @@ const posterText =
   <HomeLists
     v-if="m.publicLists"
     :lists="m.publicLists"
+    :member="m"
+    @send="(...args: any[]) => emit('send', ...args)"
     :can-sponsor="m.booking && (!m.role || m.role === 'alumni')"
     @sponsor="$emit('go', 'alumni')"
   />
@@ -162,7 +164,7 @@ const posterText =
       <p v-if="m.registration && !m.intake">
         지금은 회원가입과 사전 인증이 가능합니다.
         <template v-if="m.starts"
-          >현장 인증과 교통비 신청, 후원 예약은 {{ displayTime(m.starts) }}부터
+          >교통비 신청, 후원 예약은 {{ displayTime(m.starts) }}부터
           가능합니다.</template
         >
       </p>

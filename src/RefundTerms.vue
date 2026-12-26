@@ -2,7 +2,7 @@
 import { watch } from "vue";
 const props = defineProps<{
   terms?: { version: string; wording: string };
-  party?: "student" | "alumni";
+  party?: "student";
 }>();
 const accepted = defineModel<string>({ default: "" });
 watch(
@@ -27,11 +27,9 @@ watch(
         :true-value="terms.version"
         false-value=""
       />
-      <span>{{
-        party === "student"
-          ? "[필수] 실제 이용한 교통비만 신청하며 위 반환 조건에 동의합니다."
-          : "[필수] 이 신청 건의 후원자로서 위 반환 조건에 동의합니다."
-      }}</span>
+      <span
+        >[필수] 실제 이용한 교통비만 신청하며 위 반환 조건에 동의합니다.</span
+      >
     </label>
   </div>
   <p class="note" v-else-if="party">

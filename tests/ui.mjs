@@ -274,31 +274,38 @@ try {
   await s
     .locator(".refund-terms")
     .screenshot({ path: "/tmp/ku-refund-student.png" });
+  await s.getByLabel(/후배의 한마디/).fill("후원해 주셔서 감사합니다!");
   await click(s, "교통비 신청하기");
-  await s.getByText("심사 대기", { exact: true }).waitFor();
+  await s.getByText("매칭 대기", { exact: true }).waitFor();
   await refresh(a);
   const reportRow = a.locator("section").filter({ hasText: "15,300원" });
-  const approveReceipt = reportRow.getByText("승인", { exact: true });
-  assert(await approveReceipt.isDisabled());
-  for (const i of [1, 2]) {
-    await reportRow.getByText("증빙 " + i, { exact: true }).click();
-    await a
-      .getByText("가상 심사 자료 · 실제 이미지는 저장되지 않습니다.")
-      .waitFor();
-    await a.locator(".overlay").getByText("닫기").click();
-    assert.equal(await approveReceipt.isDisabled(), i === 1);
-  }
-  await approveReceipt.click();
-  await a.getByText("15,300원", { exact: false }).waitFor({ state: "hidden" });
+  assert.equal(await reportRow.count(), 0);
   await refresh(d);
   const offer = d.locator("section").filter({ hasText: "15,300원" });
-  await offer.getByText("후원 조건 확인하기").click();
-  assert(await offer.getByText("후원 예약하기").isDisabled());
-  await offer.getByLabel(/후원자로서/).check();
-  await offer.screenshot({ path: "/tmp/ku-refund-alumni.png" });
+  await offer.getByText(/후원해 주셔서 감사합니다/).waitFor();
+  await offer.getByText(/26학번/).waitFor();
+  for (const label of ["현장 사진", "영수증 1", "영수증 2"]) {
+    await offer.getByText(label + " 보기").click();
+    await offer.getByText("시연용 " + label, { exact: false }).waitFor();
+  }
+  await offer.getByText("신고하기").click();
+  await offer.getByLabel(/중복 신청/).check();
+  await offer.getByLabel(/상세 내용/).fill("신고 테스트");
+  await offer.getByText("신고 접수").click();
+  await offer.waitFor({ state: "hidden" });
+  await refresh(a);
+  await reportRow.getByText(/신고 테스트/).waitFor();
+  await reportRow.getByText("신고 기각").click();
+  await reportRow.waitFor({ state: "hidden" });
+  await refresh(d);
+  await offer.getByText("후원하기", { exact: true }).click();
+  assert.equal(await offer.locator("input[type=checkbox]").count(), 0);
+  await offer.getByLabel(/선배의 한마디/).fill("조심히 다녀오세요!");
+  await offer.screenshot({ path: "/tmp/ku-alumni.png" });
   await offer.getByText("후원 예약하기").click();
   await d.getByText("학생 동의 대기 중").waitFor();
   await refresh(s);
+  await s.getByText(/조심히 다녀오세요/).waitFor();
   await click(s, "이 동문에게 계좌 제공 동의");
   await s.getByText("동의 철회").waitFor();
   await refresh(d);
@@ -326,20 +333,23 @@ try {
   await wide.reload();
   await wide.locator(".ledger").getByText("85건").waitFor();
   await wide.getByRole("heading", { name: /지원 완료.*85건/ }).waitFor();
+  await wide.getByLabel("지원 완료 펼치기").click();
+  await wide.getByText(/조심히 다녀오세요/).waitFor();
   console.log("three sessions, mobile & desktop OK");
   await s.locator(".switch").click();
   await click(s, "학생 B · 미인증");
-  for (const title of ["학적 증빙", "현장 사진 상세 화면 제출"]) {
+  {
+    const title = "학적 증빙";
     await s.getByText(title, { exact: true }).waitFor();
-    if (title === "학적 증빙") await checkKupidExample(s);
+    await checkKupidExample(s);
     await s.locator("input[type=checkbox]").check();
     await click(s, "심사 요청하기");
     await s.getByText("심사 대기 중").waitFor();
     await refresh(a);
     const review = a.locator("section").filter({
-      hasText: title === "학적 증빙" ? "학번 입력됨" : "행사 표지와",
+      hasText: "학번 입력됨",
     });
-    if (title === "학적 증빙") {
+    {
       const filter = a.getByLabel("검토 목록 필터");
       await review.getByText(/재학생 인증 · #/).waitFor();
       await filter.selectOption({ label: "졸업생 인증" });
@@ -399,8 +409,6 @@ try {
       assert.match(b.obj, /^[0-9a-f-]{36}$/);
       assert.equal(b.numberAbsent, undefined);
       assert.equal(b.checkNumber, undefined);
-    } else {
-      await review.getByText("승인", { exact: true }).click();
     }
     await review.waitFor({ state: "hidden" });
     await refresh(s);
@@ -506,7 +514,7 @@ try {
   await a.getByLabel("검토 목록 필터").selectOption({ label: "전체" });
   await refresh(wide);
   await click(wide, "계속하기");
-  await wide.getByText("후원 조건 확인하기").first().waitFor();
+  await wide.getByText("후원하기").first().waitFor();
   for (const p of [s, a, d, wide])
     assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth));
   console.log("signup, gallery, identity and alumni review OK");

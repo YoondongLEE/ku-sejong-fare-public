@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import PostNotes, { type Post } from "./PostNotes.vue";
+import RequestReport from "./RequestReport.vue";
 import { reactive } from "vue";
 import {
   ArrowRight,
@@ -8,7 +10,14 @@ import {
   Clock3,
 } from "lucide-vue-next";
 
-type Entry = { id: number; direction: string; methods: string; amount: number };
+type Entry = {
+  studentPost?: Post;
+  sponsorPost?: Post;
+  id: number;
+  direction: string;
+  methods: string;
+  amount: number;
+};
 const groups = [
   {
     key: "waiting",
@@ -26,8 +35,9 @@ const groups = [
 defineProps<{
   lists: Record<(typeof groups)[number]["key"], Entry[]>;
   canSponsor: boolean;
+  member: any;
 }>();
-defineEmits(["sponsor"]);
+defineEmits(["sponsor", "send"]);
 const size = 5;
 const visible = reactive({ waiting: size, completed: 0 });
 </script>
@@ -77,6 +87,20 @@ const visible = reactive({ waiting: size, completed: 0 });
             <span>{{ row.direction }}</span>
             <span class="methods">{{ row.methods }}</span>
             <b>{{ row.amount.toLocaleString("ko-KR") }}원</b>
+            <PostNotes :student="row.studentPost" :sponsor="row.sponsorPost" />
+            <RequestReport
+              v-if="
+                member.role !== 'admin' &&
+                !(
+                  member.role === 'student' &&
+                  member.rows?.some((r: any) => r.id === row.id)
+                )
+              "
+              :id="row.id"
+              :completed="key === 'completed'"
+              :eligible="member.verification === 'APPROVED'"
+              @report="$emit('send', 'report', $event)"
+            />
           </li>
         </ul>
         <button
@@ -144,6 +168,7 @@ li {
   display: grid;
   grid-template-columns: minmax(4ch, auto) 3.3em 1fr auto;
   gap: clamp(8px, 1.3vw, 18px);
+  row-gap: 6px;
   align-items: center;
   min-height: 49px;
   padding: 10px 0;

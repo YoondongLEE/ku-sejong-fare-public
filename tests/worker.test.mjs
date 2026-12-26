@@ -100,7 +100,11 @@ test("판독 대기열 권한, 중단, 동시 접근, 학번 대조, 기술 실�
     assert.equal((await job("context", alumni)).details.known, false);
     await job("finish", { ...alumni, matched: true });
     assert.equal((await call("guest", "me", {})).verification, "APPROVED");
-    await call("s2", "attendance", { files: [await file("s2")] });
+    await call("retry", "join", { role: "alumni" });
+    await call("retry", "verify", {
+      files: [await file("retry")],
+      details: { name: "가상", department: "경영학부" },
+    });
     const photo = await job("take");
     await job("finish", { ...photo, failed: true });
     assert.deepEqual(await job("take"), {});

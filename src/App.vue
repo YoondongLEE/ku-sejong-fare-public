@@ -43,7 +43,7 @@ const titles: Record<string, string> = {
   fare: "동문 후원",
   sponsorships: "후원 내역",
   request: "교통비 신청",
-  attendance: "현장 인증",
+  attendance: "교통비 신청",
   verify: "자격 인증",
   admin: "관리자 대시보드",
   login: "로그인",
@@ -135,11 +135,11 @@ const page = computed(() => {
   )
     return "wrong";
   if (m.value.verification !== "APPROVED") return "verify";
-  if (v === "request" && m.value.attendance !== "APPROVED") return "attendance";
+  if (v === "attendance") return "request";
   return v;
 });
 const status = computed(() =>
-  page.value === "verify" ? m.value.verification : m.value.attendance,
+  page.value === "verify" ? m.value.verification : "",
 );
 let seq = 0;
 async function sync() {
@@ -242,6 +242,7 @@ async function send(op: string, b: any = {}, url = "") {
     if (data.account) opened.value = { id: b.id, account: data.account };
     if (url) await router.push(url);
     await sync();
+    if (op === "report") alert("신고가 접수되었습니다. 운영자가 확인합니다.");
   });
 }
 function go(r: string) {
@@ -388,6 +389,7 @@ onMounted(async () => {
         "my",
         "sponsorships",
         "verify",
+        "fare",
         "attendance",
         "request",
         "admin",
@@ -464,7 +466,7 @@ onMounted(async () => {
     </div>
     <fieldset :disabled="busy">
       <p v-if="!ready" class="note">불러오는 중…</p>
-      <Home v-else-if="!titles[view]" :m="m" @go="go" />
+      <Home v-else-if="!titles[view]" :m="m" @go="go" @send="send" />
       <Guide v-else-if="page === 'guide'" :m="m" @go="go" />
       <Info
         v-else-if="['privacy', 'help'].includes(page)"
@@ -670,7 +672,7 @@ onMounted(async () => {
             Date.parse(m.starts) > Date.now()
           "
         >
-          {{ displayTime(m.starts) }}부터 현장 인증과 교통비 신청이 가능합니다.
+          {{ displayTime(m.starts) }}부터 교통비 신청이 가능합니다.
         </p>
         <RouterLink class="btn" to="/my">내 요청</RouterLink>
       </section>

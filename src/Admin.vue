@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { reportReasons } from "./reportReasons";
+import PostNotes from "./PostNotes.vue";
 import Report from "./Report.vue";
 import { koreanTime } from "./deadlines";
 import AutoReview from "./AutoReview.vue";
@@ -32,7 +34,7 @@ function toggleReview() {
   if (
     server.value.enabled ||
     confirm(
-      "대기 중인 건과 새 신청을 자동 심사합니다. 조건을 충족하면 즉시 승인되며 되돌리기 어렵습니다. 시작하시겠습니까?",
+      "대기 중이거나 새로 접수된 자격 인증을 자동 심사합니다. 조건을 충족하면 즉시 승인되며 되돌리기 어렵습니다. 시작하시겠습니까?",
     )
   )
     emit("send", "scanSwitch", { enabled: !server.value.enabled });
@@ -40,23 +42,32 @@ function toggleReview() {
 const labels: Record<string, string> = {
   student: "재학생 인증",
   alumni: "졸업생 인증",
-  attendance: "현장",
-  request: "영수증",
+  request: "송금 확인",
 };
 const queueLabel = (q: any) =>
   q.kind === "verify"
     ? (labels[q.details?.role] ?? "자격 인증")
-    : labels[q.kind];
+    : q.kind === "report"
+      ? "신청 신고"
+      : labels[q.kind];
 const filter = ref("전체"),
   photo = ref(""),
   error = ref("");
 const queue = computed(() =>
-  props.m.queue.filter(
+  [
+    ...(props.m.reports || []).map((r: any) => ({
+      ...r,
+      kind: "report",
+      ref: r.reportId,
+      details: r,
+    })),
+    ...props.m.queue,
+  ].filter(
     (q: any) =>
       filter.value === "전체" ||
       (filter.value === "직접 검토" && !!issue(q)) ||
       (filter.value === "신고"
-        ? q.details?.status === "DISPUTED"
+        ? q.kind === "report" || q.details?.status === "DISPUTED"
         : queueLabel(q) === filter.value),
   ),
 );
@@ -68,7 +79,7 @@ const needsNewProof = (q: any) => q.details.proof !== "kupid";
 const excluded = (q: any) =>
   /^(대학원 과정|주민등록번호 항목)/.test(issue(q) || "");
 function canApprove(q: any) {
-  if (q.kind !== "request" && q.kind !== "verify") return true;
+  if (q.kind !== "verify") return false;
   if (!reviewedFiles(q)) return false;
   if (!usesNumber(q)) return true;
   return (
@@ -83,20 +94,10 @@ function canApprove(q: any) {
 }
 function review(q: any, approve: boolean) {
   if (approve && !canApprove(q)) return;
-  const receipt = q.kind === "request";
+  if (q.kind !== "verify") return;
   const kupidApproval = approve && usesNumber(q);
   const reason = approve ? "" : prompt("보완 사유 (개인정보 제외)");
   if (!approve && !reason) return;
-  if (
-    approve &&
-    q.kind !== "verify" &&
-    !confirm(
-      receipt
-        ? "모든 구간의 실제 이용 완료와 실결제액을 확인하고 취소·환불 및 중복 건을 제외하셨습니까? 승인 후 되돌릴 수 없습니다."
-        : "증빙과 중복 여부를 확인하셨습니까? 승인 후 되돌릴 수 없습니다.",
-    )
-  )
-    return;
   const { kind, id, ref, created } = q;
   photo.value = "";
   emit("send", "review", {
@@ -105,7 +106,7 @@ function review(q: any, approve: boolean) {
     ref,
     created,
     approve,
-    usageChecked: receipt && approve,
+
     reason,
     ...(kupidApproval ? { kupidReviewed: true, obj: q.files[0] } : {}),
   });
@@ -147,6 +148,20 @@ async function inspect(q: any, obj: string) {
   } finally {
     emit("refresh");
   }
+}
+function resolveReport(q: any, resolution: "remove" | "dismiss") {
+  const msg =
+    resolution === "dismiss"
+      ? "신고를 기각하고 게시를 재개하시겠습니까?"
+      : q.status === "RECEIVED"
+        ? "수령 기록은 유지하고 공개 글과 학과·학번을 삭제하시겠습니까?"
+        : "게시를 중단하고 신청자에게 다시 제출하도록 안내하시겠습니까?";
+  if (confirm(msg))
+    emit("send", "resolveReport", {
+      id: q.id,
+      reportId: q.reportId,
+      resolution,
+    });
 }
 function confirmFlag(i: number) {
   return confirm(
@@ -221,9 +236,9 @@ function resolve(q: any) {
           {{ m.queue.filter((q: any) => issue(q)).length }}건
         </p>
         <p>
-          관리자 화면을 닫아도 서버가 1분마다 대기 건을 확인합니다. 조건을
-          충족하면 바로 승인합니다. 사진의 진위와 사후 환불 여부는 판별할 수
-          없습니다.
+          관리자 화면을 닫아도 서버가 1분마다 자격 인증 대기 건을 확인합니다.
+          조건을 충족하면 바로 승인합니다. 사진의 진위와 사후 환불 여부는 판별할
+          수 없습니다.
         </p>
         <p>
           판독 시도 {{ server.attempts.toLocaleString() }} /
@@ -294,11 +309,21 @@ function resolve(q: any) {
         재학·휴학·수료·초과학기·졸업유예 여부를 확인합니다. 대학원 과정은 승인할
         수 없습니다.
       </p>
-      <p v-if="q.kind === 'attendance'">
-        행사 표지와 장소, 촬영 시각을 확인하시기 바랍니다. 자동 심사 범위는 12월
-        27일 09:00~28일 06:00입니다.
-      </p>
-      <p v-if="q.kind === 'request'">
+      <template v-if="q.kind === 'report'">
+        <p class="note">
+          {{ reportReasons[q.category] }}
+          <span v-if="q.detail">· {{ q.detail }}</span>
+        </p>
+        <p>
+          {{
+            q.status === "RECEIVED"
+              ? "지원 완료 · 공개 글 숨김"
+              : "신규 예약 중지"
+          }}
+        </p>
+        <PostNotes :student="q.studentPost" :sponsor="q.sponsorPost" />
+      </template>
+      <p v-if="q.kind !== 'verify'">
         {{ q.details.direction }} · {{ q.details.amount.toLocaleString() }}원
       </p>
       <p v-for="l in q.details?.legs">
@@ -306,18 +331,8 @@ function resolve(q: any) {
         {{ l.paidAt?.startsWith("2026-12-23") ? l.paidAt.slice(11) : "" }} ·
         {{ l.route }} · {{ l.won.toLocaleString() }}원
       </p>
-      <p v-if="q.kind === 'request' && q.details.status === 'REVIEW'">
-        택시·시내버스·지하철은 12월 26~28일 영수증, 기차·고속버스·비행기는 12월
-        23일 20시부터 결제한 표인지 확인합니다. 각 증빙을 열어 실제 이용 완료와
-        금액을 확인합니다. 결제·예매 내역만 있거나 이용 여부가 불분명하면 보완을
-        요청합니다.
-      </p>
       <p v-if="issue(q)" class="note">직접 검토 · {{ issue(q) }}</p>
-      <p
-        v-else-if="
-          !demo && (!q.details?.status || q.details.status === 'REVIEW')
-        "
-      >
+      <p v-else-if="!demo && q.kind === 'verify'">
         {{
           server &&
           (!server.enabled ||
@@ -342,7 +357,13 @@ function resolve(q: any) {
           증빙 {{ Number(i) + 1 }}{{ viewed.has(o) ? " · 열람함" : "" }}
         </button>
       </div>
-      <button v-if="q.details?.status === 'DISPUTED'" @click="resolve(q)">
+      <div v-if="q.kind === 'report'" class="pair">
+        <button @click="resolveReport(q, 'dismiss')">신고 기각</button>
+        <button class="primary" @click="resolveReport(q, 'remove')">
+          {{ q.status === "RECEIVED" ? "공개 글 삭제" : "게시 중단" }}
+        </button>
+      </div>
+      <button v-else-if="q.details?.status === 'DISPUTED'" @click="resolve(q)">
         신고 · 양측 미송금 확인 후 재개
       </button>
       <button
