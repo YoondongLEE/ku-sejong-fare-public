@@ -62,6 +62,8 @@ const queue = computed(() =>
 );
 const isStudent = (q: any) =>
   q.kind === "verify" && q.details.role === "student";
+const usesNumber = (q: any) =>
+  isStudent(q) || (q.kind === "verify" && q.details.proof === "kupid");
 const printed = ref<Record<string, string>>({});
 const needsNewProof = (q: any) => q.details.proof !== "kupid";
 const excluded = (q: any) =>
@@ -69,7 +71,7 @@ const excluded = (q: any) =>
 function canApprove(q: any) {
   if (q.kind !== "request" && q.kind !== "verify") return true;
   if (!reviewedFiles(q)) return false;
-  if (!isStudent(q)) return true;
+  if (!usesNumber(q)) return true;
   return (
     (demo || props.m.certificateReviewVersion === 4) &&
     q.files.length === 1 &&
@@ -86,27 +88,29 @@ function review(q: any, approve: boolean) {
   if (approve && !canApprove(q)) return;
   const receipt = q.kind === "request";
   const alumni = q.kind === "verify" && q.details.role === "alumni";
-  const studentApproval = approve && isStudent(q);
+  const kupidApproval = approve && usesNumber(q);
   const reason = approve ? "" : prompt("보완 사유 (개인정보 제외)");
   if (!approve && !reason) return;
   if (
     approve &&
-    !studentApproval &&
+    !isStudent(q) &&
     !confirm(
       receipt
         ? "모든 구간의 실제 이용 완료와 실결제액을 확인하고 취소·환불 및 중복 건을 제외하셨습니까? 승인 후 되돌릴 수 없습니다."
-        : alumni
-          ? "고려대학교 졸업증명서에서 성명과 학과, 졸업 사실 및 중복 여부를 확인하셨습니까? 승인 후 되돌릴 수 없습니다."
-          : "증빙과 중복 여부를 확인하셨습니까? 승인 후 되돌릴 수 없습니다.",
+        : alumni && kupidApproval
+          ? "KUPID 학사과정의 학년 옆 ‘졸업’ 표시와 이름, 학번, 학과를 확인하셨습니까?"
+          : alumni
+            ? "고려대학교 졸업증명서에서 성명과 학과, 졸업 사실 및 중복 여부를 확인하셨습니까? 승인 후 되돌릴 수 없습니다."
+            : "증빙과 중복 여부를 확인하셨습니까? 승인 후 되돌릴 수 없습니다.",
     )
   )
     return;
   const { kind, id, ref, created } = q;
   const checkNumber =
-    studentApproval && !q.details.idMatched
+    kupidApproval && !q.details.idMatched
       ? printed.value[q.files[0]]
       : undefined;
-  if (isStudent(q) && q.files?.length) delete printed.value[q.files[0]];
+  if (usesNumber(q) && q.files?.length) delete printed.value[q.files[0]];
   photo.value = "";
   emit("send", "review", {
     kind,
@@ -116,7 +120,7 @@ function review(q: any, approve: boolean) {
     approve,
     usageChecked: receipt && approve,
     reason,
-    ...(studentApproval ? { kupidReviewed: true, checkNumber } : {}),
+    ...(kupidApproval ? { kupidReviewed: true, checkNumber } : {}),
   });
 }
 async function inspect(obj: string) {
@@ -255,16 +259,22 @@ function resolve(q: any) {
       <p v-if="q.kind === 'verify'">
         {{ q.details.name }} · {{ q.details.department }} ·
         {{
-          q.details.role === "alumni"
-            ? "학번 대조 제외"
+          !usesNumber(q)
+            ? "졸업증명서"
             : q.details.known
               ? "학번 입력됨"
               : "학번 확인 필요"
         }}
       </p>
       <p v-if="q.kind === 'verify' && q.details.role === 'alumni'">
-        졸업증명서에서 학교명·제목·성명·소속을 확인합니다. 졸업장은 인정하지
-        않습니다.
+        <template v-if="usesNumber(q)"
+          >KUPID 학적정보에서 학사과정, 이름, 학번, 학과와 학년·학기 옆 ‘졸업’
+          표시를 확인합니다. 졸업유예와 졸업예정은 제외합니다.</template
+        >
+        <template v-else
+          >졸업증명서에서 학교명·제목·성명·소속을 확인합니다. 졸업장은 인정하지
+          않습니다.</template
+        >
       </p>
       <p v-if="isStudent(q)">
         KUPID 학적정보에서 학사과정, 성명, 학과와
@@ -329,7 +339,7 @@ function resolve(q: any) {
         열람·송금 후 이탈 신고
       </button>
       <template v-else>
-        <template v-if="isStudent(q)">
+        <template v-if="usesNumber(q)">
           <small v-if="q.details.conflict || q.duplicate">
             중복 의심 건은 바로 승인할 수 없습니다.
           </small>
@@ -347,7 +357,7 @@ function resolve(q: any) {
             >해당 화면은 승인할 수 없습니다. 보완을 요청합니다.</small
           >
           <small v-else-if="!reviewedFiles(q)"
-            >증빙을 열어 학부생의 학적정보를 확인합니다.</small
+            >증빙을 열어 학적정보를 확인합니다.</small
           >
           <small v-else-if="q.details.idMatched"
             >학번이 일치합니다. ‘승인’을 누르면 즉시 처리됩니다.</small

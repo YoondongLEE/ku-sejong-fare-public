@@ -15,6 +15,14 @@ const info = ref({
 });
 const photo = ref("");
 const vision = ref(false);
+const proof = ref(
+  !alumni || props.m.alumniKupid || demo ? "kupid" : "certificate",
+);
+watch(proof, () => {
+  photo.value = "";
+  info.value.number = "";
+  vision.value = false;
+});
 const dir = ref(
   ["오는 길", "귀가"].find(
     (d) =>
@@ -88,7 +96,7 @@ function submit() {
     return;
   if (
     props.view === "verify" &&
-    !alumni &&
+    proof.value === "kupid" &&
     !demo &&
     !confirm(
       `입력한 이름과 학번이 KUPID 화면과 일치하나요?\n\n${info.value.name.trim()} · ${info.value.number}\n\n수정하려면 취소를 눌러 주세요.`,
@@ -133,7 +141,9 @@ function submit() {
         details: {
           name: info.value.name,
           department: info.value.department,
-          ...(alumni ? {} : { number: info.value.number, proof: "kupid" }),
+          ...(proof.value === "certificate"
+            ? {}
+            : { number: info.value.number, proof: "kupid" }),
         },
         ...consent,
         files,
@@ -286,8 +296,15 @@ function submit() {
     </template>
     <section v-else-if="view === 'verify'">
       <h2>{{ alumni ? "졸업" : "학적" }} 증빙</h2>
-      <CertificateGuide :alumni="alumni" />
-      <p v-if="alumni">
+      <label v-if="alumni && (demo || m.alumniKupid)"
+        >졸업 인증 방법
+        <select v-model="proof">
+          <option value="kupid">KUPID 학적정보</option>
+          <option value="certificate">졸업증명서</option>
+        </select>
+      </label>
+      <CertificateGuide :alumni="alumni" :proof="proof" />
+      <p v-if="proof === 'certificate'">
         졸업증명서에 적힌 이름과 학과명 또는 전공명 전체를 입력합니다.
       </p>
       <p v-else>
@@ -298,7 +315,7 @@ function submit() {
       ><label
         >소속 학과<input required maxlength="50" v-model="info.department"
       /></label>
-      <label v-if="!alumni"
+      <label v-if="proof === 'kupid'"
         >학번<input
           required
           inputmode="numeric"
@@ -311,7 +328,11 @@ function submit() {
         >이미지 한 장을 제출합니다.
         <span class="keep">JPG, PNG, WebP · 최대 12MB</span></small
       >
-      <Upload v-model="photo" :certificate="m.certificateUploadVersion === 2" />
+      <Upload
+        :key="proof"
+        v-model="photo"
+        :certificate="m.certificateUploadVersion === 2"
+      />
     </section>
     <section v-else>
       <h2>현장 사진 상세 화면 제출</h2>

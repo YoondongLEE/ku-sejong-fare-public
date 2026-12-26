@@ -388,7 +388,15 @@ try {
   await click(wide, "가입하고 이메일 인증");
   await click(wide, "가상 인증 완료");
   await wide.getByText("졸업 증빙", { exact: true }).waitFor();
+  const method = wide.getByLabel("졸업 인증 방법");
+  assert.equal(await method.inputValue(), "kupid");
+  await wide.getByText(/‘졸업’이 표시된 학사과정/).waitFor();
+  await wide.getByLabel("학번", { exact: true }).fill("2016123456");
+  await method.selectOption("certificate");
   assert.equal(await wide.getByLabel(/학번|입학 연도/).count(), 0);
+  await method.selectOption("kupid");
+  assert.equal(await wide.getByLabel("학번", { exact: true }).inputValue(), "");
+  await method.selectOption("certificate");
   await wide.locator(".agree input").last().check();
   await click(wide, "심사 요청하기");
   await wide.getByText("심사 대기 중").waitFor();

@@ -115,7 +115,7 @@ test("Vision must independently verify all fields and never override duplicate o
         role,
         name: "홍길동",
         department: "경영학과",
-        proof: "kupid",
+        ...(role === "student" ? { proof: "kupid" } : {}),
       },
     };
     const full =
@@ -177,4 +177,33 @@ test("Receipts only retry unreadable legs, never cancellations or conflicting to
   assert.ok(
     check(task, [good, scan("결제금액 32000원")], [other]).result.issue,
   );
+});
+
+test("Vision 졸업생 KUPID에서도 동일한 졸업 표시와 학번을 확인합니다", () => {
+  const task = {
+    kind: "verify",
+    details: {
+      known: true,
+      role: "alumni",
+      proof: "kupid",
+      name: "홍길동",
+      department: "경영학과",
+    },
+  };
+  const full =
+    "학사행정\n학적정보\n기본정보\n홍길동 남\n2016123456\n4학년 졸업\n개인정보변경\n학과/전공\n경영학과\n과정\n학사과정";
+  const weak = [scan("판독 실패", 30)];
+  assert.deepEqual(check(task, weak, [scan(full)]).result, {
+    issue: "",
+    checkNumber: "2016123456",
+  });
+  for (const state of ["재학", "졸업예정", "졸업유예", "수료", "졸업일자"]) {
+    assert.ok(
+      check(task, weak, [scan(full.replace("졸업", state))]).result.issue,
+    );
+    assert.deepEqual(
+      check(task, [scan(full.replace("졸업", state))], [scan(full)]).indexes,
+      [],
+    );
+  }
 });

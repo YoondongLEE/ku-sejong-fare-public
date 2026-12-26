@@ -417,6 +417,13 @@ function confirmsProfileName(pass: Reading, name: string, number: string) {
   );
 }
 
+// Restrict exclusions to the current badge. History fields never establish graduation.
+function conflictingGraduateStatus(text: string) {
+  return /\d학[년기][:：]?(?:재학|휴학|수료|초과학기|학사학위취득유예|졸업(?:유예|예정|일자|일시|연도|년도|학기|취소|불가|요건|신청)|미졸업|제적|자퇴|미재학)/u.test(
+    text,
+  );
+}
+
 // A worker-only layout links a name, number, and the status beside the grade.
 // The PC form has its department and degree in the same horizontal band.
 function gradeRecord(
@@ -424,6 +431,7 @@ function gradeRecord(
   department: string,
   scan: Scan,
   readings: Reading[],
+  graduate: boolean,
 ): Verdict {
   const p = scan.portal!;
   const pages = readings.map((r) => scoredText(r));
@@ -444,7 +452,12 @@ function gradeRecord(
     (p.desktop && !program)
   )
     return issue("학적정보 배치 판독 확인 필요");
-  if (!/^(재학|휴학|수료|초과학기|졸업유예|학사학위취득유예)$/.test(status.s))
+  if (graduate && status.s !== "졸업")
+    return issue("KUPID 졸업 상태 확인 필요");
+  if (
+    !graduate &&
+    !/^(재학|휴학|수료|초과학기|졸업유예|학사학위취득유예)$/.test(status.s)
+  )
     return issue("학부 학적 상태 확인 필요 · 학년 옆 상태");
   const joinedGender =
     person.s.length === name.length + 1 &&
@@ -737,7 +750,12 @@ function gradeRecord(
 
 // The portal places an unlabelled name and student number between 기본정보
 // and the semester. Keep line boundaries to distinguish the next semester digit.
-function academicRecord(name: string, department: string, scan: Scan): Verdict {
+function academicRecord(
+  name: string,
+  department: string,
+  scan: Scan,
+  graduate: boolean,
+): Verdict {
   const readings = [scan, ...scan.variants!];
   if (scan.academicBest !== undefined) readings.push(scan.academicBest);
   const monitor = scan.portal?.desktop && scan.portal.monitor;
@@ -756,11 +774,14 @@ function academicRecord(name: string, department: string, scan: Scan): Verdict {
     학과: -1,
     학사과정: -1,
   };
+  // In the non-spatial path a bare 졸업 line could be an unrelated
+  // heading. Alumni must match the complete grade + status after the ID.
   const statusLabel = /^(학사학위취득유예|졸업유예|초과학기|재학|휴학|수료)$/;
   const portal = scan.portal;
   const byGrade =
     portal &&
-    (typeof portal.grade !== "string" ||
+    (graduate ||
+      typeof portal.grade !== "string" ||
       portal.grade.endsWith("학년") ||
       portal.desktop ||
       !readings.some((r) => compact(r.text).includes("기본정보")) ||
@@ -778,7 +799,10 @@ function academicRecord(name: string, department: string, scan: Scan): Verdict {
       return issue("KUPID 학적정보 재제출 필요");
     // Only the badge next to the grade/semester indicates current status.
     // Do not infer it from the history table or graduation dates.
+    if (graduate && conflictingGraduateStatus(s))
+      return issue("KUPID 졸업 상태 불일치");
     if (
+      !graduate &&
       /\d학[년기][:：]?(?:제적|자퇴|미재학|졸업(?!유예)|학위수여|수료예정|재학예정|휴학예정)/u.test(
         s,
       )
@@ -842,6 +866,7 @@ function academicRecord(name: string, department: string, scan: Scan): Verdict {
         idEnd >= 0 &&
         start >= idEnd &&
         start - idEnd <= 16 &&
+        !graduate &&
         statusLabel.test(line) &&
         !/개인정보|학과|전공|과정/.test(s.slice(idEnd, start))
       ) {
@@ -871,9 +896,13 @@ function academicRecord(name: string, department: string, scan: Scan): Verdict {
     }
     if (idEnd < 0) continue;
     const body = s.slice(idEnd);
-    const state = body.match(
-      /^(?:[^가-힣]{0,6}학[기년])?[^가-힣]{0,4}(학사학위취득유예|졸업유예|초과학기|재학|휴학|수료)(?=개인정보|학과|$|[^가-힣])/,
-    );
+    const state = graduate
+      ? body.match(
+          /^\d{1,2}학[년기][:：]?(졸업)(?=개인정보변경|학과[\/／]?전공|$|[^가-힣])/u,
+        )
+      : body.match(
+          /^(?:[^가-힣]{0,6}학[기년])?[^가-힣]{0,4}(학사학위취득유예|졸업유예|초과학기|재학|휴학|수료)(?=개인정보|학과|$|[^가-힣])/,
+        );
     if (state) {
       statuses.add(state[1]);
       mark(
@@ -895,7 +924,7 @@ function academicRecord(name: string, department: string, scan: Scan): Verdict {
     const part = departmentPart(value, department);
     if (part) mark("학과", valueStart + value.indexOf(part), part.length);
   }
-  if (byGrade) return gradeRecord(name, department, scan, readings);
+  if (byGrade) return gradeRecord(name, department, scan, readings, graduate);
   if (numbers.size > 1)
     return issue("학번 판독 결과 불일치 · 학번 줄 확인 필요");
   if (statuses.size > 1) return issue("학적 상태 불일치");
@@ -921,7 +950,8 @@ function academicRecord(name: string, department: string, scan: Scan): Verdict {
 function certificate(d: any, scan: Scan, legacy = false): Verdict {
   if (!d?.name || !d.department) return issue("이름 또는 소속 확인 필요");
   const student = d.role === "student";
-  if (student && !d.known) return issue("학번 확인 필요");
+  const graduatePortal = d.role === "alumni" && d.proof === "kupid";
+  if ((student || graduatePortal) && !d.known) return issue("학번 확인 필요");
   if (!["student", "alumni"].includes(d.role))
     return issue("학적 상태 확인 필요");
   const name = compact(d.name),
@@ -933,9 +963,9 @@ function certificate(d: any, scan: Scan, legacy = false): Verdict {
     scan.variants.length !== (legacy ? 0 : 2)
   )
     return issue("증명서 판독 정보 확인 필요");
-  if (student) {
+  if (student || graduatePortal) {
     if (d.proof !== "kupid") return issue("KUPID 학적정보 재제출 필요");
-    return academicRecord(name, department, scan);
+    return academicRecord(name, department, scan, graduatePortal);
   }
   const fields = { 학교: -1, 증명서: -1, 이름: -1, 학과: -1 };
   let nameMinimum = minimum;
@@ -1187,7 +1217,19 @@ export function visionCandidates(
   )
     return [];
   if (task.kind === "verify" && scans.length === 1) {
-    if (task.details?.role === "student") {
+    if (task.details?.role === "alumni" && task.details.proof === "kupid") {
+      const state = scans[0].portal?.status?.text;
+      if (
+        !task.details.known ||
+        (state && compact(state) !== "졸업") ||
+        texts.some(
+          (t) =>
+            conflictingGraduateStatus(t) ||
+            /대학원|석사|박사|사용자정보|증명서|졸업생카드/.test(t),
+        )
+      )
+        return [];
+    } else if (task.details?.role === "student") {
       if (task.details.proof !== "kupid" || !task.details.known) return [];
       const state = scans[0].portal?.status?.text;
       if (
@@ -1278,7 +1320,7 @@ export function visionDecision(
       true,
     );
     if (result.issue) return primary;
-    if (task.details.role === "student") {
+    if (task.details.proof === "kupid") {
       if (
         !result.checkNumber ||
         (primary.checkNumber && primary.checkNumber !== result.checkNumber)
@@ -1288,9 +1330,11 @@ export function visionDecision(
       const status = p?.status?.text;
       const second = compact(readings[0].text);
       if (
-        !/\d{1,2}학[년기](?:재학|휴학|수료|초과학기|졸업유예|학사학위취득유예)/.test(
-          second,
-        ) ||
+        !(
+          task.details.role === "alumni"
+            ? /\d{1,2}학[년기][:：]?졸업(?=개인정보변경|학과[\/／]?전공|$|[^가-힣])/u
+            : /\d{1,2}학[년기](?:재학|휴학|수료|초과학기|졸업유예|학사학위취득유예)/
+        ).test(second) ||
         /대학원|석사|박사|사용자정보|증명서|예시|견본|샘플|제적|자퇴|미재학/.test(
           second,
         )
@@ -1298,7 +1342,7 @@ export function visionDecision(
         return primary;
       if (
         status &&
-        /^(재학|휴학|수료|초과학기|졸업유예|학사학위취득유예)$/.test(
+        /^(재학|휴학|수료|초과학기|졸업유예|학사학위취득유예|졸업)$/.test(
           compact(status),
         ) &&
         !second.includes(p!.grade + compact(status))

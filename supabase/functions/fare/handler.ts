@@ -385,6 +385,7 @@ export async function handle(req: Request) {
       if (op === "me") {
         data.certificateUploadVersion = 2;
         data.certificateReviewVersion = 4;
+        data.alumniKupid = true;
       }
       if (op === "me" && admin && data.role === "admin") {
         data.cleanerConfigured = Boolean(Deno.env.get("FARE_AUTH_CLEANER"));
@@ -517,8 +518,15 @@ export async function handle(req: Request) {
           department: field(d.department, 50),
         };
         const profile = await call("me", {});
-        if (profile.role === "student") {
-          if (email.split("@")[1] !== "korea.ac.kr") throw Error("403");
+        if (
+          profile.role === "student" ||
+          (profile.role === "alumni" && d.proof === "kupid")
+        ) {
+          if (
+            profile.role === "student" &&
+            email.split("@")[1] !== "korea.ac.kr"
+          )
+            throw Error("403");
           if (
             d.proof !== "kupid" ||
             typeof d.number !== "string" ||
@@ -528,6 +536,8 @@ export async function handle(req: Request) {
           b.details.proof = "kupid";
           b.member = await mac("event1:" + field(d.number));
         } else if (profile.role !== "alumni") throw Error("403");
+        else if (d.proof !== undefined || d.number !== undefined)
+          throw Error("422");
       }
       if (op === "request") {
         const a = input.account || {};
@@ -696,10 +706,7 @@ async function runScan(req: Request) {
           lease,
           issue: result.issue,
           matched: !result.issue,
-          kupid:
-            task.kind === "verify" &&
-            task.details?.role === "student" &&
-            task.details?.proof === "kupid",
+          kupid: task.kind === "verify" && task.details?.proof === "kupid",
           check_member: result.checkNumber
             ? await mac("event1:" + result.checkNumber)
             : undefined,

@@ -1049,3 +1049,78 @@ test("모바일 이름 영역 오독은 두 모델의 두 범위와 본문이 �
       .issue,
   );
 });
+
+test("졸업생 KUPID는 학년 옆 졸업만 인정하고 졸업증명서와 분리합니다", () => {
+  const alumni = {
+    kind: "verify",
+    details: { ...student.details, role: "alumni" },
+  };
+  const text = portal.replace("4학기 재학", "4학년 졸업");
+  const yes = { issue: "", checkNumber: "2016123456" };
+  const check = (t = text, q = alumni) =>
+    verifyPortal(portalRead(t), undefined, undefined, undefined, q);
+  assert.deepEqual(check(), yes);
+  assert.deepEqual(check(text.replace("4학년", "8학기")), yes);
+  assert.ok(check(text, student).issue);
+  assert.ok(
+    check(text, { ...alumni, details: { ...alumni.details, known: false } })
+      .issue,
+  );
+  assert.ok(
+    check(text, { ...alumni, details: { ...alumni.details, proof: undefined } })
+      .issue,
+  );
+  assert.ok(check("고려대학교 졸업증명서 성명 홍길동 경영학과").issue);
+  for (const state of [
+    "재학",
+    "휴학",
+    "수료",
+    "졸업예정",
+    "졸업유예",
+    "졸업일자",
+    "학사학위취득유예",
+    "미졸업",
+    "제적",
+    "",
+  ]) {
+    assert.ok(
+      check(text.replace("졸업", state) + "\n졸업일자 2024-02-25").issue,
+      state,
+    );
+  }
+  for (const [a, b] of [
+    ["4학년 졸업", "졸업"],
+    ["학사과정", "대학원 석사과정"],
+    ["홍길동", "박가상"],
+    ["경영학과(경영)", "전자공학과"],
+    ["2016123456", ""],
+  ])
+    assert.ok(check(text.replace(a, b)).issue);
+  const layout = (state, body = text, patch = {}) =>
+    screen(alumni, [
+      {
+        ...portalRead(body),
+        variants: [portalRead(body), portalRead(body)],
+        portal: {
+          desktop: false,
+          grade: "4학년",
+          name: portalRead("홍길동"),
+          original: portalRead("2016123456"),
+          digits: portalRead("2016123456"),
+          status: portalRead(state),
+          ...patch,
+        },
+      },
+    ]);
+  assert.deepEqual(layout("졸업"), yes);
+  assert.deepEqual(
+    layout("졸업", text, {
+      desktop: true,
+      program: portalRead("학과/전공 경영학과 과정 학사과정"),
+    }),
+    yes,
+  );
+  assert.ok(layout("졸업유예").issue);
+  assert.ok(layout("졸업", text.replace("졸업", "졸업예정")).issue);
+  assert.ok(layout("졸업", text.replace("졸업", "재학")).issue);
+});

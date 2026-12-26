@@ -30,7 +30,7 @@ test("KUPID 학번 불일치, 미판독, 중복 및 정상 승인 분리", async
       "update fare.events set starts=now()+interval '1 day',deadline=now()+interval '5 days',purge=now()+interval '12 days',intake=true,booking=true,sharing=true,cap=200000,venue='v',notice='n',policy='p',contact='test' where id=1; insert into fare.profiles(uid,email_key,role) values ('op','op','admin')",
     );
     await job("switch", { enabled: true });
-    await db.exec(text("supabase/migrations/202612240014_student_match.sql"));
+    await db.exec(text("supabase/migrations/202612240015_alumni_kupid.sql"));
     for (const [i, number, expected] of [
       [1, "other", /입력한 학번과 증빙/],
       [2, undefined, /학번 판독/],
@@ -61,6 +61,55 @@ test("KUPID 학번 불일치, 미판독, 중복 및 정상 승인 분리", async
       assert.equal(row.status, expected ? "REVIEW" : "APPROVED");
       if (expected) assert.match(row.issue, expected);
       if (i === 1) assert.equal(row.matched, false);
+    }
+    for (const [i, proof, submitted, readBack, expect] of [
+      [1, true, "alum1", "alum1", "APPROVED"],
+      [2, true, "alum2", "alum3", "REVIEW"],
+      [3, true, "m3", "m3", "REVIEW"],
+      [4, false, undefined, undefined, "APPROVED"],
+      [5, true, "alum5", undefined, "REVIEW"],
+      [6, true, undefined, undefined, "422"],
+      [7, false, "unwanted", undefined, "422"],
+      [8, true, "alum1", "alum1", "REVIEW"],
+    ]) {
+      const id = "alum" + i,
+        obj = crypto.randomUUID();
+      await call(id, "join", { role: "alumni" });
+      await call(id, "batch", { items: [{ obj, digest: id, size: 60000 }] });
+      const submit = () =>
+        call(id, "verify", {
+          files: [obj],
+          details: {
+            name: "홍길동",
+            department: "경영학과",
+            ...(proof ? { proof: "kupid" } : {}),
+          },
+          member: submitted,
+        });
+      if (expect === "422") {
+        await assert.rejects(submit(), /422/);
+        continue;
+      }
+      await submit();
+      const task = await job("take");
+      if (task.lease)
+        await job("finish", {
+          ...task,
+          matched: true,
+          kupid: proof,
+          check_member: readBack,
+        });
+      const row = await q(
+        "select v.status,v.details->'idMatched' as matched, p.role,p.member,w.issue from fare.verifications v join fare.profiles p on v.owner=p.uid left join fare.scan_work w on w.obj=$2 where v.owner=$1",
+        [id, obj],
+      );
+      assert.equal(row.status, expect, id + " " + row.issue);
+      assert.equal(row.role, "alumni");
+      assert.equal(
+        row.member,
+        expect === "APPROVED" ? (submitted ?? null) : null,
+      );
+      if (i === 2) assert.equal(row.matched, false);
     }
   } finally {
     await db.close();

@@ -73,7 +73,9 @@ async function start() {
       q.duplicate ||
       q.details?.conflict ||
       !q.files?.length ||
-      (q.kind === "verify" && q.details.role !== "alumni" && !q.details.known)
+      (q.kind === "verify" &&
+        (q.details.role !== "alumni" || q.details.proof === "kupid") &&
+        !q.details.known)
     ) {
       props.issues.set(k, "중복 의심 또는 증빙 정보 부족");
       later(50);
@@ -123,7 +125,7 @@ async function start() {
         ref,
         created,
         checkNumber: result.checkNumber,
-        kupidReviewed: q.kind === "verify" && q.details.role === "student",
+        kupidReviewed: q.kind === "verify" && q.details.proof === "kupid",
         approve: true,
         usageChecked: kind === "request",
         reason: "AUTO_OCR_V2",
