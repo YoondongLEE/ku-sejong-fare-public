@@ -734,12 +734,30 @@ test("졸업증명서와 KUPID의 학과·전공 표기를 통일하고 부분 �
       details: { role: "alumni", name: "홍길동", department },
     }).issue;
   };
-  for (const sep of ["·", ".", "ㆍ", "/", "／", ""]) {
+  for (const sep of [
+    "·",
+    ".",
+    "ㆍ",
+    "/",
+    "／",
+    "",
+    "-",
+    " - ",
+    "‐",
+    "‑",
+    "–",
+    "—",
+    "−",
+    "－",
+    "∙",
+    "⋅",
+  ]) {
     const field = "예술" + sep + "문화학부 시각디자인전공";
     const text = portalRead(portal.replace("경영학과(경영)", field));
     for (const department of [
       "예술문화학부",
       "예술·문화학부",
+      "예술-문화학부",
       "시각디자인학과",
       "시각디자인",
     ]) {
@@ -1123,4 +1141,40 @@ test("졸업생 KUPID는 학년 옆 졸업만 인정하고 졸업증명서와 �
   assert.ok(layout("졸업유예").issue);
   assert.ok(layout("졸업", text.replace("졸업", "졸업예정")).issue);
   assert.ok(layout("졸업", text.replace("졸업", "재학")).issue);
+});
+
+test("학과의 가운데점이 저신뢰 하이픈으로 읽혀도 나머지 글자와 학번을 대조합니다", () => {
+  const check = (department, weak = "-") => {
+    const r = portalRead(
+      portal
+        .replace("4학기", "1학년")
+        .replace("경영학과(경영)", "전자 - 기계융합공학과"),
+      weak,
+      0,
+    );
+    const layout = {
+      desktop: false,
+      grade: "1학년",
+      name: portalRead("홍길동"),
+      status: portalRead("재학"),
+      digits: portalRead("2016123456"),
+      original: portalRead("2016123456"),
+    };
+    return screen({ ...student, details: { ...student.details, department } }, [
+      { ...r, variants: [r, r], portal: layout },
+    ]);
+  };
+  for (const sep of ["·", "-", " ", "", "ㆍ", "–"])
+    assert.deepEqual(check("전자" + sep + "기계융합공학과"), {
+      issue: "",
+      checkNumber: "2016123456",
+    });
+  for (const wrong of [
+    "전자기계공학과",
+    "기계융합공학과",
+    "전자·정보융합공학과",
+    "전자X기계융합공학과",
+  ])
+    assert.match(check(wrong).issue, /학과/);
+  assert.match(check("전자·기계융합공학과", "기계융합공학과").issue, /학과/);
 });

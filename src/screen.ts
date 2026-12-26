@@ -287,9 +287,21 @@ function confirmsCertificateCell(scan: Scan, name: string) {
   );
 }
 
-// Normalize only for comparisons. Keep the OCR text intact for scoring.
+// OCR often reads a middle dot as a dash. Ignore separators only between
+// Korean syllables in department fields, never in names, IDs or status.
+const departmentSeparator =
+  /(?<=[가-힣])[·.．ㆍ•・･/／⋅∙\p{Pd}−]+(?=[가-힣])/gu;
 function departmentKey(value: string) {
-  return value.replace(/(?<=[가-힣])[·.．ㆍ•・･/／](?=[가-힣])/gu, "");
+  return value.replace(departmentSeparator, "");
+}
+function departmentScores(value: string, scores: number[]) {
+  for (const match of [...value.matchAll(departmentSeparator)].reverse())
+    scores.splice(match.index!, match[0].length);
+  return scores;
+}
+function departmentScore(value: string, scores: number[]) {
+  const letters = departmentScores(value, scores);
+  return letters.reduce((a, b) => a + b, 0) / letters.length;
 }
 
 // Match complete names for every department. Both "학과" and "과" are
@@ -325,7 +337,7 @@ function departmentPart(value: string, department: string) {
     faculty.endsWith("학과") &&
     typed.endsWith("학과") &&
     !/(전공|과)$/.test(parts[2]) &&
-    parts[2] !== typed
+    departmentKey(parts[2]) !== departmentKey(typed)
   )
     return;
   if (parts && matches(parts[2])) return parts[2];
@@ -668,13 +680,19 @@ function gradeRecord(
     degreeScore = Math.max(degreeScore, score(v, offset, m[2].length));
     const valueStart = m.index! + m[0].indexOf(m[1], 4);
     majors.push({
-      value: m[1],
-      scores: v.scores.slice(valueStart, valueStart + m[1].length),
+      value: departmentKey(m[1]),
+      scores: departmentScores(
+        m[1],
+        v.scores.slice(valueStart, valueStart + m[1].length),
+      ),
     });
     const part = departmentPart(m[1], department);
     if (part) {
       const start = valueStart + m[1].indexOf(part);
-      deptScore = Math.max(deptScore, score(v, start, part.length));
+      deptScore = Math.max(
+        deptScore,
+        departmentScore(part, v.scores.slice(start, start + part.length)),
+      );
     }
   }
   // Require an exact full department in one pass. A single uncertain
@@ -682,10 +700,10 @@ function gradeRecord(
   // else. Never substitute a character or accept a high-confidence conflict.
   const corroborated =
     !p.desktop &&
-    department.length >= 5 &&
+    departmentKey(department).length >= 5 &&
     majors.some(({ value, scores }) => {
       if (
-        value !== department ||
+        value !== departmentKey(department) ||
         scores.reduce((a, b) => a + b, 0) / scores.length < 80
       )
         return false;
@@ -822,7 +840,15 @@ function academicRecord(
     const score = (index: number, length: number) =>
       scores.slice(index, index + length).reduce((a, b) => a + b, 0) / length;
     function mark(key: keyof typeof fields, index: number, length: number) {
-      fields[key] = Math.max(fields[key], score(index, length));
+      fields[key] = Math.max(
+        fields[key],
+        key === "학과"
+          ? departmentScore(
+              s.slice(index, index + length),
+              scores.slice(index, index + length),
+            )
+          : score(index, length),
+      );
     }
     const basic = s.indexOf("기본정보");
     if (basic < 0) continue;
@@ -997,7 +1023,10 @@ function certificate(d: any, scan: Scan, legacy = false): Verdict {
       return issue("증명서 원본 확인 필요");
     function record(field: keyof typeof fields, index: number, length: number) {
       const values = scores.slice(index, index + length);
-      const score = values.reduce((a, b) => a + b, 0) / length;
+      const score =
+        field === "학과"
+          ? departmentScore(s.slice(index, index + length), values)
+          : values.reduce((a, b) => a + b, 0) / length;
       fields[field] = Math.max(fields[field], score);
     }
     function literal(field: keyof typeof fields, value: string) {
