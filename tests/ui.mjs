@@ -44,6 +44,14 @@ try {
     await p.screenshot({ path: "/tmp/ku" + width + ".png" });
     const lists = p.locator(".ledger + .home-lists");
     const waiting = lists.getByRole("region", { name: "매칭 대기" });
+    const rides = lists.getByRole("region", { name: "카풀 모집" });
+    assert.equal(await rides.locator("article").count(), 2);
+    assert.match(await rides.innerText(), /서울역 15번 출구/);
+    assert.equal(await rides.locator('a[href*="open.kakao.com"]').count(), 0);
+    assert.equal(
+      await rides.locator('a[href="/login?next=carpool"]').count(),
+      2,
+    );
     const completed = lists.getByRole("region", { name: "지원 완료" });
     assert.equal(await waiting.getByRole("listitem").count(), 5);
     assert.equal(await completed.getByRole("listitem").count(), 0);
@@ -72,8 +80,15 @@ try {
     );
     const first = await waiting.boundingBox(),
       second = await completed.boundingBox();
+    const middle = await rides.boundingBox();
     assert(
-      width < 780 ? first.y + first.height <= second.y : first.y === second.y,
+      width <= 1060
+        ? first.y + first.height <= middle.y &&
+            middle.y + middle.height <= second.y
+        : first.x < middle.x &&
+            middle.x < second.x &&
+            first.y === middle.y &&
+            middle.y === second.y,
     );
     await lists.screenshot({ path: "/tmp/ku-lists-" + width + ".png" });
     await waiting.getByRole("button", { name: "매칭 대기 더 보기" }).click();
@@ -100,11 +115,16 @@ try {
     p.on("dialog", (d) => d.accept());
     await p.goto(url);
     await p.locator('nav a[href="/carpool"]').click();
-    await p.getByText("로그인이 필요합니다.").waitFor();
-    assert.equal(await p.locator("article").count(), 0);
-    await p
-      .getByRole("button", { name: "데모 역할 선택", exact: true })
-      .click();
+    await p.getByText("서울역", { exact: true }).waitFor();
+    assert.equal(await p.locator("article").count(), 2);
+    assert.equal(
+      await p.locator('article a[href*="open.kakao.com"]').count(),
+      0,
+    );
+    assert.equal(await p.getByRole("button", { name: "글쓰기" }).count(), 0);
+    await p.getByRole("link", { name: "로그인 후 오픈채팅" }).first().click();
+    await p.waitForURL("**/login?next=carpool");
+    await p.locator(".switch").click();
     await p.getByRole("button", { name: role, exact: true }).click();
     await p.getByText("서울역", { exact: true }).waitFor();
     assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth));
@@ -368,7 +388,15 @@ try {
   });
   await home.goto(url);
   await home.getByText("사전등록 중", { exact: true }).waitFor();
-  assert.equal(await home.locator(".home-lists").count(), 0);
+  assert.equal(
+    await home.locator(".home-lists .waiting, .home-lists .completed").count(),
+    0,
+  );
+  const carpool = home.getByRole("region", { name: "카풀 모집" });
+  await carpool
+    .locator('a[href="https://open.kakao.com/o/demoDriver"]')
+    .click();
+  await carpool.getByText(/예시 글입니다/).waitFor();
   await home.unroute("**/api");
   await home.evaluate(() =>
     document.dispatchEvent(new Event("visibilitychange")),

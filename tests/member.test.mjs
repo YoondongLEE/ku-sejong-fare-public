@@ -245,6 +245,9 @@ test("KUPID 학번 불일치, 미판독, 중복 및 정상 승인 분리", async
     const board = text("supabase/migrations/202612240021_carpool.sql");
     await db.exec(board);
     await db.exec(board);
+    const feed = text("supabase/migrations/202612240022_public_carpools.sql");
+    await db.exec(feed);
+    await db.exec(feed);
     await call("fresh", "join", { role: "alumni" });
     for (const who of ["fresh", "alum1", "alum3", "alum5"]) {
       assert.equal((await call(who, "me")).verification, "NOT_REQUIRED");

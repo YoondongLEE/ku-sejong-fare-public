@@ -23,7 +23,9 @@ export const setup =
   "\n" +
   readFileSync("supabase/migrations/202612240020_email_sponsors.sql", "utf8") +
   "\n" +
-  readFileSync("supabase/migrations/202612240021_carpool.sql", "utf8");
+  readFileSync("supabase/migrations/202612240021_carpool.sql", "utf8") +
+  "\n" +
+  readFileSync("supabase/migrations/202612240022_public_carpools.sql", "utf8");
 export async function local() {
   const db = new PGlite();
   await db.exec(setup);

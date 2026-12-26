@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import Carpool from "./Carpool.vue";
+import { actor } from "./api";
 import PostNotes, { type Post } from "./PostNotes.vue";
 import RequestReport from "./RequestReport.vue";
 import { reactive } from "vue";
@@ -33,7 +35,7 @@ const groups = [
   },
 ] as const;
 defineProps<{
-  lists: Record<(typeof groups)[number]["key"], Entry[]>;
+  lists?: Record<(typeof groups)[number]["key"], Entry[]>;
   canSponsor: boolean;
   member: any;
 }>();
@@ -43,86 +45,108 @@ const visible = reactive({ waiting: size, completed: 0 });
 </script>
 
 <template>
-  <div class="home-lists">
-    <div
-      v-for="{ key, title, icon, empty } in groups"
-      :key="key"
-      role="region"
-      :aria-labelledby="'list-' + key"
-      :class="key"
-    >
-      <div class="between">
-        <h3 :id="'list-' + key">
-          <component :is="icon" :size="19" />{{ title }}
-          <span class="list-count"
-            >{{ lists[key].length.toLocaleString("ko-KR") }}건</span
+  <div
+    class="home-lists"
+    :class="{
+      early: !lists,
+      triple: lists && !member.ended && member.publicCarpools,
+    }"
+  >
+    <template v-for="{ key, title, icon, empty } in groups" :key="key">
+      <Carpool
+        v-if="key === 'completed' && !member.ended && member.publicCarpools"
+        :key="actor + (member.role || '')"
+        role="region"
+        aria-labelledby="list-carpool"
+        compact
+        :guest="!member.role || actor === 'guest'"
+        :public-posts="member.publicCarpools"
+        :admin="member.role === 'admin'"
+        :ended="member.ended"
+        :deadline="member.deadline"
+      />
+      <div
+        v-if="lists"
+        role="region"
+        :aria-labelledby="'list-' + key"
+        :class="key"
+      >
+        <div class="between">
+          <h3 :id="'list-' + key">
+            <component :is="icon" :size="19" />{{ title }}
+            <span class="list-count"
+              >{{ lists[key].length.toLocaleString("ko-KR") }}건</span
+            >
+          </h3>
+          <button
+            v-if="key === 'waiting' && canSponsor && lists[key].length"
+            class="sponsor"
+            @click="$emit('sponsor')"
           >
-        </h3>
-        <button
-          v-if="key === 'waiting' && canSponsor && lists[key].length"
-          class="sponsor"
-          @click="$emit('sponsor')"
-        >
-          후원하기 <ArrowRight :size="16" />
-        </button>
-        <button
-          v-if="key === 'completed'"
-          class="toggle-completed"
-          :aria-expanded="visible.completed > 0"
-          :aria-label="
-            visible.completed ? '지원 완료 접기' : '지원 완료 펼치기'
-          "
-          @click="visible.completed = visible.completed ? 0 : size"
-        >
-          {{ visible.completed ? "접기" : "펼치기" }}
-          <ChevronUp v-if="visible.completed" :size="16" />
-          <ChevronDown v-else :size="16" />
-        </button>
+            후원하기 <ArrowRight :size="16" />
+          </button>
+          <button
+            v-if="key === 'completed'"
+            class="toggle-completed"
+            :aria-expanded="visible.completed > 0"
+            :aria-label="
+              visible.completed ? '지원 완료 접기' : '지원 완료 펼치기'
+            "
+            @click="visible.completed = visible.completed ? 0 : size"
+          >
+            {{ visible.completed ? "접기" : "펼치기" }}
+            <ChevronUp v-if="visible.completed" :size="16" />
+            <ChevronDown v-else :size="16" />
+          </button>
+        </div>
+        <template v-if="visible[key]">
+          <p v-if="!lists[key].length">{{ empty }}</p>
+          <ul v-else>
+            <li v-for="row in lists[key].slice(0, visible[key])" :key="row.id">
+              <span class="number">#{{ String(row.id).padStart(3, "0") }}</span>
+              <span>{{ row.direction }}</span>
+              <span class="methods">{{ row.methods }}</span>
+              <b>{{ row.amount.toLocaleString("ko-KR") }}원</b>
+              <PostNotes
+                :student="row.studentPost"
+                :sponsor="row.sponsorPost"
+              />
+              <RequestReport
+                v-if="
+                  member.role !== 'admin' &&
+                  !(
+                    member.role === 'student' &&
+                    member.rows?.some((r: any) => r.id === row.id)
+                  )
+                "
+                :id="row.id"
+                :completed="key === 'completed'"
+                :eligible="
+                  member.role === 'alumni' || member.verification === 'APPROVED'
+                "
+                @report="$emit('send', 'report', $event)"
+              />
+            </li>
+          </ul>
+          <button
+            v-if="visible[key] < lists[key].length"
+            class="more"
+            :aria-label="title + ' 더 보기'"
+            @click="visible[key] += size"
+          >
+            더 보기 <ChevronDown :size="16" />
+          </button>
+          <button
+            v-else-if="key === 'waiting' && visible[key] > size"
+            class="more"
+            :aria-label="title + ' 접기'"
+            @click="visible[key] = size"
+          >
+            접기 <ChevronUp :size="16" />
+          </button>
+        </template>
       </div>
-      <template v-if="visible[key]">
-        <p v-if="!lists[key].length">{{ empty }}</p>
-        <ul v-else>
-          <li v-for="row in lists[key].slice(0, visible[key])" :key="row.id">
-            <span class="number">#{{ String(row.id).padStart(3, "0") }}</span>
-            <span>{{ row.direction }}</span>
-            <span class="methods">{{ row.methods }}</span>
-            <b>{{ row.amount.toLocaleString("ko-KR") }}원</b>
-            <PostNotes :student="row.studentPost" :sponsor="row.sponsorPost" />
-            <RequestReport
-              v-if="
-                member.role !== 'admin' &&
-                !(
-                  member.role === 'student' &&
-                  member.rows?.some((r: any) => r.id === row.id)
-                )
-              "
-              :id="row.id"
-              :completed="key === 'completed'"
-              :eligible="
-                member.role === 'alumni' || member.verification === 'APPROVED'
-              "
-              @report="$emit('send', 'report', $event)"
-            />
-          </li>
-        </ul>
-        <button
-          v-if="visible[key] < lists[key].length"
-          class="more"
-          :aria-label="title + ' 더 보기'"
-          @click="visible[key] += size"
-        >
-          더 보기 <ChevronDown :size="16" />
-        </button>
-        <button
-          v-else-if="key === 'waiting' && visible[key] > size"
-          class="more"
-          :aria-label="title + ' 접기'"
-          @click="visible[key] = size"
-        >
-          접기 <ChevronUp :size="16" />
-        </button>
-      </template>
-    </div>
+    </template>
   </div>
 </template>
 
@@ -206,6 +230,19 @@ button {
 p {
   text-align: center;
   padding: 26px 0;
+}
+.home-lists.early {
+  grid-template-columns: minmax(0, 1fr);
+}
+.home-lists.triple {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3%;
+}
+@media (max-width: 1060px) {
+  .home-lists.triple {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
 }
 @media (max-width: 780px) {
   .home-lists {

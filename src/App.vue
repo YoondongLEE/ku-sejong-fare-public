@@ -151,7 +151,7 @@ const page = computed(() => {
     ["guide", "help", "privacy", "login", "signup", "verify-email"].includes(v)
   )
     return v;
-  if (actor.value === "guest") return "guest";
+  if (actor.value === "guest") return v === "carpool" ? v : "guest";
   if (!verified()) return "verify-email";
   if (v === "admin") return m.value.role === "admin" ? "admin" : "factor";
   if (!m.value.role) return "enroll";
@@ -277,7 +277,7 @@ async function refreshPage() {
   refreshState.value = "loading";
   // Keep feedback visible even on a cache hit without delaying the data.
   const [ok] = await Promise.all([
-    board.value ? board.value.refresh() : run(sync),
+    board.value && actor.value !== "guest" ? board.value.refresh() : run(sync),
     new Promise((resolve) => window.setTimeout(resolve, 450)),
   ]);
   if (id !== refreshId) return;
@@ -336,8 +336,7 @@ async function choose(id: string) {
     if (demo) switchUser(id);
     else await account("logout", "", "");
     const dest =
-      (destination.value === "/carpool" || view.value === "carpool") &&
-      id !== "guest"
+      (destination.value === "/carpool" || toBoard.value) && id !== "guest"
         ? "/carpool"
         : id === "op"
           ? "/admin"
@@ -451,21 +450,24 @@ onMounted(async () => {
     else if (
       !document.hidden &&
       !busy.value &&
-      [
-        "my",
-        "sponsorships",
-        "verify",
-        "fare",
-        "attendance",
-        "request",
-        "admin",
-      ].includes(view.value)
+      ((view.value === "carpool" && actor.value === "guest") ||
+        [
+          "my",
+          "sponsorships",
+          "verify",
+          "fare",
+          "attendance",
+          "request",
+          "admin",
+        ].includes(view.value))
     )
       sync().catch(fail);
   }, 60000);
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) opened.value = null;
     else if (!view.value) refreshHome().catch(fail);
+    else if (view.value === "carpool" && actor.value === "guest" && !busy.value)
+      sync().catch(fail);
     else if (view.value === "verify-email" && !demo && actor.value !== "guest")
       auth("refresh");
   });
@@ -558,6 +560,8 @@ onMounted(async () => {
         v-else-if="page === 'carpool'"
         ref="board"
         :key="actor"
+        :guest="actor === 'guest'"
+        :public-posts="m.publicCarpools"
         :admin="m.role === 'admin'"
         :ended="m.ended"
         :deadline="m.deadline"
@@ -578,10 +582,6 @@ onMounted(async () => {
         </h2>
         <p v-if="view === 'admin'">
           관리자 계정으로 로그인한 뒤 추가 인증을 진행합니다.
-        </p>
-        <p v-else-if="view === 'carpool'">
-          재학생과 졸업생 모두 로그인하면 카풀을 모집하거나 오픈채팅에 참여할 수
-          있습니다.
         </p>
         <p v-else>
           교통비를 신청하려면 ‘재학생’을, 후원하려면 ‘졸업생’을 선택합니다.

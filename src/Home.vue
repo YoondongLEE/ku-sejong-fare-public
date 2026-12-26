@@ -137,7 +137,7 @@ const event = computed(() => {
     </dl>
   </div>
   <HomeLists
-    v-if="m.publicLists"
+    v-if="m.publicLists || (!m.ended && m.publicCarpools)"
     :lists="m.publicLists"
     :member="m"
     @send="(...args: any[]) => emit('send', ...args)"

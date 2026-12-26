@@ -63,7 +63,7 @@ test("RLS, RPC 차단, 미승인·가짜 관리자 차단", async () => {
   await assert.rejects(call("s1", "pause", { intake: false }, true));
   await assert.rejects(call("d1", "file", { obj: uuid() }));
 });
-test("카풀은 학적 인증과 무관한 회원 전용이며 글쓴이만 마감하고 운영자는 삭제 가능", async () => {
+test("카풀 목록은 공개, 링크는 회원 전용이며 글쓴이만 마감하고 운영자는 삭제 가능", async () => {
   const departure = new Date(Date.now() + (9 + 2) * 3600000)
     .toISOString()
     .slice(0, 16);
@@ -88,6 +88,8 @@ test("카풀은 학적 인증과 무관한 회원 전용이며 글쓴이만 마�
     { departure: "2026-02-30T12:15" },
     { seats: 0 },
     { note: "010-0000-0000" },
+    { note: "open.Kakao.com/o/KuRide" },
+    { origin: "open.kakao.com/o/test" },
     { origin: post.destination },
   ])
     await assert.rejects(
@@ -102,22 +104,40 @@ test("카풀은 학적 인증과 무관한 회원 전용이며 글쓴이만 마�
   assert.equal(other.owner, undefined);
   assert.equal((await list("s2"))[0].mine, true);
   const id = other.id;
+  const publicPosts = async () => (await summary()).publicCarpools;
+  const { mine, closed, chat, ...safe } = other;
+  assert.deepEqual(await publicPosts(), [safe]);
+  await db.query("begin");
+  try {
+    await db.query("update fare.events set starts=now()+interval '1 day'");
+    assert.equal((await summary()).publicLists, undefined);
+    assert.deepEqual(await publicPosts(), [safe]);
+    await db.query("update fare.carpools set public_note=false");
+    assert.deepEqual(await publicPosts(), [{ ...safe, note: "" }]);
+    assert.equal((await list("d3"))[0].note, post.note);
+  } finally {
+    await db.query("rollback");
+  }
   await assert.rejects(call("d3", "carpoolDelete", { id }), /409/);
   await assert.rejects(call("d3", "carpoolClose", { id, closed: true }), /409/);
   await call("s2", "carpoolClose", { id, closed: true });
   assert.deepEqual(await list("d3"), []);
+  assert.deepEqual(await publicPosts(), []);
   assert.equal((await list("s2"))[0].chat, null);
   await call("s2", "carpoolClose", { id, closed: false });
   assert.equal((await list("d1"))[0].chat, post.chat);
+  assert.deepEqual(await publicPosts(), [safe]);
   await call("s2", "carpoolDelete", { id });
   await call("d3", "carpoolCreate", { ...post, kind: "rider" });
   await call("op", "carpoolDelete", { id: (await list("s1"))[0].id });
   assert.deepEqual(await list("s1"), []);
+  assert.deepEqual(await publicPosts(), []);
   await call("d1", "carpoolCreate", post);
   await db.query(
     "update fare.carpools set departure=now()-interval '1 minute'",
   );
   assert.deepEqual(await list("s1"), []);
+  assert.deepEqual(await publicPosts(), []);
   await call(null, "clean");
   assert.equal(
     (await db.query("select count(*)::int as n from fare.carpools")).rows[0].n,

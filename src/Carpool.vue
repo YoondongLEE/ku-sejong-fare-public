@@ -3,6 +3,8 @@ import { computed, onMounted, onUnmounted, ref } from "vue";
 import {
   ArrowRight,
   CarFront,
+  ChevronDown,
+  ChevronUp,
   MessageCircle,
   Plus,
   Users,
@@ -13,18 +15,21 @@ import { displayTime } from "./deadlines";
 
 interface Ride {
   id: number;
-  mine: boolean;
-  closed: boolean;
+  mine?: boolean;
+  closed?: boolean;
   kind: "driver" | "rider";
   origin: string;
   destination: string;
   departure: string;
   seats: number;
   note: string;
-  chat: string | null;
+  chat?: string | null;
 }
 const props = defineProps<{
   admin: boolean;
+  guest: boolean;
+  compact?: boolean;
+  publicPosts?: Ride[];
   ended: boolean;
   deadline?: string | null;
 }>();
@@ -41,14 +46,19 @@ const rides = ref<Ride[]>([]);
 const mine = ref(false);
 const writing = ref(false);
 const busy = ref(false);
-const loaded = ref(false);
+const loaded = computed(() =>
+  props.guest ? !!props.publicPosts : fetched.value,
+);
+const fetched = ref(false);
+const size = 5;
+const limit = ref(size);
 const error = ref("");
 const notice = ref("");
 const visible = computed(() =>
-  rides.value.filter(
+  (props.guest ? (props.publicPosts ?? []) : rides.value).filter(
     (r) =>
       Date.parse(r.departure) > now.value &&
-      (mine.value ? r.mine : props.admin || !r.closed),
+      (mine.value ? r.mine : (!props.compact && props.admin) || !r.closed),
   ),
 );
 const empty = () => ({
@@ -67,7 +77,7 @@ function toggleForm() {
   now.value = Date.now();
 }
 async function update(op?: string, body?: Record<string, unknown>) {
-  if (busy.value) return false;
+  if (busy.value || props.guest) return false;
   busy.value = true;
   error.value = "";
   let saved = false;
@@ -91,7 +101,7 @@ async function update(op?: string, body?: Record<string, unknown>) {
       }
     }
     rides.value = (await api("carpools")).posts;
-    loaded.value = true;
+    fetched.value = true;
     now.value = Date.now();
     return true;
   } catch (e) {
@@ -122,7 +132,7 @@ function create() {
       "카카오톡 오픈채팅 초대 링크를 확인해 주세요. 예시 https://open.kakao.com/o/Abcd1234";
   else if (
     [d.origin, d.destination, d.note].some((s) =>
-      /[0-9]([ .-]*[0-9]){6}|@|:\/\/|www\./i.test(s),
+      /[0-9]([ .-]*[0-9]){6}|@|:\/\/|www\.|kakao\.com/i.test(s),
     )
   )
     error.value = "장소와 메모에는 전화번호, 이메일, 링크를 적지 마세요.";
@@ -152,10 +162,11 @@ defineExpose({ refresh, busy });
 let timer: number;
 function resume() {
   now.value = Date.now();
-  if (!document.hidden && !writing.value && !ended.value) void refresh();
+  if (!props.guest && !document.hidden && !writing.value && !ended.value)
+    void refresh();
 }
 onMounted(() => {
-  void refresh();
+  if (!props.guest && !ended.value) void refresh();
   timer = window.setInterval(resume, 60000);
   document.addEventListener("visibilitychange", resume);
 });
@@ -166,16 +177,23 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="stack board">
+  <div class="board" :class="compact ? 'compact' : 'stack'">
+    <div v-if="compact" class="between feed-heading">
+      <h3 id="list-carpool">
+        <CarFront :size="19" />카풀 모집
+        <span v-if="loaded" class="list-count">{{ visible.length }}건</span>
+      </h3>
+      <RouterLink to="/carpool">게시판 <ArrowRight :size="16" /></RouterLink>
+    </div>
     <p v-if="ended" class="note">카풀 모집이 종료되었습니다.</p>
     <template v-else>
-      <div class="lead">
+      <div v-if="!compact" class="lead">
         <p>
           재학생과 졸업생이 함께 이용합니다.<br />만날 장소와 탑승 여부는
           오픈채팅에서 정해 주세요.
         </p>
         <button
-          v-if="!admin"
+          v-if="!admin && !guest"
           :class="{ primary: !writing }"
           :disabled="busy"
           :aria-expanded="writing"
@@ -185,8 +203,11 @@ onUnmounted(() => {
             writing ? "닫기" : "글쓰기"
           }}
         </button>
+        <RouterLink v-if="guest" class="btn primary" to="/login?next=carpool"
+          >로그인하고 글쓰기</RouterLink
+        >
       </div>
-      <form v-if="writing" @submit.prevent="create">
+      <form v-if="writing && !guest" @submit.prevent="create">
         <section>
           <h2>카풀 모집 글쓰기</h2>
           <div class="pair">
@@ -247,8 +268,9 @@ onUnmounted(() => {
               placeholder="https://open.kakao.com/o/…"
           /></label>
           <p>
-            글과 링크는 가입한 회원에게 공개됩니다. 전화번호와 상세 주소는 적지
-            마세요. 모집을 마감하면 다른 회원에게 보이지 않습니다.
+            출발지, 도착지, 출발 시각, 인원과 한마디는 누구나 볼 수 있습니다.
+            오픈채팅 링크는 로그인한 회원에게만 공개됩니다. 전화번호나 상세
+            주소는 적지 마세요.
           </p>
           <button class="primary" :disabled="busy">모집 글 올리기</button>
         </section>
@@ -256,13 +278,13 @@ onUnmounted(() => {
       <p v-if="error" role="alert" class="note">{{ error }}</p>
       <p v-if="notice" role="status" class="note">{{ notice }}</p>
       <template v-if="!writing">
-        <div class="between bar">
+        <div v-if="!compact" class="between bar">
           <h2>
             {{ admin ? "전체 글" : mine ? "내 글" : "모집 중" }}
             <span v-if="loaded">{{ visible.length }}건</span>
           </h2>
           <button
-            v-if="!admin"
+            v-if="!admin && !guest"
             class="plain"
             @click="
               mine = !mine;
@@ -275,7 +297,10 @@ onUnmounted(() => {
         <p v-if="!loaded && !error" role="status">
           모집 글을 불러오는 중입니다.
         </p>
-        <section v-if="loaded && !visible.length" class="empty">
+        <p v-if="compact && loaded && !visible.length" class="no-rides">
+          아직 모집 중인 카풀이 없습니다.
+        </p>
+        <section v-if="!compact && loaded && !visible.length" class="empty">
           <CarFront :size="32" :stroke-width="1.5" />
           <p>
             {{
@@ -285,7 +310,10 @@ onUnmounted(() => {
             }}
           </p>
         </section>
-        <article v-for="r in visible" :key="r.id">
+        <article
+          v-for="r in compact ? visible.slice(0, limit) : visible"
+          :key="r.id"
+        >
           <div class="between meta">
             <strong
               ><component
@@ -313,7 +341,7 @@ onUnmounted(() => {
           <p v-if="r.note">{{ r.note }}</p>
           <div class="tools">
             <button
-              v-if="r.mine"
+              v-if="!compact && !guest && r.mine"
               :disabled="busy"
               class="plain"
               @click="update('carpoolClose', { id: r.id, closed: !r.closed })"
@@ -321,15 +349,18 @@ onUnmounted(() => {
               {{ r.closed ? "다시 모집" : "모집 마감" }}
             </button>
             <button
-              v-if="r.mine || admin"
+              v-if="!compact && !guest && (r.mine || admin)"
               :disabled="busy"
               class="plain"
               @click="remove(r)"
             >
               삭제
             </button>
+            <RouterLink v-if="guest" class="btn" to="/login?next=carpool">
+              <MessageCircle :size="17" />로그인 후 오픈채팅
+            </RouterLink>
             <a
-              v-if="!r.closed && r.chat && links.test(r.chat)"
+              v-else-if="!r.closed && r.chat && links.test(r.chat)"
               class="btn primary"
               :href="r.chat"
               target="_blank"
@@ -340,10 +371,23 @@ onUnmounted(() => {
             </a>
           </div>
         </article>
-        <small
-          >출발 시간이 지나면 글이 내려갑니다. 카풀은 교통비 신청과 별개로
-          참여자끼리 운영합니다.</small
+        <button
+          v-if="compact && limit < visible.length"
+          class="plain more"
+          aria-label="카풀 모집 더 보기"
+          @click="limit += size"
         >
+          더 보기 <ChevronDown :size="16" />
+        </button>
+        <button
+          v-else-if="compact && limit > size"
+          class="plain more"
+          aria-label="카풀 모집 접기"
+          @click="limit = size"
+        >
+          접기 <ChevronUp :size="16" />
+        </button>
+        <small v-if="!compact">출발 시간이 지나면 글이 내려갑니다.</small>
       </template>
     </template>
   </div>
@@ -438,15 +482,15 @@ article p {
   padding: 9px 14px;
 }
 @media (min-width: 620px) {
-  article:not(:has(.plain)) {
+  .stack article:not(:has(.plain)) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     column-gap: 20px;
   }
-  article:not(:has(.plain)) .meta {
+  .stack article:not(:has(.plain)) .meta {
     grid-column: 1 / -1;
   }
-  article:not(:has(.plain)) .tools {
+  .stack article:not(:has(.plain)) .tools {
     grid-column: 2;
     grid-row: 2 / 5;
     align-self: end;
@@ -461,6 +505,7 @@ article p {
   .lead {
     flex-wrap: wrap;
   }
+  .lead .btn,
   .lead button {
     width: 100%;
   }
@@ -477,5 +522,71 @@ article p {
     font-size: 14px;
     padding: 9px 11px;
   }
+}
+.lead .btn {
+  flex-shrink: 0;
+}
+.feed-heading {
+  min-height: 44px;
+  border-bottom: 1px solid var(--line);
+}
+.feed-heading h3,
+.feed-heading a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 18px;
+}
+.feed-heading a {
+  min-height: 44px;
+  gap: 5px;
+  color: var(--ku);
+  font-size: 14px;
+  font-weight: 650;
+}
+.list-count {
+  padding: 1px 8px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.no-rides {
+  text-align: center;
+  padding: 26px 0;
+}
+.compact article {
+  padding: 14px 0 8px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+}
+.compact article h3 {
+  font-size: 18px;
+  margin: 7px 0 2px;
+}
+.compact article p,
+.compact time {
+  font-size: 14px;
+}
+.compact article p {
+  margin-top: 5px;
+}
+.compact .tools {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.compact .tools a {
+  font-size: 14px;
+  color: var(--ku);
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+.more {
+  width: 100%;
 }
 </style>
