@@ -1,0 +1,290 @@
+/* 좁은 화면에서 메뉴 높이와 안전 영역을 확보한다. */
+@media (max-width: 1060px) {
+  .cover {
+    grid-template-columns: 1.04fr 1fr;
+  }
+  .schedule {
+    font-size: 15px;
+    padding: 14px 0;
+    margin-top: 17px;
+    gap: 7px;
+  }
+  .schedule div {
+    grid-template-columns: 76px 1fr;
+  }
+  .invitation h1 {
+    margin: 12px 0 8px;
+  }
+  .actions button {
+    padding: 13px;
+  }
+  .actions b {
+    font-size: 16px;
+  }
+  nav .wrap {
+    gap: 22px;
+  }
+  .invitation {
+    padding-bottom: 0;
+  }
+}
+@media (max-width: 900px) {
+  html {
+    --nav-row: 65px;
+    --nav-inset: max(
+      env(safe-area-inset-bottom, 0px),
+      env(safe-area-max-inset-bottom, 0px),
+      var(--nav-floor, 0px)
+    );
+    --nav-height: calc(var(--nav-row) + 1px + var(--nav-inset));
+    --nav-space: var(--nav-height);
+    scroll-padding-bottom: var(--nav-space);
+  }
+  .wrap {
+    width: min(100% - 40px, 620px);
+  }
+  header > .wrap {
+    height: 64px;
+    gap: 4px;
+  }
+  .brand {
+    font-size: 20px;
+    gap: 9px;
+  }
+  .brand img {
+    height: 40px;
+  }
+  header {
+    border-top-width: 3px;
+  }
+  .switch {
+    font-size: 14px;
+    padding: 4px;
+  }
+  nav {
+    position: fixed;
+    inset: auto 0 0;
+    transform: none;
+    padding-bottom: var(--nav-inset);
+    background: var(--paper);
+    border-top: 1px solid var(--line);
+    z-index: 20;
+    touch-action: manipulation;
+  }
+  /* Anchor the row to the small viewport. The background alone extends to
+     the bottom when browser controls collapse. Keep native page scrolling. */
+  @supports (height: 100svh) {
+    html {
+      --nav-space: calc(var(--nav-height) + 100lvh - 100svh);
+    }
+    nav {
+      top: calc(100svh - var(--nav-height));
+    }
+  }
+  nav .wrap {
+    gap: 0;
+    justify-content: space-around;
+    height: var(--nav-row);
+    margin: 0 auto;
+    max-width: 620px;
+  }
+  nav a {
+    height: var(--nav-row);
+    flex: 1;
+    align-items: center;
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    border: 0;
+    font-size: 12px;
+    color: var(--ink);
+  }
+  nav svg {
+    display: block;
+    width: 21px;
+    height: 21px;
+    stroke-width: 1.7;
+  }
+  nav.aligned-menu .wrap {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    width: 100%;
+  }
+  nav.aligned-menu a {
+    padding-inline: 0;
+    font-size: clamp(10.5px, 3.25vw, 12px);
+    letter-spacing: -0.04em;
+  }
+  main {
+    padding-block: 22px calc(22px + var(--nav-space));
+  }
+  /* Leave scrolling and pull-to-refresh to the browser. */
+  html.ios-chrome {
+    --nav-max: env(safe-area-max-inset-bottom, 0px);
+  }
+  html.ios-chrome:has(dialog[open], .overlay) {
+    overflow-y: hidden;
+  }
+  .front {
+    padding-top: 22px;
+  }
+  .cover {
+    display: block;
+  }
+  .invitation {
+    padding-top: 26px;
+  }
+  .invitation h1 {
+    font-size: clamp(22px, 5.68vw, 34px);
+    margin: 10px 0 7px;
+    letter-spacing: -0.07em;
+  }
+  .invitation h1 br {
+    display: none;
+  }
+  .invitation em {
+    margin-left: 0.2em;
+  }
+  .schedule {
+    font-size: 15px;
+    gap: 6px;
+    margin-top: 16px;
+  }
+  .schedule div {
+    grid-template-columns: 74px 1fr;
+  }
+  .ledger {
+    display: block;
+    margin-top: 32px;
+    padding: 18px 0 22px;
+  }
+  .ledger-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 20px;
+  }
+  .ledger-title h2,
+  .heading h1 {
+    font-size: 20px;
+  }
+  .stats div:first-child {
+    border: 0;
+  }
+  .stats dt,
+  .ledger-title small {
+    font-size: 13px;
+  }
+  .stats dd {
+    font-size: clamp(20px, 5.1vw, 28px);
+  }
+  .stats small {
+    font-size: 14px;
+  }
+  summary {
+    min-height: 55px;
+    font-size: 15px;
+  }
+  footer {
+    margin-top: 20px;
+  }
+  section {
+    padding: 19px;
+    gap: 14px;
+  }
+  section p {
+    font-size: 15px;
+  }
+  h2 {
+    font-size: 19px;
+  }
+  .pair {
+    gap: 9px;
+  }
+}
+@media (max-width: 480px) {
+  section p,
+  section small,
+  .help-lines p {
+    text-wrap: balance;
+  }
+  section p {
+    line-height: 1.65;
+  }
+  footer a {
+    padding-inline: 3px;
+  }
+  .stats {
+    grid-template-columns: 1fr 1fr;
+    row-gap: 18px;
+  }
+  .stats div:first-child {
+    grid-column: 1/-1;
+  }
+  .stats div:nth-child(2) {
+    border: 0;
+  }
+  .wrap {
+    width: calc(100% - 36px);
+  }
+  nav .wrap {
+    width: 100%;
+  }
+  .front {
+    padding-top: 17px;
+  }
+  .status {
+    font-size: 12px;
+  }
+  .invitation {
+    padding-top: 20px;
+  }
+  .intro {
+    font-size: 14px;
+    letter-spacing: -0.04em;
+  }
+  .actions {
+    gap: 9px;
+  }
+  .actions button {
+    padding: 12px 13px;
+  }
+  .actions b {
+    font-size: clamp(15px, 4.1vw, 18px);
+  }
+  .actions svg {
+    width: 17px;
+  }
+  .actions span {
+    font-size: 12px;
+  }
+  .brand {
+    font-size: 18px;
+  }
+  .schedule {
+    font-size: 14px;
+  }
+  .heading {
+    margin-bottom: 15px;
+  }
+}
+@media (max-width: 370px) {
+  .brand {
+    font-size: 16px;
+  }
+  .actions button {
+    padding: 10px;
+  }
+  .actions svg {
+    width: 15px;
+  }
+  .invitation h1 {
+    font-size: 6vw;
+  }
+  .switch i {
+    display: none;
+  }
+  section {
+    padding: 15px;
+  }
+}

@@ -1,0 +1,59 @@
+name: Regression checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: regression-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: ${{ matrix.suite }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [core, postgres, browser]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci
+
+      - uses: actions/setup-python@v6
+        if: matrix.suite == 'core'
+        with:
+          python-version: "3.12"
+      - name: Check policies, DB documentation, Edge and OCR
+        if: matrix.suite == 'core'
+        run: |
+          python3 -m pip install Pillow==13.0.0
+          npm run verify:core
+
+      - name: Check concurrent operations in isolated PostgreSQL clusters
+        if: matrix.suite == 'postgres'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-16
+          export PATH="/usr/lib/postgresql/16/bin:$PATH"
+          npm run test:pg
+
+      - name: Check the closing build and local demo in Chromium
+        if: matrix.suite == 'browser'
+        env:
+          TEST_BROWSER: chromium
+          TZ: Asia/Seoul
+        run: |
+          npx --no-install playwright install --with-deps chromium
+          sudo apt-get install -y fonts-noto-cjk
+          npm run verify:ui

@@ -3,11 +3,11 @@ import json
 import time
 import unittest
 from unittest.mock import Mock, patch
-from worker import service
+from services.worker import service
 
 
 class VisionTests(unittest.TestCase):
-    @patch('worker.service.vision_call')
+    @patch('services.worker.service.vision_call')
     def test_only_reserved_indexes(self, read):
         body = {'lease': 'lease'}
         for grant in [{}, {'indexes': [0,0]}, {'indexes': [-1]}, {'indexes': [2]}]:
@@ -18,7 +18,7 @@ class VisionTests(unittest.TestCase):
         read.assert_called_once_with([b'b'])
         self.assertEqual(body['secondary'], read.return_value)
 
-    @patch('worker.service.vision_call', side_effect=TimeoutError)
+    @patch('services.worker.service.vision_call', side_effect=TimeoutError)
     def test_no_retry(self, read):
         body = {'lease':'lease'}
         service.second_read(Mock(return_value={'indexes':[0]}), body, [b'a'], time.monotonic())
@@ -28,7 +28,7 @@ class VisionTests(unittest.TestCase):
         service.check_vision(reply, 'probe')
         reply.assert_called_once_with({'probeResult':'error', 'token':'probe', 'stop':True})
 
-    @patch('worker.service.fetch')
+    @patch('services.worker.service.fetch')
     def test_words_and_scores(self, fetch):
         words = [{'confidence':0.95,'symbols':[{'text':x} for x in word]} for word in ('학적','정보','재학')]
         words[1]['symbols'][-1]['property']={'detectedBreak':{'type':'LINE_BREAK'}}

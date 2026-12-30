@@ -1,0 +1,214 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1776" height="1410" viewBox="0 0 1776 1410" role="img" aria-labelledby="title desc">
+<title id="title">학생총회 참석 비용 지원 서비스 ERD</title>
+<desc id="desc">부모 테이블의 기본 키에서 자식 테이블의 참조 열로 이어지는 관계도. 실선은 외래 키, 점선은 코드상 연결이다. 자세한 구조는 tables.md를 참고한다.</desc>
+<style>text {font-family:Diagram,Pretendard,"Apple SD Gothic Neo","Noto Sans KR",Arial,sans-serif;letter-spacing:-.3px}</style>
+<rect width="1776" height="1410" fill="white"/>
+<text x="48" y="52" font-size="18" font-weight="700" text-anchor="start" fill="black">KU SEJONG   /   DATABASE   /   ENTITY RELATIONSHIPS</text>
+<text x="48" y="113" font-size="44" font-weight="800" text-anchor="start" fill="black">학생총회 참석 비용 지원 서비스</text>
+<text x="1728" y="52" font-size="20" font-weight="650" text-anchor="end" fill="black">fare    /    32 tables    /    195 columns    /    25 foreign keys</text>
+<path d="M1000 103h46" stroke="black" stroke-width="2" fill="none"/>
+<text x="1058" y="110" font-size="20" font-weight="500" text-anchor="start" fill="black">외래 키</text>
+<path d="M1160 103h46" stroke="black" stroke-width="2" fill="none" stroke-dasharray="6 5"/>
+<text x="1218" y="110" font-size="20" font-weight="500" text-anchor="start" fill="black">코드상 연결</text>
+<text x="1728" y="110" font-size="20" font-weight="500" text-anchor="end" fill="black">?  참조 열에 NULL 허용</text>
+<path d="M48 144H1728" stroke="black" stroke-width="3" fill="none"/>
+<rect x="48" y="182" width="540" height="60" stroke="black" stroke-width="1.5" fill="black"/>
+<text x="66" y="221" font-size="27" font-weight="700" text-anchor="start" fill="white">profiles</text>
+<text x="569" y="220" font-size="21" font-weight="550" text-anchor="end" fill="white">PK   uid</text>
+<path d="M68 242V280H149" stroke="black" stroke-width="2" fill="none"/>
+<text x="84" y="272" font-size="17" font-weight="600" text-anchor="start" fill="black">0..N</text>
+<rect x="149" y="256" width="439" height="48" stroke="black" stroke-width="1.5" fill="white"/>
+<text x="164" y="288" font-size="22" font-weight="650" text-anchor="start" fill="black">fare_requests</text>
+<text x="573" y="288" font-size="19" font-weight="500" text-anchor="end" fill="black">owner</text>
+<path d="M68 280V342H149" stroke="black" stroke-width="2" fill="none"/>
+<text x="84" y="334" font-size="17" font-weight="600" text-anchor="start" fill="black">0..N</text>
+<rect x="149" y="318" width="439" height="48" stroke="black" stroke-width="1.5" fill="white"/>
+<text x="164" y="350" font-size="22" font-weight="650" text-anchor="start" fill="black">reservations</text>
+<text x="573" y="350" font-size="19" font-weight="500" text-anchor="end" fill="black">sponsor ?</text>
+<path d="M68 342V404H149" stroke="black" stroke-width="2" fill="none"/>
+<text x="84" y="396" font-size="17" font-weight="600" text-anchor="start" fill="black">0..1</text>
+<rect x="149" y="380" width="439" height="48" stroke="black" stroke-width="1.5" fill="white"/>
+<text x="164" y="412" font-size="22" font-weight="650" text-anchor="start" fill="black">verifications</text>
+<text x="573" y="412" font-size="19" font-weight="500" text-anchor="end" fill="black">owner</text>
+<path d="M68 404V466H149" stroke="black" stroke-width="2" fill="none"/>
+<text x="84" y="458" font-size="17" font-weight="600" text-anchor="start" fill="black">0..1</text>
+<rect x="149" y="442" width="439" height="48" stroke="black" stroke-width="1.5" fill="white"/>
+<text x="164" y="474" font-size="22" font-weight="650" text-anchor="start" fill="black">attendance</text>
+<text x="573" y="474" font-size="19" font-weight="500" text-anchor="end" fill="black">owner</text>
+<path d="M68 466V528H149" stroke="black" stroke-width="2" fill="none"/>
+<text x="84" y="520" font-size="17" font-weight="600" text-anchor="start" fill="black">0..1</text>
+<rect x="149" y="504" width="439" height="48" stroke="black" stroke-width="1.5" fill="white"/>
+<text x="164" y="536" font-size="22" font-weight="650" text-anchor="start" fill="black">notifications</text>
+<text x="573" y="536" font-size="19" font-weight="500" text-anchor="end" fill="black">owner</text>
+<path d="M68 528V590H149" stroke="black" stroke-width="2" fill="none"/>
+<text x="84" y="582" font-size="17" font-weight="600" text-anchor="start" fill="black">0..N</text>
+<rect x="149" y="566" width="439" height="48" stroke="black" stroke-width="1.5" fill="white"/>
+<text x="164" y="598" font-size="22" font-weight="650" text-anchor="start" fill="black">request_reports</text>
+<text x="573" y="598" font-size="19" font-weight="500" text-anchor="end" fill="black">reporter</text>
+<path d="M68 590V652H149" stroke="black" stroke-width="2" fill="none"/>
+<text x="84" y="644" font-size="17" font-weight="600" text-anchor="start" fill="black">0..N</text>
+<rect x="149" y="628" width="439" height="48" stroke="black" stroke-width="1.5" fill="white"/>
+<text x="164" y="660" font-size="22" font-weight="650" text-anchor="start" fill="black">refund_acceptances</text>
+<text x="573" y="660" font-size="19" font-weight="500" text-anchor="end" fill="black">actor</text>
+<path d="M68 652V714H149" stroke="black" stroke-width="2" fill="none"/>
+<text x="84" y="706" font-size="17" font-weight="600" text-anchor="start" fill="black">0..N</text>
+<rect x="149" y="690" width="439" height="48" stroke="black" stroke-width="1.5" fill="white"/>
+<text x="164" y="722" font-size="22" font-weight="650" text-anchor="start" fill="black">evidence</text>
+<text x="573" y="722" font-size="19" font-weight="500" text-anchor="end" fill="black">owner ?</text>
+<path d="M68 714V776H149" stroke="black" stroke-width="2" fill="none"/>
+<text x="84" y="768" font-size="17" font-weight="600" text-anchor="start" fill="black">0..N</text>
+<rect x="149" y="752" width="439" height="48" stroke="black" stroke-width="1.5" fill="white"/>
+<text x="164" y="784" font-size="22" font-weight="650" text-anchor="start" fill="black">carpools</text>
+<text x="573" y="784" font-size="19" font-weight="500" text-anchor="end" fill="black">owner</text>
+<rect x="618" y="182" width="540" height="60" stroke="black" stroke-width="1.5" fill="black"/>
+<text x="636" y="221" font-size="27" font-weight="700" text-anchor="start" fill="white">fare_requests</text>
+<text x="1139" y="220" font-size="21" font-weight="550" text-anchor="end" fill="white">PK   id</text>
+<path d="M638 242V280H719" stroke="black" stroke-width="2" fill="none"/>
+<text x="654" y="272" font-size="17" font-weight="600" text-anchor="start" fill="black">0..N</text>
+<rect x="719" y="256" width="439" height="48" stroke="black" stroke-width="1.5" fill="white"/>
+<text x="734" y="288" font-size="22" font-weight="650" text-anchor="start" fill="black">reservations</text>
+<text x="1143" y="288" font-size="19" font-weight="500" text-anchor="end" fill="black">req ?</text>
+<path d="M638 280V342H719" stroke="black" stroke-width="2" fill="none"/>
+<text x="654" y="334" font-size="17" font-weight="600" text-anchor="start" fill="black">0..1</text>
+<rect x="719" y="318" width="439" height="48" stroke="black" stroke-width="1.5" fill="white"/>
+<text x="734" y="350" font-size="22" font-weight="650" text-anchor="start" fill="black">payout_accounts</text>
+<text x="1143" y="350" font-size="19" font-weight="500" text-anchor="end" fill="black">req</text>
+<path d="M638 342V404H719" stroke="black" stroke-width="2" fill="none"/>
+<text x="654" y="396" font-size="17" font-weight="600" text-anchor="start" fill="black">0..1</text>
+<rect x="719" y="380" width="439" height="48" stroke="black" stroke-width="1.5" fill="white"/>
+<text x="734" y="412" font-size="22" font-weight="650" text-anchor="start" fill="black">dispute_accounts</text>
+<text x="1143" y="412" font-size="19" font-weight="500" text-anchor="end" fill="black">req</text>
+<path d="M638 404V466H719" stroke="black" stroke-width="2" fill="none"/>
+<text x="654" y="458" font-size="17" font-weight="600" text-anchor="start" fill="black">0..N</text>
+<rect x="719" y="442" width="439" height="48" stroke="black" stroke-width="1.5" fill="white"/>
+<text x="734" y="474" font-size="22" font-weight="650" text-anchor="start" fill="black">request_reports</text>
+<text x="1143" y="474" font-size="19" font-weight="500" text-anchor="end" fill="black">req</text>
+<path d="M638 466V528H719" stroke="black" stroke-width="2" fill="none"/>
+<text x="654" y="520" font-size="17" font-weight="600" text-anchor="start" fill="black">0..N</text>
+<rect x="719" y="504" width="439" height="48" stroke="black" stroke-width="1.5" fill="white"/>
+<text x="734" y="536" font-size="22" font-weight="650" text-anchor="start" fill="black">refund_acceptances</text>
+<text x="1143" y="536" font-size="19" font-weight="500" text-anchor="end" fill="black">req</text>
+<path d="M638 528V590H719" stroke="black" stroke-width="2" fill="none"/>
+<text x="654" y="582" font-size="17" font-weight="600" text-anchor="start" fill="black">0..N</text>
+<rect x="719" y="566" width="439" height="48" stroke="black" stroke-width="1.5" fill="white"/>
+<text x="734" y="598" font-size="22" font-weight="650" text-anchor="start" fill="black">taxi_receipts</text>
+<text x="1143" y="598" font-size="19" font-weight="500" text-anchor="end" fill="black">req</text>
+<path d="M638 590V652H719" stroke="black" stroke-width="2" fill="none"/>
+<text x="654" y="644" font-size="17" font-weight="600" text-anchor="start" fill="black">0..1</text>
+<rect x="719" y="628" width="439" height="48" stroke="black" stroke-width="1.5" fill="white"/>
+<text x="734" y="660" font-size="22" font-weight="650" text-anchor="start" fill="black">taxi_shares</text>
+<text x="1143" y="660" font-size="19" font-weight="500" text-anchor="end" fill="black">req</text>
+<path d="M638 652V714H719" stroke="black" stroke-width="2" fill="none"/>
+<text x="654" y="706" font-size="17" font-weight="600" text-anchor="start" fill="black">0..N</text>
+<rect x="719" y="690" width="439" height="48" stroke="black" stroke-width="1.5" fill="white"/>
+<text x="734" y="722" font-size="22" font-weight="650" text-anchor="start" fill="black">seen_images</text>
+<text x="1143" y="722" font-size="19" font-weight="500" text-anchor="end" fill="black">receipt_req ?</text>
+<path d="M638 714V776H719" stroke="black" stroke-width="2" fill="none" stroke-dasharray="6 5"/>
+<text x="654" y="768" font-size="17" font-weight="600" text-anchor="start" fill="black">연결</text>
+<rect x="719" y="752" width="439" height="48" stroke="black" stroke-width="1.5" fill="white"/>
+<text x="734" y="784" font-size="22" font-weight="650" text-anchor="start" fill="black">evidence</text>
+<text x="1143" y="784" font-size="19" font-weight="500" text-anchor="end" fill="black">req ?</text>
+<rect x="1188" y="182" width="540" height="60" stroke="black" stroke-width="1.5" fill="black"/>
+<text x="1206" y="221" font-size="27" font-weight="700" text-anchor="start" fill="white">reservations</text>
+<text x="1709" y="220" font-size="21" font-weight="550" text-anchor="end" fill="white">PK   id</text>
+<path d="M1208 242V280H1289" stroke="black" stroke-width="2" fill="none"/>
+<text x="1224" y="272" font-size="17" font-weight="600" text-anchor="start" fill="black">0..1</text>
+<rect x="1289" y="256" width="439" height="48" stroke="black" stroke-width="1.5" fill="white"/>
+<text x="1304" y="288" font-size="22" font-weight="650" text-anchor="start" fill="black">consents</text>
+<text x="1713" y="288" font-size="19" font-weight="500" text-anchor="end" fill="black">rid</text>
+<path d="M1208 280V342H1289" stroke="black" stroke-width="2" fill="none"/>
+<text x="1224" y="334" font-size="17" font-weight="600" text-anchor="start" fill="black">0..1</text>
+<rect x="1289" y="318" width="439" height="48" stroke="black" stroke-width="1.5" fill="white"/>
+<text x="1304" y="350" font-size="22" font-weight="650" text-anchor="start" fill="black">disputes</text>
+<text x="1713" y="350" font-size="19" font-weight="500" text-anchor="end" fill="black">rid</text>
+<path d="M1208 342V404H1289" stroke="black" stroke-width="2" fill="none"/>
+<text x="1224" y="396" font-size="17" font-weight="600" text-anchor="start" fill="black">0..1</text>
+<rect x="1289" y="380" width="439" height="48" stroke="black" stroke-width="1.5" fill="white"/>
+<text x="1304" y="412" font-size="22" font-weight="650" text-anchor="start" fill="black">account_mail</text>
+<text x="1713" y="412" font-size="19" font-weight="500" text-anchor="end" fill="black">rid</text>
+<path d="M1208 404V466H1289" stroke="black" stroke-width="2" fill="none"/>
+<text x="1224" y="458" font-size="17" font-weight="600" text-anchor="start" fill="black">0..1</text>
+<rect x="1289" y="442" width="439" height="48" stroke="black" stroke-width="1.5" fill="white"/>
+<text x="1304" y="474" font-size="22" font-weight="650" text-anchor="start" fill="black">refund_acceptances</text>
+<text x="1713" y="474" font-size="19" font-weight="500" text-anchor="end" fill="black">rid ?</text>
+<rect x="1188" y="510" width="540" height="60" stroke="black" stroke-width="1.5" fill="black"/>
+<text x="1206" y="549" font-size="27" font-weight="700" text-anchor="start" fill="white">evidence</text>
+<text x="1709" y="548" font-size="21" font-weight="550" text-anchor="end" fill="white">PK   obj</text>
+<path d="M1208 570V608H1289" stroke="black" stroke-width="2" fill="none"/>
+<text x="1224" y="600" font-size="17" font-weight="600" text-anchor="start" fill="black">0..1</text>
+<rect x="1289" y="584" width="439" height="48" stroke="black" stroke-width="1.5" fill="white"/>
+<text x="1304" y="616" font-size="22" font-weight="650" text-anchor="start" fill="black">scan_work</text>
+<text x="1713" y="616" font-size="19" font-weight="500" text-anchor="end" fill="black">obj</text>
+<path d="M1208 608V670H1289" stroke="black" stroke-width="2" fill="none"/>
+<text x="1224" y="662" font-size="17" font-weight="600" text-anchor="start" fill="black">0..1</text>
+<rect x="1289" y="646" width="439" height="48" stroke="black" stroke-width="1.5" fill="white"/>
+<text x="1304" y="678" font-size="22" font-weight="650" text-anchor="start" fill="black">vision_consent</text>
+<text x="1713" y="678" font-size="19" font-weight="500" text-anchor="end" fill="black">obj</text>
+<path d="M1208 670V732H1289" stroke="black" stroke-width="2" fill="none" stroke-dasharray="6 5"/>
+<text x="1224" y="724" font-size="17" font-weight="600" text-anchor="start" fill="black">연결</text>
+<rect x="1289" y="708" width="439" height="48" stroke="black" stroke-width="1.5" fill="white"/>
+<text x="1304" y="740" font-size="22" font-weight="650" text-anchor="start" fill="black">deletion_jobs</text>
+<text x="1713" y="740" font-size="19" font-weight="500" text-anchor="end" fill="black">obj</text>
+<path d="M1208 732V794H1289" stroke="black" stroke-width="2" fill="none" stroke-dasharray="6 5"/>
+<text x="1224" y="786" font-size="17" font-weight="600" text-anchor="start" fill="black">연결</text>
+<rect x="1289" y="770" width="439" height="48" stroke="black" stroke-width="1.5" fill="white"/>
+<text x="1304" y="802" font-size="22" font-weight="650" text-anchor="start" fill="black">seen_images</text>
+<text x="1713" y="802" font-size="19" font-weight="500" text-anchor="end" fill="black">obj</text>
+<rect x="48" y="842" width="540" height="60" stroke="black" stroke-width="1.5" fill="black"/>
+<text x="66" y="881" font-size="27" font-weight="700" text-anchor="start" fill="white">refund_terms</text>
+<text x="569" y="880" font-size="21" font-weight="550" text-anchor="end" fill="white">PK   version</text>
+<path d="M68 902V940H149" stroke="black" stroke-width="2" fill="none"/>
+<text x="84" y="932" font-size="17" font-weight="600" text-anchor="start" fill="black">0..N</text>
+<rect x="149" y="916" width="439" height="48" stroke="black" stroke-width="1.5" fill="white"/>
+<text x="164" y="948" font-size="22" font-weight="650" text-anchor="start" fill="black">refund_acceptances</text>
+<text x="573" y="948" font-size="19" font-weight="500" text-anchor="end" fill="black">version</text>
+<rect x="618" y="842" width="540" height="60" stroke="black" stroke-width="1.5" fill="black"/>
+<text x="636" y="881" font-size="27" font-weight="700" text-anchor="start" fill="white">taxi_groups</text>
+<text x="1139" y="880" font-size="21" font-weight="550" text-anchor="end" fill="white">PK   receipt</text>
+<path d="M638 902V940H719" stroke="black" stroke-width="2" fill="none"/>
+<text x="654" y="932" font-size="17" font-weight="600" text-anchor="start" fill="black">0..N</text>
+<rect x="719" y="916" width="439" height="48" stroke="black" stroke-width="1.5" fill="white"/>
+<text x="734" y="948" font-size="22" font-weight="650" text-anchor="start" fill="black">taxi_shares</text>
+<text x="1143" y="948" font-size="19" font-weight="500" text-anchor="end" fill="black">receipt</text>
+<rect x="1188" y="842" width="540" height="60" stroke="black" stroke-width="1.5" fill="black"/>
+<text x="1206" y="881" font-size="27" font-weight="700" text-anchor="start" fill="white">evidence</text>
+<text x="1709" y="880" font-size="21" font-weight="550" text-anchor="end" fill="white">PK   obj</text>
+<path d="M1208 902V940H1289" stroke="black" stroke-width="2" fill="none" stroke-dasharray="6 5"/>
+<text x="1224" y="932" font-size="17" font-weight="600" text-anchor="start" fill="black">연결</text>
+<rect x="1289" y="916" width="439" height="48" stroke="black" stroke-width="1.5" fill="white"/>
+<text x="1304" y="948" font-size="22" font-weight="650" text-anchor="start" fill="black">taxi_groups</text>
+<text x="1713" y="948" font-size="19" font-weight="500" text-anchor="end" fill="black">receipt</text>
+<path d="M48 1004H1728" stroke="black" stroke-width="3" fill="none"/>
+<text x="48" y="1050" font-size="27" font-weight="750" text-anchor="start" fill="black">독립 테이블</text>
+<text x="1728" y="1050" font-size="20" font-weight="500" text-anchor="end" fill="black">외래 키 없이 설정·집계·운영 기록을 관리하는 테이블</text>
+<rect x="48" y="1080" width="540" height="48" stroke="black" stroke-width="1.5" fill="white"/>
+<text x="64" y="1112" font-size="22" font-weight="650" text-anchor="start" fill="black">events</text>
+<text x="572" y="1112" font-size="19" font-weight="500" text-anchor="end" fill="black">행사 설정</text>
+<rect x="618" y="1080" width="540" height="48" stroke="black" stroke-width="1.5" fill="white"/>
+<text x="634" y="1112" font-size="22" font-weight="650" text-anchor="start" fill="black">scan_state</text>
+<text x="1142" y="1112" font-size="19" font-weight="500" text-anchor="end" fill="black">판독기 상태</text>
+<rect x="1188" y="1080" width="540" height="48" stroke="black" stroke-width="1.5" fill="white"/>
+<text x="1204" y="1112" font-size="22" font-weight="650" text-anchor="start" fill="black">r2_daily</text>
+<text x="1712" y="1112" font-size="19" font-weight="500" text-anchor="end" fill="black">저장소 일별 사용량</text>
+<rect x="48" y="1140" width="540" height="48" stroke="black" stroke-width="1.5" fill="white"/>
+<text x="64" y="1172" font-size="22" font-weight="650" text-anchor="start" fill="black">final_report</text>
+<text x="572" y="1172" font-size="19" font-weight="500" text-anchor="end" fill="black">확정 통계</text>
+<rect x="618" y="1140" width="540" height="48" stroke="black" stroke-width="1.5" fill="white"/>
+<text x="634" y="1172" font-size="22" font-weight="650" text-anchor="start" fill="black">vision_control</text>
+<text x="1142" y="1172" font-size="19" font-weight="500" text-anchor="end" fill="black">외부 판독 설정</text>
+<rect x="1188" y="1140" width="540" height="48" stroke="black" stroke-width="1.5" fill="white"/>
+<text x="1204" y="1172" font-size="22" font-weight="650" text-anchor="start" fill="black">r2_limits</text>
+<text x="1712" y="1172" font-size="19" font-weight="500" text-anchor="end" fill="black">저장소 한도</text>
+<rect x="48" y="1200" width="540" height="48" stroke="black" stroke-width="1.5" fill="white"/>
+<text x="64" y="1232" font-size="22" font-weight="650" text-anchor="start" fill="black">audit_log</text>
+<text x="572" y="1232" font-size="19" font-weight="500" text-anchor="end" fill="black">작업·열람 이력</text>
+<rect x="618" y="1200" width="540" height="48" stroke="black" stroke-width="1.5" fill="white"/>
+<text x="634" y="1232" font-size="22" font-weight="650" text-anchor="start" fill="black">vision_counts</text>
+<text x="1142" y="1232" font-size="19" font-weight="500" text-anchor="end" fill="black">외부 판독 사용량</text>
+<rect x="1188" y="1200" width="540" height="48" stroke="black" stroke-width="1.5" fill="white"/>
+<text x="1204" y="1232" font-size="22" font-weight="650" text-anchor="start" fill="black">assembly_posts</text>
+<text x="1712" y="1232" font-size="19" font-weight="500" text-anchor="end" fill="black">총회 이야기</text>
+<path d="M48 1286H1728" stroke="black" stroke-width="2" fill="none"/>
+<text x="48" y="1332" font-size="21" font-weight="600" text-anchor="start" fill="black">검은 상자는 부모 테이블과 기본 키, 흰 상자는 자식 테이블과 참조 열입니다. 부모가 여러 개인 테이블은 관계마다 반복해 표시합니다.</text>
+<text x="48" y="1372" font-size="20" font-weight="500" text-anchor="start" fill="black">0..1과 0..N은 부모 한 행에 연결할 수 있는 자식 행 수입니다. 예약 이력은 여러 건이어도 활성 예약은 신청별·후원자별 한 건으로 제한됩니다.</text>
+</svg>

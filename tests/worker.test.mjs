@@ -1,6 +1,6 @@
 import { PGlite } from "@electric-sql/pglite";
 // These tests replay historical migrations 008–011, before email-only sponsors.
-import { setupBeforeEmailSponsors as setup } from "../demo/server.mjs";
+import { setupBeforeEmailSponsors as setup } from "../tools/demo/server.mjs";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";

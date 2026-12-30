@@ -1,507 +1,132 @@
+<!-- 공통 헤더와 메뉴를 유지하고 인증과 경로에 맞는 화면 한 곳에 상태를 전달한다. -->
 <script setup lang="ts">
-import ContactLink from "./ContactLink.vue";
-import { displayTime } from "./deadlines";
+import type { SiteState, RecordState } from "./models";
+import type { AdminData } from "./admin/types";
+import { computed, ref, defineAsyncComponent } from "vue";
 import {
-  computed,
-  ref,
-  watch,
-  onMounted,
-  onUnmounted,
-  defineAsyncComponent,
-} from "vue";
-import { useRoute, useRouter } from "vue-router";
-import {
-  House,
-  CarFront,
-  BookOpen,
-  ClipboardList,
-  HeartHandshake,
   Bell,
   ChevronDown,
   ChevronLeft,
   Check,
   RefreshCw,
   X,
-  ShieldCheck,
 } from "lucide-vue-next";
-import Carpool from "./Carpool.vue";
-import Home from "./Home.vue";
-import RolePicker from "./RolePicker.vue";
-import Submit from "./Submit.vue";
-import Records from "./Records.vue";
-import Admin from "./Admin.vue";
-import Guide from "./Guide.vue";
-import Info from "./Info.vue";
-import {
-  AdminFactorRequired,
-  actor,
-  role,
-  api,
-  init,
-  demo,
-  account,
-  switchUser,
-  verified,
-  factor,
-} from "./api";
+import { actor, role, demo } from "./api";
+import { applicationsClosed, displayTime } from "./home/deadlines";
+import ContactLink from "./shared/ContactLink.vue";
+import { useNavigation } from "./app/useNavigation";
+import { useSession } from "./app/useSession";
+import { useActions } from "./app/useActions";
+import { useRefresh } from "./app/useRefresh";
+import AccountForms from "./app/AccountForms.vue";
+import Carpool from "./community/Carpool.vue";
+import Home from "./home/Home.vue";
+import Submit from "./requests/Submit.vue";
+import Records from "./funding/Records.vue";
+import Admin from "./admin/Admin.vue";
+import Guide from "./shared/Guide.vue";
+import Info from "./shared/Info.vue";
 const DemoVerification =
   import.meta.env.DEV && demo
-    ? defineAsyncComponent(() => import("./DemoVerification.vue"))
+    ? defineAsyncComponent(() => import("./demo/DemoVerification.vue"))
     : null;
-const router = useRouter(),
-  route = useRoute();
-const titles: Record<string, string> = {
-  guide: "이용 안내",
-  carpool: "카풀 모집",
-  privacy: "개인정보 처리 안내",
-  help: "문의 및 신고",
-  my: "내 요청",
-  fare: "동문 후원",
-  sponsorships: "후원 내역",
-  request: "교통비 신청",
-  attendance: "교통비 신청",
-  verify: "자격 인증",
-  admin: "관리자 대시보드",
-  login: "로그인",
-  signup: "회원가입",
-  "verify-email": "이메일 인증",
-};
-if (DemoVerification) titles["demo-verify"] = "자격 인증";
-const view = computed(() => String(route.params.view || ""));
+const DemoAccount =
+  import.meta.env.DEV && demo
+    ? defineAsyncComponent(() => import("./demo/DemoAccount.vue"))
+    : null;
+const ClosingHome = defineAsyncComponent(() => import("./home/ClosingHome.vue"));
+const ServiceCredits = defineAsyncComponent(
+  () => import("./home/ServiceCredits.vue"),
+);
+const Stories = defineAsyncComponent(() => import("./community/Stories.vue"));
 const users: Record<string, string> = import.meta.env.DEV
   ? {
       s1: "학생 A",
       s2: "학생 B · 미인증",
+      s3: "학생 C · 동승자",
+      s4: "학생 D · 동승자",
       d1: "동문 A",
       d2: "동문 B",
       d3: "동문 C",
       op: "관리자",
     }
   : {};
-const m = ref<any>({}),
-  opened = ref<any>(),
-  busy = ref(false),
-  message = ref(""),
-  modal = ref(false),
-  ready = ref(false),
-  email = ref(""),
-  password = ref("");
-const destination = ref("");
-const board = ref<InstanceType<typeof Carpool>>();
-const toBoard = computed(
-  () => view.value === "carpool" || route.query.next === "carpool",
-);
-const adminLogin = computed(
-  () => view.value === "login" && route.query.next === "admin",
-);
-const loginLink = computed(() =>
-  view.value === "admin"
-    ? "/login?next=admin"
-    : toBoard.value
-      ? "/login?next=carpool"
-      : "/login",
-);
-const factorInput = ref("");
-const privacyAgreed = ref(false);
-async function unlock() {
-  if (!factorInput.value.trim() || busy.value) return;
-  await run(async () => {
-    factor.value = factorInput.value.trim();
-    factorInput.value = "";
-    try {
-      await sync();
-      if (m.value.role !== "admin")
-        throw Error("관리자 권한을 확인하시기 바랍니다.");
-    } catch (e) {
-      factor.value = "";
-      throw e;
-    }
-  });
+
+// 루트에서는 같은 응답과 반응형 참조를 각 기능에 한 번씩 연결한다.
+const m = ref<SiteState>({});
+// 비로그인 초기 응답에는 심사 대기열과 개인 신청 목록이 없다.
+function hasQueue(state: SiteState): state is AdminData {
+  return (
+    state.role === "admin" &&
+    "queue" in state &&
+    Array.isArray(state.queue) &&
+    "flags" in state &&
+    Array.isArray(state.flags)
+  );
 }
-const mine = computed(() =>
-  m.value.role === "admin"
-    ? "/admin"
-    : m.value.role === "alumni"
-      ? "/sponsorships"
-      : "/my",
-);
-const nav = computed(
-  () =>
-    [
-      ["/", "홈", House],
-      ["/guide", "이용 안내", BookOpen],
-      ["/fare", "후원하기", HeartHandshake],
-      ["/carpool", "카풀 모집", CarFront],
-      [
-        mine.value,
-        m.value.role === "admin"
-          ? "관리자"
-          : m.value.role === "alumni"
-            ? "내 후원"
-            : "내 요청",
-        m.value.role === "admin" ? ShieldCheck : ClipboardList,
-      ],
-    ] as const,
-);
-const page = computed(() => {
-  const v = view.value;
-  if (DemoVerification && v === "demo-verify") return v;
-  if (
-    !titles[v] ||
-    ["guide", "help", "privacy", "login", "signup", "verify-email"].includes(v)
-  )
-    return v;
-  if (actor.value === "guest") return v === "carpool" ? v : "guest";
-  if (!verified()) return "verify-email";
-  if (v === "admin") return m.value.role === "admin" ? "admin" : "factor";
-  if (!m.value.role) return "enroll";
-  if (v === "carpool") return v;
-  if (
-    m.value.role === "admin" ||
-    (["fare", "sponsorships"].includes(v) && m.value.role !== "alumni") ||
-    (["request", "attendance", "my"].includes(v) && m.value.role !== "student")
-  )
-    return "wrong";
-  if (m.value.role === "alumni") return v === "verify" ? "sponsorships" : v;
-  if (m.value.verification !== "APPROVED") return "verify";
-  if (v === "attendance") return "request";
-  return v;
+function hasRecords(state: SiteState): state is RecordState {
+  return Array.isArray(state.rows);
+}
+const lists = computed(() => m.value.publicLists);
+// 세션과 작업 처리기가 동일한 경로와 회원 상태를 참조하도록 한 번씩만 생성한다.
+const navigation = useNavigation(m, {
+  verification: !!DemoVerification,
+  account: !!DemoAccount,
 });
-const status = computed(() =>
-  page.value === "verify" ? m.value.verification : "",
-);
-let seq = 0;
-async function sync() {
-  const id = ++seq;
-  const publicInfo = ["guide", "help", "privacy", "login"].includes(view.value);
-  const me =
-    verified() &&
-    !(
-      !demo &&
-      !factor.value &&
-      (view.value === "admin" || (publicInfo && !m.value.role))
-    );
-  const data = await api(
-    !me
-      ? "summary"
-      : view.value === "fare" && m.value.role === "alumni"
-        ? "offers"
-        : "me",
-  ).catch((error) => {
-    if (id === seq) throw error;
-  });
-  if (id !== seq) return;
-  if (me && !view.value) Object.assign(data, await api("summary"));
-  if (
-    me &&
-    view.value === "fare" &&
-    data.role === "alumni" &&
-    m.value.role !== "alumni"
-  )
-    data.rows = (await api("offers")).rows;
-  if (id === seq) {
-    m.value = data;
-    if (
-      opened.value &&
-      !data.rows?.some(
-        (r: any) => r.id === opened.value.id && r.status === "REVEALED",
-      )
-    )
-      opened.value = null;
-  }
-}
-async function fail(e: any) {
-  if (e instanceof AdminFactorRequired && actor.value !== "guest") {
-    m.value = {};
-    factor.value = "";
-    opened.value = null;
-    message.value = "";
-    await router.replace("/admin");
-    return;
-  }
-  if (
-    actor.value !== "guest" &&
-    !demo &&
-    (e.message?.startsWith("권한") ||
-      e.message?.startsWith("다시 로그인") ||
-      e.code === "auth/user-token-expired")
-  ) {
-    m.value = {};
-    factor.value = "";
-    opened.value = null;
-  }
-  message.value =
-    e.code === "auth/too-many-requests"
-      ? "메일 한도 초과 · 잠시 후 다시 시도하시기 바랍니다."
-      : e.code
-        ? "인증에 실패했습니다. 메일 주소와 비밀번호를 확인하시기 바랍니다."
-        : e.message?.match(/[가-힣]/)
-          ? e.message
-          : "연결 오류 · 새로고침 후 내역을 확인하시기 바랍니다.";
-}
-async function run(fn: () => Promise<void>) {
-  if (busy.value) return false;
-  busy.value = true;
-  message.value = "";
-  try {
-    await fn();
-    return true;
-  } catch (e) {
-    await fail(e);
-    return false;
-  } finally {
-    busy.value = false;
-  }
-}
-const refreshLabels = {
-  idle: "",
-  loading: "새로고침 중",
-  success: "새로고침 완료",
-  error: "새로고침 실패",
-};
-const refreshState = ref<keyof typeof refreshLabels>("idle");
-let refreshTimer: number | undefined;
-let refreshId = 0;
-function resetRefresh() {
-  refreshId++;
-  window.clearTimeout(refreshTimer);
-  refreshState.value = "idle";
-}
-watch([view, actor], resetRefresh);
-onUnmounted(resetRefresh);
-async function refreshPage() {
-  if (busy.value || board.value?.busy || refreshState.value === "loading")
-    return;
-  window.clearTimeout(refreshTimer);
-  const id = ++refreshId;
-  refreshState.value = "loading";
-  // Keep feedback visible even on a cache hit without delaying the data.
-  const [ok] = await Promise.all([
-    board.value && actor.value !== "guest" ? board.value.refresh() : run(sync),
-    new Promise((resolve) => window.setTimeout(resolve, 450)),
-  ]);
-  if (id !== refreshId) return;
-  refreshState.value = ok ? "success" : "error";
-  refreshTimer = window.setTimeout(resetRefresh, 1300);
-}
-async function send(op: string, b: any = {}, url = "") {
-  await run(async () => {
-    if (op !== "sponsorPost" && op !== "withdrawSponsor") opened.value = null;
-    const startActor = actor.value;
-    const startRoute = route.path;
-    const data = await api(op, b).catch(async (e) => {
-      if (
-        e.message?.includes("일시 중지") ||
-        ["approveQuota", "reserve", "sponsorPost", "withdrawSponsor"].includes(
-          op,
-        )
-      )
-        await sync();
-      throw e;
-    });
-    if (startActor !== actor.value || startRoute !== route.path) {
-      await sync();
-      return;
-    }
-    if (data.account) opened.value = { id: b.id, account: data.account };
-    if (url) await router.push(url);
-    await sync();
-    if (op === "report") alert("신고가 접수되었습니다. 운영자가 확인합니다.");
-  });
-}
-function go(r: string) {
-  role.value = r;
-  const path = r === "student" ? "/request" : "/fare";
-  if (!demo && !m.value.intake && r === "student") {
-    router.push(
-      m.value.ended ||
-        (m.value.role === "student" && m.value.verification === "APPROVED")
-        ? "/my"
-        : m.value.registration
-          ? "/verify"
-          : "/guide",
-    );
-    return;
-  }
-  if (!demo && !m.value.booking && r === "alumni") {
-    router.push(m.value.role ? "/sponsorships" : "/fare");
-    return;
-  }
-  if (demo && m.value.role !== r) {
-    destination.value = path;
-    modal.value = true;
-  } else router.push(path);
-}
-function demoStep(id: string) {
-  if (!demo) return;
-  destination.value = id === "s1" ? "/my" : "/fare";
-  choose(id);
-}
-async function choose(id: string) {
-  modal.value = false;
-  await run(async () => {
-    ++seq;
-    m.value = {};
-    opened.value = null;
-    if (demo) switchUser(id);
-    else await account("logout", "", "");
-    const dest =
-      (destination.value === "/carpool" || toBoard.value) && id !== "guest"
-        ? "/carpool"
-        : id === "op"
-          ? "/admin"
-          : id.startsWith("d")
-            ? "/fare"
-            : id.startsWith("s")
-              ? destination.value === "/my"
-                ? "/my"
-                : "/request"
-              : "/";
-    destination.value = "";
-    await router.push(dest);
-    await sync();
-  });
-}
-const signupMinLength = 15;
-async function auth(action: string) {
-  if (
-    action === "signup" &&
-    Array.from(password.value).length < signupMinLength
-  ) {
-    message.value = `비밀번호를 ${signupMinLength}자 이상 입력해야 합니다.`;
-    return;
-  }
-  await run(async () => {
-    if (
-      action === "signup" &&
-      role.value === "student" &&
-      !/^[^@\s]+@korea\.ac\.kr$/i.test(email.value)
-    )
-      throw Error("고려대학교 재학생은 @korea.ac.kr 주소가 필요합니다.");
-    if (!demo && action === "signup" && !(await api("summary")).registration)
-      throw Error("현재 신규 가입 기간이 아닙니다.");
-    if (action === "signup" && !privacyAgreed.value)
-      throw Error("개인정보 처리 안내를 확인하고 동의해야 합니다.");
-    if (action === "signup") sessionStorage.role = role.value;
-    if (action === "login") {
-      factor.value = "";
-      m.value = {};
-      delete sessionStorage.role;
-    }
-    await account(action, email.value, password.value);
-    password.value = "";
-    if (action === "reset" || action === "resend") {
-      message.value = demo
-        ? "데모에서는 메일을 보내지 않습니다."
-        : "메일함과 스팸함을 확인하시기 바랍니다.";
-      return;
-    }
-    if (action === "login" && adminLogin.value && verified()) {
-      await router.replace("/admin");
-      return;
-    }
-    if (!verified()) {
-      await router.push(
-        toBoard.value ? "/verify-email?next=carpool" : "/verify-email",
-      );
-      if (action === "refresh")
-        message.value = "인증 링크를 누른 후 다시 확인하시기 바랍니다.";
-      return;
-    }
-    if (action === "refresh" && sessionStorage.role && !(await api("me")).role)
-      await api("join", { role: sessionStorage.role });
-    // Resolve the account before rendering the public role registration form.
-    m.value = await api("me");
-    await router.replace(
-      toBoard.value
-        ? "/carpool"
-        : m.value.role === "alumni"
-          ? "/fare"
-          : m.value.verification === "APPROVED"
-            ? mine.value
-            : "/verify",
-    );
-  });
-}
-watch(view, () => {
-  opened.value = null;
-  message.value = "";
-  modal.value = false;
-  password.value = "";
-  factorInput.value = "";
-  privacyAgreed.value = false;
-  if (ready.value && !busy.value) sync().catch(fail);
-});
-// Keep the homepage current without reloading private histories and admin data.
-let refreshing = false;
-async function refreshHome() {
-  if (document.hidden || busy.value || refreshing || view.value) return;
-  refreshing = true;
-  const id = seq;
-  try {
-    const summary = await api("summary");
-    if (id === seq && !view.value && !busy.value)
-      m.value = { ...m.value, publicLists: undefined, ...summary };
-  } finally {
-    refreshing = false;
-  }
-}
-onMounted(async () => {
-  await run(async () => {
-    await router.isReady();
-    await init();
-    await sync();
-  });
-  ready.value = true;
-  if (view.value === "verify-email" && actor.value !== "guest" && !demo)
-    await auth("refresh");
-  setInterval(() => {
-    if (!view.value) refreshHome().catch(fail);
-    else if (
-      !document.hidden &&
-      !busy.value &&
-      ((view.value === "carpool" && actor.value === "guest") ||
-        [
-          "my",
-          "sponsorships",
-          "verify",
-          "fare",
-          "attendance",
-          "request",
-          "admin",
-        ].includes(view.value))
-    )
-      sync().catch(fail);
-  }, 60000);
-  document.addEventListener("visibilitychange", () => {
-    if (document.hidden) opened.value = null;
-    else if (!view.value) refreshHome().catch(fail);
-    else if (view.value === "carpool" && actor.value === "guest" && !busy.value)
-      sync().catch(fail);
-    else if (view.value === "verify-email" && !demo && actor.value !== "guest")
-      auth("refresh");
-  });
-});
+const {
+  route,
+  router,
+  titles,
+  view,
+  homeMember,
+  closingMenu,
+  closingHome,
+  alignedMenu,
+  homeLink,
+  menuLink,
+  signupLink,
+  loginLink,
+  mine,
+  nav,
+  page,
+  revision,
+  status,
+  selectedRequest,
+} = navigation;
+const session = useSession(m, navigation);
+const { opened, busy, message, run, sync, offersReady } = session;
+const { modal, destination, offerNotice, send, go, demoStep, choose } =
+  useActions(m, navigation, session);
+const { ready, refreshLabels, refreshState, refreshDisabled, refreshPage } =
+  useRefresh(m, navigation, session, modal);
 </script>
 <template>
   <header>
     <div class="wrap between">
-      <RouterLink to="/" class="brand"
+      <RouterLink :to="homeLink" class="brand"
         ><img
           src="/korea-university.png"
           width="265"
           height="348"
           alt="고려대학교"
-        />고대 교통비 지원</RouterLink
+        />고대 총회 지원</RouterLink
       >
-      <nav>
+      <nav :class="{ 'aligned-menu': alignedMenu }">
         <div class="wrap">
           <RouterLink
             v-for="[url, name, icon] in nav"
-            :to="url"
-            :class="{ selected: route.path === url }"
-            ><component :is="icon" />{{ name }}</RouterLink
+            :to="menuLink(url)"
+            :aria-haspopup="url === '#hearts' ? 'dialog' : undefined"
+            :class="{
+              selected:
+                url === '#hearts'
+                  ? route.hash === url
+                  : route.path === url && route.hash !== '#hearts',
+            }"
           >
+            <component :is="icon" />
+            <span>{{ name }}</span>
+          </RouterLink>
         </div>
       </nav>
       <button
@@ -525,13 +150,14 @@ onMounted(async () => {
       /></RouterLink>
     </div>
   </header>
-  <main class="wrap" :class="{ front: !view }">
+  <!-- 경로가 바뀌어도 헤더와 하단 메뉴는 유지하고 본문만 교체한다. -->
+  <main class="wrap" :class="{ front: !view || view === 'stories' }">
     <div v-if="message" role="alert" class="note between sticky top-1 z-20">
       {{ message
       }}<button @click="message = ''" aria-label="닫기"><X /></button>
     </div>
     <div v-if="view" class="between heading">
-      <button aria-label="홈으로" @click="router.push('/')">
+      <button aria-label="홈으로" @click="router.push(homeLink)">
         <ChevronLeft />
       </button>
       <h1>{{ titles[page] || titles[view] || "홈" }}</h1>
@@ -540,7 +166,7 @@ onMounted(async () => {
         :data-state="refreshState"
         aria-label="새로고침"
         :aria-busy="refreshState === 'loading'"
-        :disabled="busy || board?.busy || refreshState === 'loading'"
+        :disabled="refreshDisabled"
         @click="refreshPage"
       >
         <Check
@@ -554,18 +180,49 @@ onMounted(async () => {
     </div>
     <span role="status" class="sr-only">{{ refreshLabels[refreshState] }}</span>
     <div
-      v-if="m.message && view && page !== 'demo-verify'"
+      v-if="
+        m.message && view && page !== 'demo-verify' && page !== 'demo-account'
+      "
       class="between note"
     >
       {{ m.message }}<button @click="send('read')">읽음</button>
     </div>
     <fieldset :disabled="busy">
       <p v-if="!ready" class="note">불러오는 중…</p>
+      <DemoAccount v-else-if="DemoAccount && page === 'demo-account'" />
       <DemoVerification
         v-else-if="DemoVerification && page === 'demo-verify'"
         @continue="choose"
       />
-      <Home v-else-if="!titles[view]" :m="m" @go="go" @send="send" />
+      <ClosingHome v-else-if="closingHome" :member="homeMember" :lists="lists">
+        <Stories
+          preview
+          :key="actor"
+          :member="m"
+          :completed="lists?.completed"
+        />
+      </ClosingHome>
+      <Home
+        v-else-if="!titles[view]"
+        :m="homeMember"
+        :lists="lists"
+        @go="go"
+        @send="send"
+      >
+        <Stories
+          preview
+          :key="actor"
+          :member="m"
+          :completed="lists?.completed"
+        />
+      </Home>
+      <Stories
+        v-else-if="page === 'stories'"
+        :key="actor"
+        :member="m"
+        :completed="lists?.completed"
+        @try-student="choose('s1')"
+      />
       <Carpool
         v-else-if="page === 'carpool'"
         ref="board"
@@ -573,15 +230,31 @@ onMounted(async () => {
         :guest="actor === 'guest'"
         :public-posts="m.publicCarpools"
         :admin="m.role === 'admin'"
-        :ended="m.ended"
+        :ended="!!m.ended"
         :deadline="m.deadline"
       />
-      <Guide v-else-if="page === 'guide'" :m="m" @go="go" />
+      <Guide v-else-if="page === 'guide'" :m="homeMember" @go="go" />
       <Info
         v-else-if="['privacy', 'help'].includes(page)"
         :view="page"
         :m="m"
       />
+      <section
+        v-else-if="
+          (closingMenu &&
+            view === 'fare' &&
+            ['guest', 'wrong'].includes(page)) ||
+          (m.ended &&
+            (['signup', 'enroll', 'verify'].includes(page) ||
+              (['guest', 'wrong'].includes(page) &&
+                ['request', 'attendance', 'verify'].includes(view))))
+        "
+        role="status"
+      >
+        <h2>신청과 후원이 종료되었습니다.</h2>
+        <p>함께해 주셔서 감사합니다.</p>
+        <RouterLink class="btn" :to="homeLink">홈으로</RouterLink>
+      </section>
       <section v-else-if="['wrong', 'guest'].includes(page)">
         <h2>
           {{
@@ -593,8 +266,15 @@ onMounted(async () => {
         <p v-if="view === 'admin'">
           관리자 계정으로 로그인한 뒤 추가 인증을 진행합니다.
         </p>
+        <p v-else-if="m.ended">
+          기존 계정으로 로그인해 내역을 확인할 수 있습니다.
+        </p>
+        <p v-else-if="page === 'guest' && view === 'fare' && selectedRequest">
+          졸업생 계정으로 로그인하면 선택한 신청을 후원 게시판에서 볼 수
+          있습니다.
+        </p>
         <p v-else>
-          교통비를 신청하려면 ‘재학생’을, 후원하려면 ‘졸업생’을 선택합니다.
+          지원을 신청하려면 ‘재학생’을, 후원하려면 ‘졸업생’을 선택합니다.
         </p>
         <button
           v-if="demo"
@@ -607,9 +287,9 @@ onMounted(async () => {
           데모 역할 선택
         </button>
         <RouterLink
-          v-if="actor === 'guest' && view !== 'admin'"
+          v-if="actor === 'guest' && view !== 'admin' && !m.ended"
           class="btn"
-          :to="toBoard ? '/signup?next=carpool' : '/signup'"
+          :to="signupLink"
           @click="
             view === 'fare' || view === 'sponsorships'
               ? (role = 'alumni')
@@ -621,112 +301,54 @@ onMounted(async () => {
         >
         <RouterLink v-else class="btn" :to="mine">내 화면으로</RouterLink>
       </section>
-      <form
-        v-else-if="['signup', 'login', 'enroll'].includes(page)"
-        @submit.prevent="
-          page === 'enroll'
-            ? send(
-                'join',
-                { role },
-                toBoard ? '/carpool' : role === 'alumni' ? '/fare' : '/verify',
-              )
-            : auth(page)
+
+      <AccountForms
+        v-else-if="
+          ['login', 'signup', 'enroll', 'verify-email', 'factor'].includes(page)
         "
-      >
-        <section>
-          <h2 v-if="adminLogin">관리자 로그인</h2>
-          <h2 v-else-if="page !== 'login'">참여 유형 선택</h2>
-          <p v-if="demo">
-            가상 시연 · 가상 이메일과 비밀번호만 사용합니다. 기존 계정은
-            상단에서 역할을 선택하면 됩니다.
-          </p>
-          <RolePicker v-if="page !== 'login'" v-model="role" />
-          <template v-if="page !== 'enroll'"
-            ><label
-              >이메일<input required type="email" v-model.trim="email" /></label
-            ><label
-              >사이트 전용 비밀번호{{
-                page === "signup" ? ` (${signupMinLength}자 이상)` : ""
-              }}<input
-                required
-                type="password"
-                :minlength="page === 'signup' ? signupMinLength : undefined"
-                v-model="password" /></label
-          ></template>
-          <label v-if="page === 'signup'" class="agree">
-            <input type="checkbox" required v-model="privacyAgreed" />
-            <span
-              >가입과 이메일 인증을 위한
-              <RouterLink to="/privacy" target="_blank" rel="noopener"
-                >개인정보 처리 안내</RouterLink
-              >를 확인하고 수집·이용에 동의합니다.</span
-            >
-          </label>
-          <button class="primary">
-            {{
-              page === "login"
-                ? "로그인"
-                : page === "signup"
-                  ? "가입하고 이메일 인증"
-                  : toBoard
-                    ? "카풀 모집으로"
-                    : role === "alumni"
-                      ? "후원 화면으로"
-                      : "학적 인증하기"
-            }}
-          </button>
-          <button v-if="page === 'login'" type="button" @click="auth('reset')">
-            비밀번호 재설정
-          </button>
-          <RouterLink v-else-if="page === 'signup'" class="btn" :to="loginLink"
-            >이미 가입했다면 로그인</RouterLink
-          >
-        </section>
-      </form>
-      <section v-else-if="page === 'verify-email'">
-        <p>
-          메일에서 인증 링크를 누른 뒤 이 화면으로 돌아옵니다. 메일이 보이지
-          않으면 스팸함을 확인합니다.
-        </p>
-        <p>다른 기기에서 인증했다면 다시 로그인합니다.</p>
-        <RouterLink v-if="actor === 'guest'" class="btn primary" :to="loginLink"
-          >다시 로그인</RouterLink
-        ><template v-else
-          ><button class="primary" @click="auth('refresh')">
-            {{ demo ? "가상 인증 완료" : "인증 확인" }}</button
-          ><button @click="auth('resend')">인증 메일 재발송</button></template
-        >
-      </section>
-      <section v-else-if="page === 'factor'">
-        <form @submit.prevent="unlock">
-          <label
-            >관리자 추가 인증<input
-              type="password"
-              autocomplete="off"
-              required
-              v-model="factorInput"
-          /></label>
-          <p>
-            대시보드 오른쪽 위의 새로고침 버튼을 누르면 목록만 갱신됩니다.
-            브라우저를 새로고침하면 추가 인증이 필요합니다.
-          </p>
-          <button class="primary">인증</button>
-        </form>
-      </section>
+        :navigation="navigation"
+        :session="session"
+        :send="send"
+      />
       <Admin
         @refresh="run(sync)"
-        v-else-if="page === 'admin'"
+        v-else-if="page === 'admin' && hasQueue(m)"
         :m="m"
         @send="send"
       />
-      <Records
-        v-else-if="['my', 'sponsorships', 'fare'].includes(page)"
-        :view="page"
-        :m="m"
-        :opened="opened"
-        @demo-step="demoStep"
-        @send="send"
-      />
+      <template v-else-if="['my', 'sponsorships', 'fare'].includes(page)">
+        <p v-if="page === 'fare' && !offersReady" class="note">
+          {{
+            message
+              ? "후원 목록을 다시 불러와 주세요."
+              : "후원 목록을 불러오는 중…"
+          }}
+        </p>
+        <p
+          v-else-if="
+            page === 'fare' &&
+            m.booking &&
+            selectedRequest &&
+            !message &&
+            offerNotice(selectedRequest)
+          "
+          role="status"
+          class="note"
+        >
+          {{ offerNotice(selectedRequest) }}
+        </p>
+        <!-- Keep unsaved sponsor messages when returning to the offers list. -->
+        <Records
+          v-if="hasRecords(m)"
+          v-show="page !== 'fare' || offersReady"
+          :view="page"
+          :selected-request="selectedRequest"
+          :m="m"
+          :opened="opened"
+          @demo-step="demoStep"
+          @send="send"
+        />
+      </template>
       <section
         v-else-if="
           page !== 'request' && ['APPROVED', 'REVIEW'].includes(status)
@@ -737,30 +359,32 @@ onMounted(async () => {
           심사 결과는 이 화면에서 확인할 수 있습니다. 보완 요청을 받으면 다시
           제출합니다.
         </p>
+        <RouterLink
+          v-else-if="applicationsClosed(m)"
+          class="btn primary"
+          to="/my"
+          >내 요청 보기</RouterLink
+        >
         <RouterLink v-else class="btn primary" to="/request"
           >계속하기</RouterLink
         >
       </section>
       <section
         v-else-if="
-          page === 'request' &&
-          m.rows.filter((r: any) => r.status !== 'NEEDS_CHANGES').length >= 2
+          page === 'request' && route.query.revise !== undefined && !revision
         "
       >
-        양방향 신청이 완료되었습니다.<RouterLink class="btn" to="/my"
-          >내 요청</RouterLink
-        >
+        보완할 신청을 찾을 수 없습니다. 내 요청에서 상태를
+        확인하세요.<RouterLink class="btn" to="/my">내 요청</RouterLink>
       </section>
       <section
-        v-else-if="
-          ['attendance', 'request'].includes(page) && !demo && !m.intake
-        "
+        v-else-if="['attendance', 'request'].includes(page) && !m.intake"
         role="status"
       >
         <h2>
           {{
-            m.ended
-              ? "교통비 접수가 마감되었습니다."
+            m.ended || applicationsClosed(m)
+              ? "신규 지원 신청이 마감되었습니다."
               : "지금은 신청 기간이 아닙니다."
           }}
         </h2>
@@ -769,10 +393,13 @@ onMounted(async () => {
             !m.ended &&
             m.registration &&
             m.starts &&
-            Date.parse(m.starts) > Date.now()
+            Date.parse(m.starts) > (m.serverTime ?? Date.now())
           "
         >
-          {{ displayTime(m.starts) }}부터 교통비 신청이 가능합니다.
+          {{ displayTime(m.starts) }}부터 지원 신청이 가능합니다.
+        </p>
+        <p v-if="applicationsClosed(m) && m.booking">
+          기존 신청은 계속 후원받을 수 있습니다.
         </p>
         <RouterLink class="btn" to="/my">내 요청</RouterLink>
       </section>
@@ -795,7 +422,12 @@ onMounted(async () => {
             파일은 중복으로 처리될 수 있습니다.
           </template>
         </p>
-        <Submit :key="actor + page" :view="page" :m="m" @send="send"
+        <Submit
+          :key="actor + page + (revision?.id ?? '')"
+          :revision="revision"
+          :view="page"
+          :m="m"
+          @send="send"
       /></template>
     </fieldset>
     <footer>
@@ -806,6 +438,7 @@ onMounted(async () => {
         {{ demo ? "데모 · 가상 데이터 전용" : "동문 자율 운영" }} · 학교 공식
         서비스가 아닙니다.
       </p>
+      <ServiceCredits v-if="closingHome" />
     </footer>
   </main>
   <div v-if="modal" class="overlay" @click.self="modal = false">
@@ -815,6 +448,9 @@ onMounted(async () => {
         <button aria-label="닫기" @click="modal = false"><X /></button>
       </div>
       <template v-if="demo">
+        <RouterLink class="btn" to="/demo-account" @click="modal = false"
+          >계좌 수정 요청 체험</RouterLink
+        >
         <RouterLink class="btn primary" to="/demo-verify" @click="modal = false"
           >회원가입 · 자격 인증 체험</RouterLink
         >
@@ -829,9 +465,9 @@ onMounted(async () => {
         </div></template
       >
       <RouterLink
-        v-if="actor === 'guest'"
+        v-if="actor === 'guest' && !m.ended"
         class="btn"
-        :to="toBoard ? '/signup?next=carpool' : '/signup'"
+        :to="signupLink"
         @click="modal = false"
         >회원가입</RouterLink
       ><RouterLink

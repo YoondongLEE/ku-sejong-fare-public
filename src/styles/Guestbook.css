@@ -1,0 +1,196 @@
+/* 방명록의 고정 지면과 모바일 한 쪽 보기 */
+.guestbook {
+  margin-top: 52px;
+  padding: 36px 0 0;
+  color: #30241f;
+  text-align: center;
+  border-top: 1px solid #d8cdbd;
+  scroll-margin-top: 10px;
+}
+.crest {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  color: #b09259;
+}
+.crest svg {
+  width: 59px;
+}
+.crest svg + svg {
+  order: 2;
+  transform: scaleX(-1);
+}
+.crest img {
+  width: 25px;
+  height: auto;
+}
+h2 {
+  font-size: clamp(25px, 3vw, 33px);
+  color: var(--ku);
+  margin: 13px 0 5px;
+}
+.thanks {
+  color: #65564a;
+  font-size: 16px;
+  letter-spacing: -0.03em;
+}
+.binding {
+  margin: 34px auto 0;
+  max-width: 1030px;
+  position: relative;
+  padding: 6px 8px 11px;
+  background: linear-gradient(
+    90deg,
+    #681127,
+    #871a2d 46%,
+    #500c1d 50%,
+    #871a2d 54%,
+    #681127
+  );
+  border-radius: 9px 9px 10px 10px;
+  box-shadow:
+    0 2px 1px #420b18,
+    0 14px 20px -10px #4d2f174d,
+    0 3px 6px #60392d22;
+}
+.spread {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  position: relative;
+  box-shadow:
+    0 1px #c8b394,
+    0 3px #ede1c9,
+    0 4px #bfab8b,
+    0 6px #efe3c8;
+  border-radius: 4px;
+  background: #fffdf6;
+}
+.leaf {
+  padding: 17px 9% 38px 7%;
+  background: linear-gradient(
+    90deg,
+    #ad976d26,
+    transparent 1.5%,
+    transparent 73%,
+    #dbbf880a 86%,
+    #b6986021 95%,
+    #8e724541 99.6%,
+    #75593e6b
+  );
+  position: relative;
+  border-radius: 4px 0 0 4px;
+  min-width: 0;
+}
+.leaf + .leaf {
+  padding-inline: 9% 7%;
+  background: linear-gradient(
+    90deg,
+    #70554069,
+    #b1956840 0.65%,
+    #a38d6317 5%,
+    transparent 24%,
+    transparent 98%,
+    #ad976d26
+  );
+  border-radius: 0 4px 4px 0;
+}
+.ribbon {
+  pointer-events: none;
+  position: absolute;
+  right: 4.5%;
+  top: 1px;
+  width: 26px;
+  height: 55px;
+  z-index: 1;
+  color: #f3d396;
+  background: linear-gradient(90deg, #70021a, #9a1a31 48%, #790019);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%);
+}
+.ribbon svg {
+  width: 17px;
+  margin: 17px auto 0;
+}
+.leaf-body {
+  height: 410px;
+  position: relative;
+}
+.probe {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 0;
+  visibility: hidden;
+  overflow: clip;
+}
+.leaf-body > ol {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+}
+.folio span {
+  position: absolute;
+  right: 10%;
+  font: 500 12px/1.4 var(--ui-font);
+  color: #806342;
+}
+.folio {
+  font:
+    italic 14px/1 Georgia,
+    serif;
+  position: absolute;
+  bottom: 16px;
+  inset-inline: 0;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  color: #977b4d;
+}
+.folio:before,
+.folio:after {
+  content: "";
+  width: 22px;
+  height: 1px;
+  background: #c7ad7b;
+}
+@media (max-width: 900px) {
+  .guestbook {
+    margin-top: 36px;
+    padding-top: 30px;
+  }
+  .spread {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .binding {
+    margin-top: 24px;
+    padding: 5px 5px 10px 9px;
+  }
+  .leaf {
+    padding: 14px 6% 34px;
+    /* Put the bookmark in the margin, outside the measured text column. */
+    padding-right: max(6%, 21px);
+    background: linear-gradient(
+      90deg,
+      #ad976d54,
+      transparent 4%,
+      transparent 98%,
+      #ad976d26
+    );
+  }
+  .leaf-body {
+    height: 440px;
+  }
+  .ribbon {
+    width: 17px;
+    height: 43px;
+    right: 6px;
+  }
+  .ribbon svg {
+    width: 14px;
+    margin-top: 12px;
+  }
+  .thanks {
+    font-size: 14px;
+  }
+}

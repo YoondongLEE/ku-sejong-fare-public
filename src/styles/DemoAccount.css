@@ -1,0 +1,140 @@
+/* 계좌 수정 체험의 역할 선택과 진행 상태 */
+.rehearsal {
+  max-width: 540px;
+  margin: auto;
+}
+aside,
+.summary,
+.account,
+.notice,
+.done {
+  display: grid;
+  gap: 8px;
+}
+aside small {
+  text-align: center;
+}
+.reset,
+.example {
+  padding: 0 4px;
+  border: 0;
+  font-size: 14px;
+  color: var(--ku);
+}
+.roles {
+  display: flex;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+.roles button {
+  flex: 1;
+  border: 0;
+  min-height: 40px;
+  padding: 6px;
+}
+.roles [aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+ol {
+  display: flex;
+  gap: 5px;
+  text-align: center;
+  font-size: 13px;
+}
+li {
+  flex: 1;
+  padding-top: 7px;
+  border-top: 3px solid var(--line);
+}
+.reached {
+  border-color: var(--ku);
+}
+li[aria-current] {
+  font-weight: 750;
+  color: var(--ku);
+}
+.summary {
+  padding-block: 6px 16px;
+  border-bottom: 1px solid var(--line);
+  gap: 2px;
+}
+.amount {
+  font-size: 23px;
+  letter-spacing: -0.045em;
+}
+.notice,
+.account {
+  padding: 16px;
+  background: color-mix(in srgb, var(--ku) 4%, var(--paper));
+  border-radius: 5px;
+}
+.account span {
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.account strong,
+.notice strong,
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.notice svg {
+  flex-shrink: 0;
+}
+.choice {
+  min-height: 42px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.choice input[type="radio"] {
+  width: 19px;
+  height: 19px;
+  min-height: 19px;
+  margin: 0;
+  accent-color: var(--ku);
+}
+legend {
+  font-weight: 700;
+  margin-bottom: 7px;
+}
+.fix {
+  border-color: var(--ku);
+  color: var(--ku);
+}
+.done {
+  justify-items: center;
+  text-align: center;
+  padding: 12px 0;
+}
+.done svg {
+  color: var(--ku);
+}
+@media (max-width: 600px) {
+  section,
+  .rehearsal {
+    gap: 12px;
+  }
+  .account {
+    padding: 12px 16px;
+    gap: 4px;
+  }
+  .summary {
+    padding-block: 2px 10px;
+  }
+}
+@media (max-width: 420px) {
+  .summary span {
+    font-size: 14px;
+  }
+  .amount {
+    font-size: 20px;
+  }
+  h2 {
+    font-size: 18px;
+  }
+}

@@ -1,0 +1,357 @@
+// 자료형과 제약은 DB에서 읽고, 업무상 의미만 여기에서 관리한다.
+// 열 이름을 키로 사용해 마이그레이션에서 순서가 달라져도 설명을 유지한다.
+export const domains = {
+  "행사와 회원": {
+    events: [
+      "행사 일정과 기능별 허용 설정",
+      {
+        id: "단일 행사 키",
+        starts: "접수·예약 시작 시각",
+        closes: "신규 신청 마지막 허용 시각",
+        deadline: "후원 마감 기준 시각",
+        purge: "후원 마감에 연동되는 정리 기준 시각",
+        notice: "행사 안내",
+        venue: "총회 장소",
+        contact: "운영 문의처",
+        policy: "이용 안내 및 정책",
+        cap: "구버전 한도 설정",
+        intake: "등록·신규 접수 허용",
+        booking: "후원 예약 허용",
+        sharing: "계좌 공개 허용",
+        uploads: "증빙 업로드 준비 누계",
+        budget: "증빙 업로드 허용 건수",
+      },
+    ],
+    profiles: [
+      "Firebase 계정과 서비스 역할 연결",
+      {
+        uid: "Firebase 사용자 식별자",
+        id: "심사 등에 사용하는 회원 참조 번호",
+        email_key: "이메일 대조용 HMAC",
+        role: "회원 권한 구분",
+        member: "승인된 학번 대조용 HMAC",
+      },
+    ],
+    verifications: [
+      "회원별 최신 학적·동문 심사",
+      {
+        owner: "심사 대상 회원",
+        status: "심사 상태",
+        details: "검토 중인 소속·성명 등 제출 정보",
+        member: "검토 중인 학번 대조용 HMAC",
+        reason: "판정 사유",
+        created: "심사 접수 시각",
+      },
+    ],
+    attendance: [
+      "회원별 참석 심사 기록",
+      {
+        owner: "참석 확인 대상",
+        status: "참석 심사 상태",
+        reason: "판정 사유",
+        created: "심사 접수 시각",
+      },
+    ],
+    notifications: [
+      "회원별 알림",
+      { owner: "수신 회원", message: "화면에 표시할 알림 내용" },
+    ],
+  },
+  "신청과 후원": {
+    fare_requests: [
+      "비용 신청 한 건과 현재 처리 상태",
+      {
+        id: "신청 번호",
+        owner: "신청 회원",
+        direction: "오는 길·귀가·식비·숙박비 구분",
+        legs: "이용 내역과 항목별 금액",
+        amount: "총 신청액(원)",
+        status: "신청 상태",
+        reason: "처리 사유",
+        created: "신청 기준 시각",
+        posting: "신청자가 공개한 정보와 메시지",
+        reported: "신청 신고 처리 중 여부",
+        thanks: "감사 인사",
+        account_version: "현재 계좌 버전",
+        multi_at: "분할 후원 허용 시각",
+      },
+    ],
+    reservations: [
+      "신청별 후원 예약과 송금 표시 이력",
+      {
+        id: "예약 식별자",
+        req: "후원 대상 신청",
+        sponsor: "후원 회원",
+        expires: "선점 만료 시각",
+        seen: "계좌 열람 시각",
+        active: "현재 예약 점유 여부",
+        posting: "공개할 후원자 정보와 응원글",
+        sponsor_identity: "후원자 소개 정보",
+        sponsor_consent_at: "정보 제공 동의 시각",
+        sponsor_consent_version: "후원자 동의 문안 버전",
+        sponsor_saved_at: "후원자 정보 저장 시각",
+        account_preapproved: "신청 시 계좌 제공에 미리 동의했는지 여부",
+        sent_at: "송금 완료로 기록한 시각",
+        fix_reason: "계좌 수정 요청 사유",
+        corrected_key: "계좌 수정 처리 키",
+        portion: "분할 예약액(원), 기존 전액 예약은 NULL 가능",
+        paid_version: "송금 처리 시 계좌 버전",
+      },
+    ],
+    consents: [
+      "기존 예약별 계좌 제공 동의",
+      { rid: "동의 대상 예약", created: "동의 시각" },
+    ],
+    refund_terms: [
+      "반환 조건별 안내 원문",
+      {
+        version: "반환 조건 버전",
+        wording: "기본 반환 조건 문구",
+        expense_wording: "식비·숙박비 반환 조건 문구",
+      },
+    ],
+    refund_acceptances: [
+      "신청과 예약 과정의 동의 기록",
+      {
+        actor: "동의한 회원",
+        action_key: "동의 작업 중복 방지 키",
+        req: "대상 신청",
+        rid: "예약과 연결된 동의의 예약 번호",
+        amount: "동의 당시 금액(원)",
+        version: "적용한 반환 조건 버전",
+        accepted_at: "동의 시각",
+        publication: "신청 정보 공개 동의 구분",
+        account_consent: "계좌 제공 동의 구분",
+        expense_kind: "동의 대상 비용 종류",
+      },
+    ],
+  },
+  "계좌와 신고": {
+    payout_accounts: [
+      "후원자 송금용 계좌 암호문",
+      { req: "신청 번호", cipher: "송금에 필요한 계좌 정보 암호문" },
+    ],
+    dispute_accounts: [
+      "미해결 송금 신고 확인용 보관본",
+      {
+        req: "신청 번호",
+        cipher: "신고 대응용 계좌 정보 암호문",
+        consent_key: "보관 동의 작업 키",
+        version: "보관 동의 문안 버전",
+        consent_at: "동의 시각",
+        expires: "이 보관본의 열람·정리 기한",
+      },
+    ],
+    disputes: [
+      "예약별 미입금·송금 오류 처리",
+      {
+        rid: "신고 대상 예약",
+        created: "신고 접수 시각",
+        resolved: "처리 결과, NULL이면 미해결",
+      },
+    ],
+    request_reports: [
+      "신청 내용 신고와 운영자 조치",
+      {
+        id: "신고 번호",
+        req: "신고 대상 신청",
+        reporter: "신고 회원",
+        category: "신고 유형",
+        detail: "신고 상세 설명",
+        created: "신고 시각",
+        resolution: "기각 또는 게시 중단 결과",
+        resolved_at: "조치 시각",
+      },
+    ],
+    account_mail: [
+      "계좌 수정 안내 메일 발송 대기열",
+      {
+        rid: "수정 요청이 발생한 예약",
+        delivery: "발송 식별자",
+        due: "다음 처리 예정 시각",
+        attempts: "처리 시도 횟수",
+      },
+    ],
+  },
+  "증빙과 삭제": {
+    evidence: [
+      "비공개 증빙 파일의 메타데이터",
+      {
+        obj: "저장소 객체 식별자",
+        owner: "제출 회원",
+        kind: "파일 용도",
+        req: "연결된 신청 번호, SQL 외래 키 없음",
+        digest: "중복 판별용 파일 지문",
+        created: "등록 시각",
+        blocked: "열람 차단 여부",
+        stored_bytes: "저장 용량(바이트)",
+        slot: "첨부 순서, 신청은 0번 현장 사진과 이후 항목별 증빙",
+      },
+    ],
+    seen_images: [
+      "이미지 재사용 확인용 이력",
+      {
+        obj: "원본 객체 식별자",
+        digest: "이미지 대조용 지문",
+        receipt_req: "영수증과 연결된 신청 번호",
+      },
+    ],
+    deletion_jobs: [
+      "증빙 파일 삭제 대기열",
+      {
+        obj: "삭제할 저장소 객체 식별자",
+        due: "삭제 가능 시각 또는 재시도 시각",
+        failures: "삭제 실패 누계",
+      },
+    ],
+  },
+  "자동 판독": {
+    scan_state: [
+      "판독기 가동 설정과 누계",
+      {
+        id: "설정 키",
+        enabled: "판독 허용",
+        attempts: "판독 시도 누계",
+        approved: "자동 승인 누계",
+        last_seen: "마지막 작업자 응답 시각",
+        stop_at: "판독 중지 예정 시각",
+      },
+    ],
+    scan_work: [
+      "증빙별 작업 배정",
+      {
+        obj: "대상 증빙",
+        lease: "한시 작업 배정 키",
+        expires: "배정 만료 시각",
+        tries: "누적 시도 횟수",
+        issue: "판독 문제 구분",
+      },
+    ],
+    vision_consent: [
+      "증빙별 외부 판독 동의",
+      {
+        obj: "대상 증빙",
+        version: "동의 버전",
+        accepted_at: "동의 시각",
+        ticket: "판독 요청과 연결한 배정 키",
+      },
+    ],
+    vision_control: [
+      "외부 판독 연결 상태",
+      {
+        id: "설정 키",
+        enabled: "외부 판독 허용",
+        probe: "연결 점검 상태",
+        token: "점검 응답 대조 키",
+        started: "점검 시작 시각",
+      },
+    ],
+    vision_counts: [
+      "시간대별 외부 판독 사용량",
+      {
+        zone: "집계 시간대",
+        period: "사용량 집계 기준일",
+        units: "판독 사용 단위 누계",
+      },
+    ],
+  },
+  "이동과 게시물": {
+    carpools: [
+      "카풀 모집과 동승 안내",
+      {
+        id: "게시물 번호",
+        owner: "작성 회원",
+        kind: "모집 구분",
+        origin: "출발지",
+        destination: "목적지",
+        departure: "출발 시각",
+        seats: "인원",
+        note: "상세 안내",
+        chat: "연락용 대화방",
+        closed: "모집 마감 여부",
+        public_note: "안내 문구 공개 여부",
+      },
+    ],
+    taxi_groups: [
+      "공동 택시 영수증과 참여 코드",
+      {
+        receipt: "공유 영수증 객체 키",
+        digest: "영수증 지문",
+        code: "동승 참여 코드",
+        direction: "이동 방향",
+        trip: "공통 이동 내역",
+        seats: "총 탑승 인원",
+        total: "총 결제액(원)",
+        closed: "추가 참여 마감 여부",
+      },
+    ],
+    taxi_shares: [
+      "공동 택시비의 신청별 배분",
+      {
+        req: "동승자 개인 신청",
+        receipt: "공유 영수증",
+        seat: "해당 그룹 내 순번",
+        proof_live: "공동 증빙 사용 여부",
+        accepted_at: "공동 사용 동의 시각",
+        consent: "동의 문안 버전",
+      },
+    ],
+    taxi_receipts: [
+      "개별 택시 영수증 중복 확인",
+      { req: "해당 신청", digest: "영수증 이미지 지문" },
+    ],
+    assembly_posts: [
+      "학생들의 총회 이야기 게시물",
+      {
+        id: "게시물 및 사진 경로의 기준 키",
+        author: "작성자 확인용 HMAC",
+        caption: "게시글 본문",
+        photos: "사진 수",
+        consent: "게시 동의 버전",
+        created: "생성 시각",
+        state: "초안·공개·삭제 대기 상태",
+      },
+    ],
+  },
+  "운영과 통계": {
+    audit_log: [
+      "작업 중복 방지와 접근 감사",
+      {
+        actor: "작업 주체 식별자",
+        k: "작업별 재요청 대조 키",
+        action: "수행한 작업",
+        target: "대상 신청·예약·객체 등 참조값",
+        created: "기록 시각",
+      },
+    ],
+    final_report: [
+      "정리 직전의 누적 통계와 인증 계정 정리 상태",
+      {
+        id: "단일 집계 키",
+        totals: "확정된 집계 결과",
+        frozen_at: "집계 확정 시각",
+        auth_users: "인증 계정 정리 전 대상 수",
+        auth_finished: "인증 계정 정리 완료 기록 시각",
+      },
+    ],
+    r2_daily: [
+      "파일 저장소 일별 사용량",
+      { day: "집계일", writes: "쓰기 횟수", reads: "읽기 횟수" },
+    ],
+    r2_limits: [
+      "저장소 사용량 한도와 승인 상태",
+      {
+        metric: "사용량 항목",
+        allowance: "산정 기준 허용량",
+        reserved: "미리 확보한 사용량",
+        ceiling: "허용 한도 비율(%)",
+        lock_id: "제한 해제 대조 키",
+        locked_at: "제한 시작 시각",
+        attempted: "제한 발생 시 시도량",
+        approved_floor: "승인 유지 기준 사용량",
+        pending: "승인 대기 사용량",
+        approved_at: "승인 시각",
+      },
+    ],
+  },
+};

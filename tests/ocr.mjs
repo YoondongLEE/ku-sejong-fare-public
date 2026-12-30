@@ -19,7 +19,7 @@ try {
   page.on("pageerror", (e) => console.log(e.message));
   await page.goto("http://127.0.0.1:5193/");
   const result = await page.evaluate(async () => {
-    const { reader } = await import("/src/reader.ts");
+    const { reader } = await import("/src/screening/reader.ts");
     const w = await reader();
     const c = document.createElement("canvas");
     c.width = 1050;

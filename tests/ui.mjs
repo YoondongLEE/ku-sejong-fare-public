@@ -1,11 +1,17 @@
-import { createServer } from "vite";
-import { chromium } from "playwright";
+import { existsSync } from "node:fs";
+const printsAvailable = [
+  "sejong-assembly.jpg",
+  "sejong-picket-front.png",
+  "sejong-picket-back.png",
+].every((file) => existsSync("public/" + file));
+import { createDemoServer, launchBrowser } from "./browser.mjs";
 import assert from "node:assert/strict";
-const server = await createServer({
+const server = await createDemoServer({
   server: { host: "127.0.0.1", port: 5191, strictPort: true },
 });
+assert.ok(!server.config.env.VITE_API_URL, "local demo only");
 await server.listen();
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await launchBrowser();
 try {
   const url = "http://127.0.0.1:5191";
   async function page(width) {
@@ -16,31 +22,46 @@ try {
     });
     p.on("dialog", (d) => d.accept());
     p.setDefaultTimeout(8000);
-    await p.goto(url);
-    await p.getByText("교통비 지원 현황").waitFor();
+    await p.goto(url, { timeout: 30000 });
+    await p.getByText("참석 비용 지원 현황").waitFor();
     await p.getByText("참여 현황", { exact: true }).waitFor();
+    assert.equal(await p.locator(".actions + .participation").count(), 1);
     assert.deepEqual(
       await p.locator(".verified-counts span").allTextContents(),
-      ["재학생 99명", "졸업생 3명"],
+      ["발걸음을 내디딘 후배 99명", "마음을 보탠 선배 3명"],
     );
+    assert.deepEqual(await p.locator(".stats dt").allTextContents(), [
+      "선배들의 온기",
+      "응원의 손길",
+      "손길을 기다리는 후배",
+    ]);
     await p.evaluate(() => document.fonts.ready);
     await p.locator(".brand img").evaluate((img) => img.decode());
     assert.equal(
       await p.locator(".brand img").getAttribute("src"),
       "/korea-university.png",
     );
-    const poster = p.getByRole("button", { name: "학생총회 포스터 크게 보기" });
-    assert.equal(
-      await poster.locator("img").evaluate((img) => img.naturalWidth),
-      1280,
-    );
-    await poster.click();
-    const enlarged = p.getByRole("dialog", {
-      name: "고려대학교 세종캠퍼스 학생총회 포스터",
-    });
-    await enlarged.waitFor();
-    await p.keyboard.press("Escape");
-    await enlarged.waitFor({ state: "hidden" });
+    await p.getByRole("img", { name: "고대의 기개와 세종의 지혜로" }).waitFor();
+    if (printsAvailable) {
+      await p.getByRole("button", { name: "포스터·피켓 보기" }).click();
+      const enlarged = p.getByRole("dialog", {
+        name: "고려대학교 세종캠퍼스 학생총회 포스터",
+      });
+      await enlarged.waitFor();
+      assert.equal(
+        await enlarged.locator("img").evaluate(async (img) => {
+          await img.decode();
+          return img.naturalWidth;
+        }),
+        1280,
+      );
+      await p.keyboard.press("Escape");
+      await enlarged.waitFor({ state: "hidden" });
+    } else
+      assert.equal(
+        await p.getByRole("button", { name: "포스터·피켓 보기" }).count(),
+        0,
+      );
     await p.screenshot({ path: "/tmp/ku" + width + ".png" });
     const lists = p.locator(".ledger + .home-lists");
     const waiting = lists.getByRole("region", { name: "매칭 대기" });
@@ -52,14 +73,15 @@ try {
       await rides.locator('a[href="/login?next=carpool"]').count(),
       2,
     );
-    const completed = lists.getByRole("region", { name: "지원 완료" });
+    const completed = lists.getByRole("region", { name: "선후배가 나눈 마음" });
     assert.equal(await waiting.getByRole("listitem").count(), 5);
     assert.equal(await completed.getByRole("listitem").count(), 0);
     assert.match(await waiting.innerText(), /#096/);
+    assert.match(await waiting.innerText(), /택시 3명/);
     assert.match(await waiting.getByRole("heading").innerText(), /12건/);
     assert.match(await completed.getByRole("heading").innerText(), /84건/);
     const toggle = completed.getByRole("button", {
-      name: /지원 완료 (펼치기|접기)/,
+      name: /선후배가 나눈 마음 (펼치기|접기)/,
     });
     assert.equal(await toggle.getAttribute("aria-expanded"), "false");
     for (const item of [
@@ -91,30 +113,189 @@ try {
             middle.y === second.y,
     );
     await lists.screenshot({ path: "/tmp/ku-lists-" + width + ".png" });
-    await waiting.getByRole("button", { name: "매칭 대기 더 보기" }).click();
-    assert.equal(await waiting.getByRole("listitem").count(), 10);
-    assert.match(await waiting.getByRole("heading").innerText(), /12건/);
+    const dialog = p.getByRole("dialog");
+    const prev = dialog.getByRole("button", { name: "이전", exact: true });
+    const next = dialog.getByRole("button", { name: "다음", exact: true });
+    const pageSelect = dialog.getByLabel("페이지 선택");
+    const numbers = dialog.locator(".page-number");
+    const active = numbers.and(dialog.locator('[aria-current="page"]'));
+    const allWaiting = waiting.getByRole("button", {
+      name: "매칭 대기 전체 보기",
+    });
+    const allCompleted = completed.getByRole("button", {
+      name: "선후배가 나눈 마음 전체 보기",
+    });
+    await allWaiting.click();
+    await p.getByRole("dialog", { name: "매칭 대기 전체 보기" }).waitFor();
+    assert.equal(await dialog.getByRole("listitem").count(), 10);
+    assert.equal(await dialog.getByText("신고하기").count(), 10);
+    assert.deepEqual(await numbers.allTextContents(), ["1", "2"]);
+    assert.equal(await active.innerText(), "1");
+    assert(await prev.isDisabled());
+    const footer = dialog.locator(".pagination");
+    const footerY = (await footer.boundingBox()).y;
+    await dialog.getByRole("listitem").last().scrollIntoViewIfNeeded();
+    assert.equal((await footer.boundingBox()).y, footerY);
+    await next.click();
+    assert.equal(await dialog.getByRole("listitem").count(), 2);
+    assert.match(await dialog.innerText(), /#086/);
+    assert.equal(await pageSelect.inputValue(), "2");
+    assert.equal(await active.innerText(), "2");
+    assert(await next.isDisabled());
+    await prev.click();
+    assert.equal(
+      await dialog.locator(".entries").evaluate((el) => el.scrollTop),
+      0,
+    );
+    await p.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    assert.equal(await waiting.getByRole("listitem").count(), 5);
     assert.equal(await completed.getByRole("listitem").count(), 0);
+    await allCompleted.click();
+    await p
+      .getByRole("dialog", { name: "선후배가 나눈 마음", exact: true })
+      .waitFor();
+    assert.equal(await pageSelect.inputValue(), "1");
+    assert.equal(await dialog.getByRole("listitem").count(), 10);
+    assert.equal(await dialog.getByText("신고하기").count(), 0);
+    assert.equal(await dialog.locator("a.entry").count(), 0);
+    // Both single and split sponsorships end with one student reply.
+    const threads = dialog.locator(".thread");
+    for (const [index, speakers] of [
+      [0, [false, true, false]],
+      [1, [false, true, true, false]],
+    ]) {
+      const thread = threads.nth(index);
+      assert.deepEqual(
+        await thread
+          .locator(".turn")
+          .evaluateAll((turns) =>
+            turns.map((turn) => turn.classList.contains("senior")),
+          ),
+        speakers,
+      );
+      assert.equal(
+        await thread.locator(".byline").last().innerText(),
+        "후배의 감사 인사",
+      );
+    }
+    assert.equal(await threads.nth(2).locator(".bubble").count(), 0);
+    assert.match(
+      await threads.nth(2).innerText(),
+      /익명의 선배님이 후원했습니다/,
+    );
+    assert(
+      await dialog
+        .locator(".entries")
+        .evaluate((el) => el.scrollWidth <= el.clientWidth),
+    );
+    assert(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth));
+    assert.deepEqual(await numbers.allTextContents(), [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+    ]);
+    assert(
+      await dialog
+        .locator(".page-controls button")
+        .evaluateAll((buttons) =>
+          buttons.every((b) => b.offsetWidth >= 43 && b.offsetHeight >= 44),
+        ),
+    );
+    await dialog.getByRole("button", { name: "5페이지" }).click();
+    assert.equal(await active.innerText(), "5");
+    assert.equal(await pageSelect.inputValue(), "5");
+    assert.deepEqual(await numbers.allTextContents(), [
+      "3",
+      "4",
+      "5",
+      "6",
+      "7",
+    ]);
+    assert.match(await footer.innerText(), /41–50건/);
+    await dialog.screenshot({
+      path: "/tmp/ku-completed-pages-" + width + ".png",
+    });
+    await pageSelect.selectOption("9");
+    assert.equal(await active.innerText(), "9");
+    assert.deepEqual(await numbers.allTextContents(), [
+      "5",
+      "6",
+      "7",
+      "8",
+      "9",
+    ]);
+    assert.equal(await dialog.getByRole("listitem").count(), 4);
+    assert.match(await dialog.innerText(), /#001/);
+    assert(await next.isDisabled());
+    await dialog.getByRole("button", { name: "전체 보기 닫기" }).click();
+    assert.equal(await toggle.getAttribute("aria-expanded"), "false");
     await toggle.click();
     assert.equal(await toggle.getAttribute("aria-expanded"), "true");
     assert.equal(await completed.getByRole("listitem").count(), 5);
     assert.match(await completed.innerText(), /#084/);
-    await completed.getByRole("button", { name: "지원 완료 더 보기" }).click();
-    assert.equal(await completed.getByRole("listitem").count(), 10);
     await toggle.click();
     assert.equal(await completed.getByRole("listitem").count(), 0);
-    assert.equal(await waiting.getByRole("listitem").count(), 10);
+    assert.equal(await waiting.getByRole("listitem").count(), 5);
     assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth));
     return p;
   }
   const [s, a, d, wide] = await Promise.all([360, 390, 430, 1200].map(page));
+  const publicHome = "https://ku-sejong-fare.pages.dev/";
+  for (const native of [true, false]) {
+    const p = await browser.newPage({ viewport: { width: 320, height: 720 } });
+    p.setDefaultTimeout(5000);
+    await p.addInitScript((native) => {
+      Object.defineProperty(navigator, "share", {
+        value: native
+          ? async ({ url }) => {
+              window.shared = url;
+            }
+          : undefined,
+      });
+      Object.defineProperty(navigator, "clipboard", {
+        value: {
+          writeText: async (url) => {
+            window.shared = url;
+          },
+        },
+      });
+    }, native);
+    await p.goto(url + "/?test=private");
+    const notice = p.getByRole("complementary", {
+      name: "참석 비용 지원 공유 안내",
+    });
+    await notice.getByText("신청 마감 안내").waitFor();
+    assert.match(await notice.innerText(), /기존 신청 건은 계속 후원/);
+    assert.doesNotMatch(
+      await notice.innerText(),
+      /식비·숙박비|신청 횟수 제한|분할 후원/,
+    );
+    await notice
+      .getByRole("button", { name: native ? "공유하기" : "링크 복사" })
+      .click();
+    assert.equal(await p.evaluate(() => window.shared), publicHome);
+    if (!native) {
+      await notice.getByText("복사 완료").waitFor();
+      await p.evaluate(() => {
+        navigator.clipboard.writeText = () => Promise.reject();
+      });
+      await notice.getByRole("button", { name: "링크 복사" }).click();
+      await notice.getByText(publicHome).waitFor();
+    }
+    assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth));
+    await p.close();
+  }
+  console.log("public notice, share and copy fallback OK");
   // Carpool is shared by members without exposing links to guests.
   const ridePage = async (width, role) => {
     const p = await browser.newPage({ viewport: { width, height: 800 } });
     p.setDefaultTimeout(6000);
     p.on("dialog", (d) => d.accept());
     await p.goto(url);
-    await p.locator('nav a[href="/carpool"]').click();
+    await p.locator('.compact a[href="/carpool"]').click();
     await p.getByText("서울역", { exact: true }).waitFor();
     assert.equal(await p.locator("article").count(), 2);
     assert.equal(
@@ -214,42 +395,68 @@ try {
   gallery.setDefaultTimeout(5000);
   await gallery.clock.install();
   await gallery.goto(url);
-  const activePrint = (name) =>
-    gallery.getByRole("button", { name, exact: true, pressed: true }).waitFor();
   const galleryButton = (name) =>
     gallery.getByRole("button", { name, exact: true });
-  await activePrint("포스터");
-  await gallery.clock.fastForward(5100);
-  await activePrint("피켓 앞면");
-  await gallery.clock.fastForward(5100);
-  await activePrint("피켓 뒷면");
-  await gallery.clock.fastForward(7000);
-  await activePrint("피켓 뒷면");
-  await gallery.clock.fastForward(3100);
-  await activePrint("포스터");
-  await galleryButton("자동 넘김 일시정지").click();
-  await gallery.clock.fastForward(11000);
-  await activePrint("포스터");
-  await galleryButton("자동 넘김 재생").click();
-  await gallery.clock.fastForward(5100);
-  await activePrint("피켓 앞면");
-  await galleryButton("학생총회 피켓 앞면 크게 보기").tap();
-  await gallery.clock.fastForward(11000);
-  const zoom = gallery.getByRole("dialog");
-  await zoom.getByText(/피켓 앞면/).waitFor();
-  await zoom.getByRole("button", { name: "다음" }).click();
-  await zoom.getByText(/피켓 뒷면/).waitFor();
-  await gallery.keyboard.press("Escape");
-  await zoom.waitFor({ state: "hidden" });
-  await gallery.emulateMedia({ reducedMotion: "reduce" });
-  await galleryButton("자동 넘김 재생").waitFor();
-  await gallery.clock.fastForward(11000);
-  await activePrint("피켓 뒷면");
-  await galleryButton("다음 이미지").click();
-  await activePrint("포스터");
+  const seal = gallery.locator("figure .seal");
+  const inscription = gallery.locator("figure canvas");
+  await inscription.waitFor();
+  await gallery.clock.fastForward(6000);
+  await seal.waitFor();
+  const finalInk = await inscription.evaluate(
+    (canvas) => canvas.toDataURL().length,
+  );
+  await galleryButton("다시 쓰기").click();
+  await gallery.clock.fastForward(1500);
+  assert(!(await seal.isVisible()));
+  const firstLine = await inscription.evaluate(
+    (canvas) => canvas.toDataURL().length,
+  );
+  assert(firstLine > 10000 && firstLine < finalInk);
+  await gallery.clock.fastForward(5000);
+  await seal.waitFor();
+  assert.equal(
+    await inscription.evaluate((canvas) => canvas.toDataURL().length),
+    finalInk,
+  );
+  if (printsAvailable) {
+    await galleryButton("포스터·피켓 보기").tap();
+    const zoom = gallery.getByRole("dialog");
+    const activePrint = (name) => zoom.getByText(new RegExp(name)).waitFor();
+    await activePrint("포스터");
+    await gallery.clock.fastForward(5100);
+    await activePrint("피켓 앞면");
+    await gallery.clock.fastForward(5100);
+    await activePrint("피켓 뒷면");
+    await gallery.clock.fastForward(7000);
+    await activePrint("피켓 뒷면");
+    await gallery.clock.fastForward(3100);
+    await activePrint("포스터");
+    await galleryButton("자동 넘김 일시정지").click();
+    await gallery.clock.fastForward(11000);
+    await activePrint("포스터");
+    await galleryButton("자동 넘김 재생").click();
+    await gallery.clock.fastForward(5100);
+    await activePrint("피켓 앞면");
+    await galleryButton("다음").click();
+    await activePrint("피켓 뒷면");
+    await gallery.emulateMedia({ reducedMotion: "reduce" });
+    await galleryButton("자동 넘김 재생").waitFor();
+    await gallery.clock.fastForward(11000);
+    await activePrint("피켓 뒷면");
+    await gallery.keyboard.press("ArrowRight");
+    await activePrint("포스터");
+    await gallery.keyboard.press("Escape");
+    await zoom.waitFor({ state: "hidden" });
+  } else await gallery.emulateMedia({ reducedMotion: "reduce" });
+  await galleryButton("다시 쓰기").waitFor({ state: "detached" });
+  assert.equal(await galleryButton("다시 쓰기").count(), 0);
+  await gallery.reload();
+  await seal.waitFor();
   assert(await gallery.evaluate(() => document.body.scrollWidth <= innerWidth));
   await gallery.close();
-  console.log("home gallery autoplay, pause, zoom and reduced motion OK");
+  console.log(
+    "picket writing, replay, available gallery controls and reduced motion OK",
+  );
   // Preview both roles without writing to the shared demo.
   const preview = await browser.newPage({
     viewport: { width: 360, height: 780 },
@@ -403,12 +610,143 @@ try {
   );
   await home.getByRole("region", { name: "매칭 대기" }).waitFor();
   await home.reload();
-  await home.getByRole("region", { name: "지원 완료" }).waitFor();
+  await home.getByRole("region", { name: "선후배가 나눈 마음" }).waitFor();
   assert.equal(await home.locator(".home-lists .sponsor").count(), 0);
+  assert.equal(await home.locator(".waiting a.entry").count(), 0);
   await home.close();
+  // Following a public listing selects the same request without reserving it.
+  const jump = await browser.newPage({ viewport: { width: 360, height: 800 } });
+  jump.setDefaultTimeout(8000);
+  const jumpOps = [];
+  jump.on("request", (req) => {
+    if (req.url() === url + "/api") jumpOps.push(req.postDataJSON().op);
+  });
+  await jump.goto(url);
+  const waitingBoard = jump.getByRole("region", { name: "매칭 대기" });
+  const listing = waitingBoard.getByRole("link", { name: /#095/ });
+  await listing.click();
+  await jump.waitForURL(url + "/fare?request=95");
+  await jump.locator('a[href="/login?request=95"]').click();
+  await jump.locator(".switch").click();
+  await jump.getByRole("button", { name: "동문 A", exact: true }).click();
+  const topOffer = jump.locator(".stack section").first();
+  await topOffer.getByText(/선택한 신청.*#095/).waitFor();
+  await topOffer.getByText("내비게이션 주행 이력 1 보기").waitFor();
+  await jump.getByRole("button", { name: "홈으로" }).click();
+  await jump.getByLabel("선후배가 나눈 마음 펼치기").click();
+  assert.equal(await jump.locator(".completed a.entry").count(), 0);
+  await waitingBoard
+    .getByRole("button", { name: "매칭 대기 전체 보기" })
+    .click();
+  await jump.getByRole("dialog").getByRole("link", { name: /#089/ }).click();
+  await topOffer.getByText(/선택한 신청.*#089/).waitFor();
+  await jump.reload();
+  await topOffer.getByText(/선택한 신청.*#089/).waitFor();
+  await jump.goto(url + "/fare?request=84");
+  await jump.getByText(/#084 신청은 이미 지원이 완료되었습니다/).waitFor();
+  await jump.goto(url + "/fare?request=9999");
+  await jump.getByText(/#9999 신청은 지금 후원할 수 없습니다/).waitFor();
+  assert(!jumpOps.includes("reserve"));
+  await jump.goto(url + "/fare?request=89");
+  await topOffer.getByText(/선택한 신청.*#089/).waitFor();
+  // A different donor reserves the open application while this page is stale.
+  const otherDonor = async (op, b = {}) => {
+    const response = await jump.request.post(url + "/api", {
+      headers: { Origin: url },
+      data: { who: "d2", op, b },
+    });
+    assert.equal(response.status(), 200);
+    return response.json();
+  };
+  await otherDonor("reserve", { id: 89 });
+  await topOffer.getByRole("button", { name: "후원하기", exact: true }).click();
+  const taken = /#089 신청은 다른 졸업생이 먼저 예약해 후원을 진행 중입니다/;
+  await jump.getByRole("alert").filter({ hasText: taken }).waitFor();
+  await jump.reload();
+  await jump.getByRole("status").filter({ hasText: taken }).waitFor();
+  const otherRow = (await otherDonor("me")).rows.find((r) => r.id === 89);
+  await otherDonor("cancel", { id: 89, rid: otherRow.rid });
+  await jump.reload();
+  await topOffer.getByText(/선택한 신청.*#089/).waitFor();
+  assert.equal(await jump.getByText(taken).count(), 0);
+  await jump.close();
+  console.log("home to selected offer, sign-in, reload and stale links OK");
+  // Keep each tab mounted across the scheduled opening. Device time is
+  // deliberately five minutes fast, and one API response is still closed.
+  for (const [path, who, closed, open] of [
+    ["/", "guest", "사전등록 중", "신청 접수 중"],
+    ["/request", "s1", "지금은 신청 기간이 아닙니다.", "현장 사진"],
+    ["/fare", "d1", "후원 예약은", "즉시 15분간 예약됩니다"],
+  ]) {
+    const tab = await browser.newPage({
+      viewport: { width: 390, height: 844 },
+    });
+    tab.setDefaultTimeout(5000);
+    const start = Date.parse("2026-12-27T09:00:00+09:00");
+    const local = start + 300000;
+    await tab.clock.install({ time: new Date(local - 30000) });
+    await tab.clock.pauseAt(new Date(local - 10000));
+    await tab.addInitScript((id) => (sessionStorage.actor = id), who);
+    let serverTime = start - 10000;
+    let polls = 0;
+    await tab.route("**/api", async (route) => {
+      const response = await route.fetch();
+      const json = await response.json();
+      json.starts = new Date(start).toISOString();
+      json.intake = json.booking = serverTime >= start && ++polls > 1;
+      json.serverTime = polls === 1 ? start - 1 : serverTime;
+      if (!json.intake) delete json.publicLists;
+      await route.fulfill({ response, json });
+    });
+    let navigations = 0;
+    tab.on("request", (request) => {
+      if (request.isNavigationRequest()) navigations++;
+    });
+    await tab.goto(url + path);
+    await tab.getByText(closed).first().waitFor();
+    if (path === "/") {
+      assert.equal(await tab.locator(".schedule .verified-counts").count(), 1);
+      assert.equal(await tab.locator(".participation").count(), 0);
+    }
+    await tab.clock.fastForward(9999);
+    assert.equal(polls, 0);
+    serverTime = start;
+    const refreshed = tab.waitForResponse("**/api");
+    await tab.clock.fastForward(1);
+    await (await refreshed).finished();
+    assert.equal(polls, 1);
+    await tab.getByText(closed).first().waitFor();
+    await tab.clock.resume();
+    await tab.getByText(open).first().waitFor();
+    if (path === "/") {
+      assert.equal(await tab.locator(".schedule .verified-counts").count(), 0);
+      const counts = tab.locator(".actions + .participation .verified-counts");
+      assert.deepEqual(await counts.locator("span").allTextContents(), [
+        "발걸음을 내디딘 후배 99명",
+        "마음을 보탠 선배 3명",
+      ]);
+      assert(
+        await counts
+          .locator("b")
+          .first()
+          .evaluate((el) => parseFloat(getComputedStyle(el).fontSize) >= 30),
+      );
+    }
+    assert.equal(navigations, 1);
+    await tab.close();
+  }
+  console.log("opening on home, request and fare without reload OK");
   async function checkKupidExample(page) {
     await page.getByText(/얼굴 사진은 가리셔도 무방합니다/).waitFor();
     const open = page.getByRole("button", { name: "학적정보 예시 크게 보기" });
+    if (!existsSync("public/kupid-example-masked.png")) {
+      assert.equal(await open.count(), 0);
+      await page
+        .getByText(/한글 이름, 학번, 학년·학기 옆 학적 상태, 학과·전공/)
+        .first()
+        .waitFor();
+      return;
+    }
     const dialog = page.getByRole("dialog", {
       name: "KUPID 학적정보 캡처 예시",
     });
@@ -450,13 +788,13 @@ try {
     'a[href="/admin"], a[href="/login?next=admin"]',
   );
   await menu.goto(url);
-  await menu.getByText("교통비 지원 현황").waitFor();
+  await menu.getByText("참석 비용 지원 현황").waitFor();
   assert.equal(await menu.locator("figure a").count(), 0);
   await menu.goto(url + "/demo-verify?role=alumni&step=done");
-  await menu.getByText("교통비 지원 현황").waitFor();
+  await menu.getByText("참석 비용 지원 현황").waitFor();
   assert.equal(await menu.getByText("데모 · 인증 과정").count(), 0);
   await menu.goto(url);
-  await menu.getByText("교통비 지원 현황").waitFor();
+  await menu.getByText("참석 비용 지원 현황").waitFor();
   assert.equal(
     await menu
       .getByRole("link", { name: "카카오톡 문의" })
@@ -558,6 +896,31 @@ try {
     await click(p, x);
   }
   const refresh = (p) => p.getByLabel("새로고침").click();
+  const photos = s.locator('input[type="file"]');
+  assert.match(await photos.first().getAttribute("accept"), /image\/heic/);
+  await photos.first().setInputFiles("tests/fixtures/rotated.heic");
+  await photos.nth(1).setInputFiles("tests/fixtures/large.heic");
+  const previews = s.getByAltText("제출 사진 미리보기");
+  await previews.nth(1).waitFor({ timeout: 20000 });
+  assert.deepEqual(
+    await previews.evaluateAll((imgs) =>
+      Promise.all(
+        imgs.map(async (img) => {
+          await img.decode();
+          return [
+            img.src.startsWith("data:image/jpeg;"),
+            img.naturalWidth,
+            img.naturalHeight,
+          ];
+        }),
+      ),
+    ),
+    [
+      [true, 480, 640],
+      [true, 1500, 1125],
+    ],
+  );
+  console.log("HEIC photo and receipt previews OK");
   await s.getByLabel(/개인정보 처리 안내를 확인하고/).check();
   const agreement = s.getByLabel(/실제 이용한 교통비만 신청/);
   assert(await agreement.evaluate((el) => el.validity.valueMissing));
@@ -579,7 +942,24 @@ try {
   const accountConsent = s.getByLabel(/매칭된 후원자에게 계좌 정보/);
   assert(await accountConsent.evaluate((input) => input.validity.valueMissing));
   await accountConsent.check();
-  await s.getByLabel(/후배의 한마디/).fill("후원해 주셔서 감사합니다!");
+  const retention = s.getByLabel(
+    /필수.*미입금·송금 오류 확인을 위한 계좌 보관/,
+  );
+  assert(
+    await retention.evaluate(
+      (el) => el.required && !el.checked && el.validity.valueMissing,
+    ),
+  );
+  assert(
+    await s
+      .getByRole("button", { name: "교통비 신청하기", exact: true })
+      .isDisabled(),
+  );
+  await retention.check();
+  const fullMessage =
+    "후원해 주셔서 감사합니다!  ".padEnd(117, "가") + "끝까지";
+  assert.equal(fullMessage.length, 120);
+  await s.getByLabel(/후배의 한마디/).fill(fullMessage);
   await click(s, "교통비 신청하기");
   await s.getByText("매칭 대기", { exact: true }).waitFor();
   await a.emulateMedia({ reducedMotion: "reduce" });
@@ -615,6 +995,35 @@ try {
   await refresh(a);
   await reportRow.getByText(/신고 테스트/).waitFor();
   await reportRow.getByText(/실제 이용일이 12월 26~28일을 벗어나요/).waitFor();
+  await reportRow.getByText("s1@example.org").waitFor();
+  assert.equal(
+    await reportRow.locator(".application-message").textContent(),
+    fullMessage,
+  );
+  await reportRow.getByText("현장 사진", { exact: true }).waitFor();
+  await reportRow.getByText("교통편 2 · 영수증", { exact: true }).waitFor();
+  assert.equal(await reportRow.getByText("등록 계좌 확인").count(), 0);
+  // 브라우저가 페이지를 캐시에 보관해도 관리자 미리보기는 다시 나타나지 않는다.
+  const adminPage = reportRow.page();
+  const original = reportRow.getByText("현장 사진", { exact: true });
+  await original.click();
+  const proof = adminPage.getByText(
+    /가상 심사 자료 · 실제 이미지는 저장되지 않습니다/,
+  );
+  await proof.waitFor();
+  await adminPage.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+  await proof.waitFor({ state: "detached" });
+  await reportRow.getByText("현장 사진 · 열람함", { exact: true }).click();
+  await proof.waitFor();
+  await adminPage.evaluate(() => {
+    Object.defineProperty(document, "hidden", {
+      configurable: true,
+      value: true,
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+    delete document.hidden;
+  });
+  await proof.waitFor({ state: "detached" });
   await reportRow.getByText("신고 기각").click();
   await reportRow.waitFor({ state: "hidden" });
   await refresh(d);
@@ -643,8 +1052,30 @@ try {
   };
   await assertRevealLast();
   await offer.screenshot({ path: "/tmp/ku-alumni.png" });
-  await offer.getByText("후원 정보 저장").click();
-  await offer.getByText(/저장 완료/).waitFor();
+  async function saveWithoutJump(section, label) {
+    const button = section.getByRole("button", { name: label, exact: true });
+    await button.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    const position = () =>
+      section.evaluate((el) => [
+        window.scrollY,
+        el.querySelector(".sponsor-info").getBoundingClientRect().top,
+        el.querySelector(".sponsor-info button.primary").getBoundingClientRect()
+          .top,
+        el.querySelector(".sponsor-info + button").getBoundingClientRect().top,
+      ]);
+    const before = await position();
+    assert(before[0] > 0);
+    await button.click();
+    await section.getByText("저장 완료", { exact: true }).waitFor();
+    assert.deepEqual(await position(), before);
+    assert.equal(
+      await section
+        .getByRole("button", { name: /공개 철회|익명으로 변경/ })
+        .count(),
+      0,
+    );
+  }
+  await saveWithoutJump(offer, "후원 정보 저장");
   await assertRevealLast();
   await refresh(s);
   await s.getByText(/조심히 다녀오세요/).waitFor();
@@ -652,11 +1083,72 @@ try {
   assert.equal(await s.getByText("이 후원자에게 계좌 제공 동의").count(), 0);
   await click(d, "계좌 확인하기");
   await d.getByText(/DEMO-ONLY/).waitFor();
+  const unpaidButton = offer.getByRole("button", { name: "미입금·오류 신고" });
+  assert.equal(await unpaidButton.count(), 0);
+  await click(d, "계좌 수정 요청");
+  await offer.getByLabel("수정 요청 사유").selectOption("number");
+  assert(await offer.getByText("수정 요청 보내기").isDisabled());
+  await offer.getByLabel(/아직 송금하지/).check();
+  await click(d, "수정 요청 보내기");
+  await offer.getByText("계좌 수정 대기", { exact: true }).waitFor();
+  assert.equal(await offer.getByText(/DEMO-ONLY/).count(), 0);
+  assert.equal(
+    await offer
+      .getByRole("button", { name: /송금 완료 표시|계좌 다시 확인/ })
+      .count(),
+    0,
+  );
+  await refresh(s);
+  await s.getByText("사유 · 계좌번호 오류").waitFor();
+  await click(s, "계좌 정보 수정하기");
+  await s.getByLabel(/수정한 계좌 정보를/).check();
+  assert(await s.getByText("계좌 수정 저장", { exact: true }).isDisabled());
+  assert.equal(await retention.isChecked(), false);
+  await retention.check();
+  await click(s, "계좌 수정 저장");
+  await s.getByText("계좌 수정 완료", { exact: true }).waitFor();
+  await refresh(d);
+  await offer.getByText("수정된 계좌 확인하기").waitFor();
+  assert.equal(
+    await offer.getByText("송금 완료 표시", { exact: true }).count(),
+    0,
+  );
+  await click(d, "수정된 계좌 확인하기");
+  await offer.getByText(/DEMO-UPDATED/).waitFor();
+  await d.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+  await offer.getByText(/DEMO-UPDATED/).waitFor({ state: "detached" });
+  await click(d, "수정된 계좌 확인하기");
+  await offer.getByText(/DEMO-UPDATED/).waitFor();
+  console.log("Account correction, pagehide and same sponsor re-read OK");
+  const transferDialog = (page) =>
+    page.getByRole("dialog", { name: "송금 완료 확인" });
+  const checkTotal = async (scope, expected) => {
+    const total = scope.locator(".transfer-amount:visible strong");
+    assert.equal(await total.innerText(), expected);
+    assert(
+      await total.evaluate(
+        (el) =>
+          parseFloat(getComputedStyle(el).fontSize) >= 24 &&
+          el.scrollWidth <= el.clientWidth,
+      ),
+    );
+  };
+  await checkTotal(offer, "15,300원");
   await click(d, "송금 완료 표시");
+  await checkTotal(transferDialog(d), "15,300원");
+  await transferDialog(d).getByText("돌아가기").click();
+  await offer.getByText(/DEMO-UPDATED/).waitFor();
+  await click(d, "송금 완료 표시");
+  await transferDialog(d).getByText("가상 송금 완료").click();
   await offer.getByText("지원 완료", { exact: true }).waitFor();
+  assert.equal(await unpaidButton.count(), 0);
+  const reportButton = { name: "신고하기", exact: true };
+  assert.equal(await offer.getByRole("button", reportButton).count(), 0);
   assert.equal(await offer.getByText(/DEMO-ONLY/).count(), 0);
   await wide.reload();
-  await wide.getByRole("heading", { name: /지원 완료.*85건/ }).waitFor();
+  await wide
+    .getByRole("heading", { name: /선후배가 나눈 마음.*85건/ })
+    .waitFor();
   await refresh(s);
   assert.equal(await s.getByText("수령 확인", { exact: true }).count(), 0);
   await s.getByText("감사 인사 남기기 (선택)").click();
@@ -681,10 +1173,15 @@ try {
   await report.saveAs("/tmp/ku-operating-test.xlsx");
   await wide.reload();
   await wide.locator(".ledger").getByText("85건").waitFor();
-  await wide.getByRole("heading", { name: /지원 완료.*85건/ }).waitFor();
-  await wide.getByLabel("지원 완료 펼치기").click();
-  await wide.getByText(/조심히 다녀오세요/).waitFor();
   await wide
+    .getByRole("heading", { name: /선후배가 나눈 마음.*85건/ })
+    .waitFor();
+  await wide.getByLabel("선후배가 나눈 마음 펼치기").click();
+  const completedList = wide.getByRole("region", {
+    name: "선후배가 나눈 마음",
+  });
+  await completedList.getByText(/조심히 다녀오세요/).waitFor();
+  await completedList
     .getByText("경영학부 19학번 홍길동 선배님이 후원했습니다.")
     .waitFor();
   await wide.getByText(/덕분에 잘 다녀왔어요/).waitFor();
@@ -708,12 +1205,19 @@ try {
   assert.equal(await example.getByLabel("이름 (선택)").inputValue(), "홍길동");
   await again.uncheck();
   await example.getByLabel(/선배의 한마디/).fill("응원합니다!");
-  await example.getByText("익명으로 저장").click();
-  await example.getByText(/저장 완료 · 익명 후원/).waitFor();
+  await saveWithoutJump(example, "익명으로 저장");
+  const savedMessage = example.getByLabel(/선배의 한마디/);
+  await savedMessage.fill("수정 중");
+  assert(await example.getByText("익명으로 저장").isEnabled());
+  await example.getByText("수정 취소").click();
+  assert.equal(await savedMessage.inputValue(), "응원합니다!");
   await d.reload();
   await example.getByText("계좌 확인하기").click();
   await example.getByText(/DEMO-ONLY/).waitFor();
-  await example.getByText("송금 완료 표시").click();
+  await example
+    .getByRole("button", { name: "송금 완료 표시", exact: true })
+    .click();
+  await transferDialog(d).getByText("가상 송금 완료").click();
   await example.getByText("지원 완료", { exact: true }).waitFor();
   await example.getByText("감사 인사 남기기 (선택)").click();
   await example.getByLabel(/후원 감사 메시지/).fill("감사합니다 선배님!");
@@ -721,35 +1225,108 @@ try {
   await example.getByText(/감사합니다 선배님/).waitFor();
   assert.equal(await example.getByText(/DEMO-ONLY/).count(), 0);
   await wide.reload();
-  await wide.getByRole("heading", { name: /지원 완료.*86건/ }).waitFor();
-  await wide.getByLabel("지원 완료 펼치기").click();
   await wide
-    .getByRole("region", { name: "지원 완료" })
+    .getByRole("heading", { name: /선후배가 나눈 마음.*86건/ })
+    .waitFor();
+  await wide.getByLabel("선후배가 나눈 마음 펼치기").click();
+  await wide
+    .getByRole("region", { name: "선후배가 나눈 마음" })
     .getByText("#096")
     .waitFor();
+  const waitingList = wide.getByRole("region", { name: "매칭 대기" });
+  assert.equal(
+    await completedList.getByRole("button", reportButton).count(),
+    0,
+  );
+  assert.ok((await waitingList.getByRole("button", reportButton).count()) > 0);
   await wide
     .locator("li")
     .filter({ hasText: "#096" })
     .getByText("익명의 선배님이 후원했습니다.")
     .waitFor();
-  await offer.getByText("후원자 정보 공개 철회").click();
+  await offer
+    .getByRole("button", { name: "익명으로 변경", exact: true })
+    .click();
   await offer.getByText("익명의 선배님이 후원했습니다.").waitFor();
   await wide.reload();
-  await wide.getByLabel("지원 완료 펼치기").click();
-  await wide.getByText(/조심히 다녀오세요/).waitFor();
+  await wide.getByLabel("선후배가 나눈 마음 펼치기").click();
+  await completedList.getByText(/조심히 다녀오세요/).waitFor();
   assert.equal(await wide.getByText(/홍길동/).count(), 0);
   console.log("single-tab sponsor demo OK");
   // Start a second application, switch roles in one tab and follow that same request.
-  await s.getByText("교통비 신청", { exact: true }).first().click();
+  await s.getByText("지원 신청", { exact: true }).first().click();
   await s.waitForURL(url + "/request");
+  const transport = s.getByLabel(/교통수단/).last();
+  const riders = s.getByLabel(/택시 탑승 인원 \(명\)/);
+  assert.equal(await riders.count(), 0);
+  await transport.selectOption("택시");
+  assert(await riders.evaluate((el) => el.validity.valueMissing));
+  for (const invalid of ["0", "2.5", "100"]) {
+    await riders.fill(invalid);
+    assert(!(await riders.evaluate((el) => el.validity.valid)));
+  }
+  await riders.fill("3");
+  await transport.selectOption("지하철");
+  assert.equal(await riders.count(), 0);
+  await transport.selectOption("택시");
+  assert.equal(await riders.inputValue(), "");
+  await riders.fill("3");
+  await s.getByLabel(/영수증 발급일/).fill("2026-12-26");
+  await retention.check();
   await s.getByLabel(/매칭된 후원자에게 계좌 정보/).check();
   await s.getByLabel(/개인정보 처리 안내를 확인하고/).check();
   await s.getByLabel(/실제 이용한 교통비만 신청/).check();
   await s.getByLabel(/후배의 한마디/).fill("동일 탭 귀가 시연");
   await click(s, "교통비 신청하기");
   const oneTab = s.locator("section").filter({ hasText: "동일 탭 귀가 시연" });
+  await oneTab.getByText("기차 · 택시 3명", { exact: true }).waitFor();
+  await oneTab.getByText(/택시 3명 · 1,500원/).waitFor();
+  await oneTab.getByRole("heading", { name: "15,300원" }).waitFor();
+  await oneTab.getByRole("button", { name: "신청 취소", exact: true }).click();
+  await oneTab.waitFor({ state: "detached" });
+  assert.equal(await s.getByText("신청 취소", { exact: true }).count(), 0);
+  await s.getByText("지원 신청", { exact: true }).first().click();
+  await s.waitForURL(url + "/request");
+  const car = s.locator("section").filter({
+    has: s.getByRole("heading", { name: "교통편 2", exact: true }),
+  });
+  await car.getByLabel(/교통수단/).selectOption({ label: "자차" });
+  const driven = car.locator('input[type="date"]');
+  assert.equal(await driven.getAttribute("min"), "2026-12-26");
+  assert.equal(await driven.inputValue(), "");
+  assert.equal(await car.locator('input[type="time"]').count(), 0);
+  assert.equal(await car.getByLabel(/실결제액/).inputValue(), "");
+  await driven.fill("2026-12-26");
+  await car.getByLabel(/이용 구간/).fill("조치원역 → 서울");
+  await car.getByLabel(/실결제액/).fill("17000");
+  assert.equal(await car.getByLabel(/실결제액/).inputValue(), "17,000");
+  await s
+    .getByLabel(/실결제액/)
+    .first()
+    .fill("210000");
+  await s.getByText("227,000원", { exact: true }).waitFor();
+  await car.getByText("내비게이션 주행 이력 첨부").waitFor();
+  await car
+    .locator('input[type="file"]')
+    .setInputFiles("tests/fixtures/rotated.heic");
+  await car.getByAltText("제출 사진 미리보기").waitFor();
+  assert.equal(await retention.isChecked(), false);
+  await retention.check();
+  await s.getByLabel(/매칭된 후원자에게 계좌 정보/).check();
+  await s.getByLabel(/개인정보 처리 안내를 확인하고/).check();
+  await s.getByLabel(/실제 이용한 교통비만 신청/).check();
+  const returnMessage = "동일 탭 귀가 시연  ".padEnd(117, "나") + "끝까지";
+  await s.getByLabel(/후배의 한마디/).fill(returnMessage);
+  await click(s, "교통비 신청하기");
   await oneTab.getByText("데모 · 동문 A로 후원하기").click();
+  console.log("student cancellation and reapplication OK");
   await s.waitForURL(url + "/fare");
+  await oneTab.getByText(/운행일 2026-12-26/).waitFor();
+  await oneTab.getByRole("heading", { name: "227,000원" }).waitFor();
+  await oneTab.getByText("영수증 1 보기").waitFor();
+  await oneTab.getByText("내비게이션 주행 이력 2 보기").click();
+  await oneTab.getByText(/시연용 내비게이션 주행 이력 2/).waitFor();
+  console.log("private car and train proof order OK");
   await oneTab.getByText("후원하기", { exact: true }).click();
   const draft = oneTab.getByLabel(/선배의 한마디/);
   await draft.fill("안전한 귀가를 응원해요!");
@@ -769,9 +1346,12 @@ try {
   await oneTab.getByText("익명으로 저장").click();
   await oneTab.getByText(/저장 완료/).waitFor();
   await oneTab.getByText(/DEMO-ONLY/).waitFor();
+  await checkTotal(oneTab, "227,000원");
   await oneTab
     .getByRole("button", { name: "송금 완료 표시", exact: true })
     .click();
+  await checkTotal(transferDialog(s), "227,000원");
+  await transferDialog(s).getByText("가상 송금 완료").click();
   await oneTab.getByText("데모 · 학생 A로 감사 인사 남기기").click();
   await s.waitForURL(url + "/my");
   await oneTab.getByText("감사 인사 남기기 (선택)").click();
@@ -783,8 +1363,45 @@ try {
     .getByRole("button", { name: "미입금·오류 신고", exact: true })
     .click();
   await oneTab.getByText("신고 검토 중").waitFor();
+  await refresh(a);
+  const disputePanel = a
+    .locator(".dispute-info")
+    .filter({ hasText: "d1@example.org" });
+  await disputePanel.waitFor();
+  const submitted = a
+    .locator(".applicant-info")
+    .filter({ hasText: "동일 탭 귀가 시연" });
+  await submitted.getByText("s1@example.org").waitFor();
+  await submitted.getByText(/26학번/).waitFor();
+  assert.equal(
+    await submitted.locator(".application-message").textContent(),
+    returnMessage,
+  );
+  assert(
+    await submitted
+      .locator(".application-message")
+      .evaluate(
+        (el) =>
+          el.scrollWidth <= el.clientWidth &&
+          el.scrollHeight <= el.clientHeight,
+      ),
+  );
+  await a.getByText(/송금 완료 표시로 신청 증빙 열람이 종료/).waitFor();
+  await disputePanel.getByText("익명", { exact: true }).waitFor();
+  await disputePanel.getByText(/· 신청자/).waitFor();
+  assert.equal(await oneTab.getByText("d1@example.org").count(), 0);
+  assert.equal(await disputePanel.getByText(/DEMO-ONLY/).count(), 0);
+  await disputePanel.getByText("등록 계좌 확인").click();
+  await disputePanel.getByText(/가상은행 DEMO-ONLY/).waitFor();
+  await disputePanel.getByText(/예금주 · 김가상/).waitFor();
+  await disputePanel.getByText("계좌 숨기기").click();
+  assert.equal(await disputePanel.getByText(/김가상/).count(), 0);
+  assert.equal(await disputePanel.getByText(/DEMO-ONLY/).count(), 0);
   await oneTab.getByText("입금 확인 후 신고 해제").click();
   await oneTab.getByText("지원 완료", { exact: true }).waitFor();
+  await refresh(a);
+  await disputePanel.waitFor({ state: "detached" });
+  await submitted.waitFor({ state: "detached" });
   console.log("single-tab application, direct transfer, thanks & dispute OK");
   await s.locator(".switch").click();
   await click(s, "학생 B · 미인증");
@@ -821,13 +1438,70 @@ try {
       await review.getByText(/재학생 인증 · #/).waitFor();
       await filter.selectOption({ label: "전체" });
       assert(await review.getByText("승인", { exact: true }).isDisabled());
+      // Simulate duplicate flags from the production scan queue without real uploads.
+      let conflict = true;
+      let duplicatePayload;
+      await a.route("**/api", async (route) => {
+        const { op, b } = route.request().postDataJSON();
+        if (op === "review") {
+          duplicatePayload = b;
+          return route.fulfill({ json: {} });
+        }
+        if (op !== "me" || duplicatePayload) return route.continue();
+        const response = await route.fetch();
+        const json = await response.json();
+        for (const q of json.queue || [])
+          if (q.kind === "verify" && q.details.role === "student") {
+            q.duplicate = true;
+            q.details.conflict = conflict;
+          }
+        await route.fulfill({ response, json });
+      });
+      await refresh(a);
+      await review.getByText("이미 인증된 학번입니다.").waitFor();
+      assert(
+        await review
+          .getByRole("button", { name: "승인", exact: true })
+          .isDisabled(),
+      );
+      conflict = false;
+      await refresh(a);
+      const manualButton = review.getByRole("button", {
+        name: "직접 승인",
+        exact: true,
+      });
+      await manualButton.waitFor();
+      assert(await manualButton.isDisabled());
+      await review.getByText("증빙 1", { exact: true }).click();
+      await click(a, "닫기");
+      await review.getByText(/중복 지원이 아닌 경우에만/).waitFor();
+      a.removeAllListeners("dialog");
+      a.once("dialog", (d) => d.dismiss());
+      await manualButton.click();
+      assert.equal(duplicatePayload, undefined);
+      a.on("dialog", (d) => d.accept());
+      const reviewed = a.waitForResponse(
+        (r) =>
+          r.url() === url + "/api" &&
+          r.request().postDataJSON().op === "review",
+      );
+      await manualButton.click();
+      await reviewed;
+      assert.equal(duplicatePayload.reason, "MANUAL_DUPLICATE_V1");
+      assert.equal(duplicatePayload.kupidReviewed, true);
+      assert.match(duplicatePayload.obj, /^[0-9a-f-]{36}$/);
+      await review.getByRole("button", { name: "승인", exact: true }).waitFor();
+      await a.unrouteAll({ behavior: "wait" });
+      console.log(
+        "duplicate warning, file view, cancel and explicit manual decision OK",
+      );
       await a.route("**/api", async (route) => {
         const body = route.request().postDataJSON();
         if (body.op === "file" && body.b.showSubmittedNumber)
           return route.fulfill({ json: { submittedNumber: "2026123456" } });
         return route.continue();
       });
-      await review.getByText("증빙 1", { exact: true }).click();
+      await review.getByText(/증빙 1/).click();
       await a.getByText("신청자가 입력한 학번 · 2026123456").waitFor();
       await click(a, "닫기");
       assert.equal(
@@ -904,16 +1578,18 @@ try {
     .filter({ hasText: "기차 · 고속버스 · 비행기" });
   await tickets.getByText(/실제 탑승일 12월 26일~28일/).waitFor();
   await guide.getByText("12월 23일 오후 8시").waitFor();
-  assert(!(await guide.locator(".refund-terms").isVisible()));
+  assert.equal(await guide.locator(".refund-terms:visible").count(), 0);
   await guide.locator("summary").click();
-  await guide.locator(".refund-terms").waitFor();
+  await guide.getByText("교통비 부정수급 방지 및 반환 조건").waitFor();
+  await guide.getByText("식비·숙박비 부정수급 방지 및 반환 조건").waitFor();
+  assert.equal(await guide.locator(".refund-terms:visible").count(), 2);
   await checkKupidExample(wide);
   await click(wide, "졸업생");
   await wide.getByText(/별도 증빙 없이 후원/).waitFor();
   assert.equal(await guide.locator(".step").count(), 3);
   assert.equal(await guide.locator(".receipt-guide").count(), 0);
   await guide.getByText(/기차·고속버스·비행기도 실제 탑승일/).waitFor();
-  assert(!(await guide.locator(".refund-terms").isVisible()));
+  assert.equal(await guide.locator(".refund-terms:visible").count(), 0);
   await guide
     .getByText(/15분 안에/)
     .first()
@@ -924,7 +1600,30 @@ try {
   );
   await click(wide, "재학생");
   await wide.goto(url + "/signup");
-  await wide.getByText(/고려대학교 재학생은 @korea/).waitFor();
+  await wide
+    .getByText("고려대학교 재학생은 @korea.ac.kr 이메일로 가입합니다.")
+    .waitFor();
+  const gmail = await browser.newPage({
+    viewport: { width: 360, height: 800 },
+  });
+  gmail.setDefaultTimeout(6000);
+  await gmail.goto(url + "/signup");
+  await gmail.locator("input[type=email]").fill("demo+student@GMAIL.COM");
+  await gmail.locator("input[type=password]").fill("mock-only-pass!");
+  await gmail.locator(".agree input").check();
+  await click(gmail, "가입하고 이메일 인증");
+  await gmail
+    .getByRole("alert")
+    .filter({ hasText: /@korea\.ac\.kr/ })
+    .waitFor();
+  assert.equal(gmail.url(), url + "/signup");
+  await gmail.locator("input[type=email]").fill("demo@korea.ac.kr");
+  await gmail.locator("input[type=password]").fill("mock-only-pass!");
+  await click(gmail, "가입하고 이메일 인증");
+  await click(gmail, "가상 인증 완료");
+  await gmail.waitForURL(url + "/verify");
+  await gmail.getByRole("button", { name: "심사 요청하기" }).waitFor();
+  await gmail.close();
   await wide.locator("input[type=email]").fill("demo@korea.ac.kr");
   await passwordInput.fill("mock-only-pass!");
   await click(wide, "가입하고 이메일 인증");
@@ -948,7 +1647,7 @@ try {
     .filter({ hasText: /고려대학교 재학생은 @korea/ })
     .waitFor();
   await click(wide, "졸업생");
-  await wide.locator("input[type=email]").fill("demo@example.org");
+  await wide.locator("input[type=email]").fill("demo@gmail.com");
   await click(wide, "가입하고 이메일 인증");
   await click(wide, "가상 인증 완료");
   await wide.waitForURL(url + "/fare");

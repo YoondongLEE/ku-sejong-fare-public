@@ -1,0 +1,88 @@
+/* 헤더와 데스크톱 메뉴 */
+header {
+  border-top: 4px solid var(--ku);
+  border-bottom: 1px solid var(--line);
+}
+header > .wrap {
+  height: 80px;
+  position: relative;
+}
+.brand {
+  margin-right: auto;
+  gap: 12px;
+  color: var(--ku);
+  font: 800 23px/1 var(--serif);
+  letter-spacing: -0.065em;
+}
+.brand img {
+  height: 50px;
+  width: auto;
+  flex-shrink: 0;
+}
+.switch,
+.bell,
+.heading button,
+.between button:has(svg) {
+  padding: 5px 8px;
+  min-height: 44px;
+  min-width: 44px;
+  border: none;
+  background: transparent;
+}
+.switch {
+  gap: 6px;
+  font-size: 15px;
+}
+.switch i {
+  font: 700 10px/1 sans-serif;
+  color: var(--ku);
+}
+.bell {
+  position: relative;
+  margin-right: -9px;
+}
+.bell i {
+  position: absolute;
+  top: 8px;
+  right: 9px;
+  width: 7px;
+  height: 7px;
+  background: var(--ku);
+  border-radius: 50%;
+}
+nav {
+  position: absolute;
+  inset: 0 auto 0 50%;
+  transform: translateX(-50%);
+}
+nav .wrap {
+  height: 100%;
+  width: auto;
+  display: flex;
+  gap: 38px;
+}
+nav a {
+  display: flex;
+  align-items: center;
+  font-size: 16px;
+  font-weight: 560;
+  white-space: nowrap;
+  border-bottom: 2px solid transparent;
+  padding: 2px 2px 0;
+}
+nav a.selected {
+  color: var(--ku);
+  font-weight: 740;
+  border-color: var(--ku);
+}
+nav svg {
+  display: none;
+}
+@media (min-width: 901px) and (max-width: 1130px) {
+  nav.aligned-menu .wrap {
+    gap: 14px;
+  }
+  nav.aligned-menu a {
+    font-size: 15px;
+  }
+}

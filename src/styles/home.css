@@ -1,0 +1,260 @@
+/* 홈 포스터, 행사 일정, 참여 인원과 지원금 통계 */
+.front {
+  padding-top: clamp(32px, 4.2vw, 64px);
+}
+.cover {
+  display: grid;
+  grid-template-columns: 1.18fr 1fr;
+  gap: clamp(32px, 5vw, 80px);
+  align-items: center;
+}
+dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  background: transparent;
+  max-width: 96vw;
+  max-height: 98dvh;
+  overflow: auto;
+}
+dialog::backdrop {
+  background: color-mix(in srgb, var(--ink) 92%, transparent);
+}
+dialog img {
+  width: min(1280px, 96vw);
+  height: auto;
+  max-height: calc(98dvh - 50px);
+  object-fit: contain;
+}
+dialog button {
+  color: var(--paper);
+  background: none;
+  border: 0;
+  margin-left: auto;
+  padding: 4px 8px;
+}
+body:has(dialog[open]) {
+  overflow: hidden;
+}
+.invitation {
+  padding-bottom: 18px;
+}
+.status,
+.status span {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.status {
+  font-size: 14px;
+  font-weight: 520;
+  color: var(--ink);
+  gap: 14px;
+}
+.status span {
+  color: var(--ku);
+  font-weight: 730;
+}
+.status span:before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.status span:after {
+  content: "";
+  height: 11px;
+  border-left: 1px solid var(--control-line);
+  margin-left: 5px;
+}
+.invitation h1 {
+  font-size: clamp(32px, 3.65vw, 50px);
+  line-height: 1.29;
+  margin: 18px 0 13px;
+  letter-spacing: -0.065em;
+}
+.invitation em {
+  color: var(--ku);
+  font-style: normal;
+}
+.intro {
+  font-size: clamp(15px, 1.26vw, 17px);
+  color: var(--ink);
+  letter-spacing: -0.034em;
+}
+.schedule {
+  margin-top: 26px;
+  border-block: 1px solid var(--line);
+  padding: 18px 0;
+  display: grid;
+  gap: 10px;
+  font-size: 16px;
+}
+.schedule div {
+  display: grid;
+  grid-template-columns: 92px 1fr;
+  gap: 8px;
+}
+.schedule dt {
+  color: var(--ink);
+  font-weight: 500;
+}
+.schedule dd {
+  font-weight: 590;
+}
+.schedule b {
+  color: var(--ku);
+  font-weight: 700;
+}
+.verified-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  font-variant-numeric: tabular-nums;
+}
+.verified-counts span {
+  text-wrap: balance;
+}
+.verified-counts b {
+  white-space: nowrap;
+}
+.schedule .verified-counts {
+  flex-direction: column;
+}
+.actions,
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.invitation > small {
+  display: block;
+  margin-top: 12px;
+}
+.actions button {
+  flex-direction: column;
+  gap: 4px;
+  align-items: start;
+  border: 1px solid var(--ku);
+  padding: 15px 19px;
+  line-height: 1.4;
+  border-radius: 3px;
+}
+.actions button:not(.primary) {
+  color: var(--ku);
+  background: transparent;
+}
+.actions span {
+  font-size: 13px;
+  font-weight: 550;
+  opacity: 0.87;
+}
+.actions b {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-weight: 670;
+  font-size: 18px;
+  letter-spacing: -0.04em;
+}
+.actions svg {
+  width: 21px;
+  height: 21px;
+  stroke-width: 1.6;
+}
+.participation {
+  margin-top: 20px;
+  border-bottom: 1px solid var(--line);
+}
+.participation h2 {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 18px;
+}
+.participation h2::before,
+.participation h2::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--line);
+}
+.participation .verified-counts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0;
+  margin: 12px 0 18px;
+}
+.participation span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  text-align: center;
+  gap: 4px;
+  font-size: clamp(13px, 4vw, 15px);
+  font-weight: 600;
+}
+.participation span + span {
+  border-left: 1px solid var(--line);
+}
+.participation b {
+  color: var(--ku);
+  font-size: clamp(30px, 8vw, 38px);
+  letter-spacing: -0.045em;
+  line-height: 1.1;
+}
+.participation b small {
+  color: inherit;
+  margin-left: 4px;
+  font-size: 17px;
+  font-weight: 550;
+}
+.ledger {
+  display: grid;
+  grid-template-columns: 26% 1fr;
+  padding: 31px 0;
+  align-items: center;
+  border-top: 2px solid var(--ku);
+  border-bottom: 1px solid var(--line);
+  margin-top: 46px;
+}
+.ledger-title h2 {
+  font-size: 23px;
+  line-height: 1.5;
+}
+.ledger-title small {
+  font-size: 13px;
+}
+.stats {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr 1fr;
+  line-height: 1.2;
+}
+.stats div {
+  text-align: center;
+  border-left: 1px solid var(--line);
+}
+.stats dt {
+  font-size: 14px;
+  color: var(--ink);
+  font-weight: 530;
+}
+.stats dd {
+  font-size: 32px;
+  font-weight: 660;
+  letter-spacing: -0.04em;
+  margin-top: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.stats div:first-child dd {
+  color: var(--ku);
+}
+.stats small {
+  margin-left: 4px;
+  font-size: 17px;
+  color: inherit;
+  font-weight: 530;
+}

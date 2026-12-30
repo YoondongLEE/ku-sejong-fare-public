@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>학생총회 참석 비용 지원 · 운영 대시보드</title>
+<style>
+*{box-sizing:border-box}
+:root{--wine:#8a1434;--line:#dddeda;--grey:#62666a;--ink:#202124;--cool:#637789}
+body{margin:0;border-top:5px solid var(--wine);font:16px/1.6 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;background:#faf9f6;color:var(--ink);word-break:keep-all;font-variant-numeric:tabular-nums;letter-spacing:-.015em}
+main{width:min(1060px,92%);margin:auto}
+header{padding:34px 0 20px}
+p,h1,h2,h3{margin:0}
+h1{font-size:clamp(26px,4vw,42px);letter-spacing:-.05em;line-height:1.25;margin:9px 0 12px}
+h2{font-size:24px;letter-spacing:-.04em}h3{font-size:17px}
+.top,.row,nav,.toggle,.legend{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.top,.row{justify-content:space-between}
+.top{font-size:14px;font-weight:650;color:var(--wine)}
+small,.hint,footer,.legend{font-size:14px;color:var(--grey);font-weight:400}
+nav{gap:24px;border-bottom:1px solid var(--line);font-size:15px}
+a{color:inherit;text-decoration:none;font-weight:650;padding:9px 0;border-bottom:2px solid transparent}
+a:hover,a:focus-visible{color:var(--wine);border-color:currentColor}
+.stats,.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.stats{grid-template-columns:1.3fr 1fr 1fr 1fr;gap:0;margin:24px 0}
+.stats>div{padding-left:24px;border-left:1px solid var(--line)}
+.stats>div:first-child{border:0;padding-left:0}
+.stats b{display:block;font-size:clamp(24px,3.6vw,36px);line-height:1.4;letter-spacing:-.04em}
+.stats b span{font-size:.6em;margin-left:3px}
+.stats>div:first-child b,.accent{color:var(--wine)}
+.stats small{display:block}
+section,.panel{padding:25px 28px;background:white;border:1px solid var(--line);border-radius:14px}
+section,.pair{margin-bottom:18px;scroll-margin-top:14px}
+button,select{font:inherit;font-size:14px;cursor:pointer;color:inherit;border-radius:7px;padding:6px 12px;border:1px solid var(--line);background:white}
+button:hover,select:hover{border-color:var(--wine)}
+button[aria-pressed=true]{background:var(--wine);border-color:var(--wine);color:white;font-weight:600}
+.toggle{gap:5px}
+.legend{gap:15px;margin:10px 0}
+.legend span:before{content:"";display:inline-block;width:9px;height:9px;margin-right:6px;background:var(--cool);border-radius:2px}
+.legend span+span:before{background:var(--wine)}
+#chart{display:block;width:100%;height:210px;touch-action:pan-y;cursor:crosshair}
+#cursor{width:100%;margin:5px 0 0;accent-color:var(--wine);cursor:pointer}
+#readout{font-size:15px;font-weight:600;margin-top:8px}
+.axis{display:flex;justify-content:space-between;color:var(--grey);font-size:13px}
+.summary{border-top:1px solid var(--line);padding-top:12px;margin-top:15px}
+.item{margin:17px 0}
+.item b{white-space:nowrap}
+.track{height:9px;background:#f0eeec;border-radius:3px;overflow:hidden;margin-top:6px}
+.track i{display:block;height:100%;background:var(--wine)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:10px 6px;text-align:right;border-bottom:1px solid #ecece9}
+th{color:var(--grey);font-size:14px;font-weight:550}
+th:first-child,td:first-child{text-align:left}
+details{margin-top:16px}
+summary{cursor:pointer;color:var(--wine);font-weight:600;font-size:15px}
+button:disabled{opacity:.45;cursor:default}
+footer{padding:8px 0 45px}
+footer p{margin:8px 0}
+@media(max-width:740px){
+ main{width:93%}header{padding:22px 0 12px}.top{gap:2px}.top small{font-size:12px}
+ nav{justify-content:space-between;gap:4px;font-size:14px}
+ .stats{grid-template-columns:1.2fr 1fr;row-gap:16px;margin:18px 0}
+ .stats>div{padding-left:12px}.stats>div:nth-child(odd){padding-left:0;border:0}
+ .stats b{font-size:clamp(21px,5.8vw,28px)}
+ .stats small{font-size:12px}
+ .pair{grid-template-columns:1fr;gap:12px}
+ section,.pair{margin-bottom:12px}section,.panel{padding:17px 14px}
+ h2{font-size:21px}body{font-size:15px}
+ .row{gap:6px}.legend,.hint,small,footer,#readout{font-size:13px}
+ button,select{padding:7px 9px;font-size:13px}
+ th,td{font-size:13px;padding:9px 2px}
+ #chart{height:160px}.axis{font-size:11px}
+}
+@media print{body{background:white}nav,#cursor,#pager{display:none}.panel,section{break-inside:avoid}}
+</style>
+</head>
+<body><main>
+<header>
+ <div class="top">고려대학교 세종캠퍼스 · 2026 학생총회 <small>운영 집계 기준일 2026. 12. 30.</small></div>
+ <h1>학생총회 참석 비용 지원</h1>
+ <p>동문 135명이 후배 233명의 교통비·식비·숙박비를 지원했습니다.</p>
+</header>
+<nav aria-label="대시보드 목차"><a href="#traffic">방문 추이</a><a href="#costs">지원 항목</a><a href="#notes">집계 기준</a></nav>
+<div class="stats">
+ <div>지원 총액<b>9,780,483<span>원</span></b><small>송금 완료 표시 409회</small></div>
+ <div>신청자 지원율<b>99.1<span>%</span></b><small>신청자 235명 중 233명</small></div>
+ <div>지원 완료<b>405<span>건</span></b><small>분할 후원 4건 포함</small></div>
+ <div>누적 방문<b>13,364<span>회</span></b><small>모바일 64.5%</small></div>
+</div>
+<section id="traffic">
+ <div class="row"><h2>시간대별 방문 추이</h2><div class="toggle" id="metric"><button aria-pressed="true">방문</button><button aria-pressed="false">HTTP 요청</button></div></div>
+ <div class="legend"><span>사전 가입·준비</span><span>신청 개시 이후</span></div>
+ <canvas id="chart" role="img" aria-label="12월 28일 0시에 방문과 HTTP 요청이 가장 많았습니다. 아래 슬라이더로 시각을 선택할 수 있습니다."></canvas>
+ <div class="axis"><span>12.24</span><span>12.25</span><span>12.26</span><span>12.27</span><span>12.28</span><span>12.29</span></div>
+ <input id="cursor" type="range" min="0" max="120" value="96" aria-label="시간별 집계 선택">
+ <div id="readout" aria-live="polite"></div>
+ <p id="caption" class="summary"></p>
+ <details><summary>일별 방문과 요청 보기</summary><table aria-label="일별 트래픽"><thead><tr><th>날짜</th><th>방문</th><th>HTTP 요청</th></tr></thead><tbody id="days"></tbody></table></details>
+ <p class="hint summary">12월 24일 0시부터 29일 0시 30분 40초까지의 한국 시각 기준입니다. 27일 오전 9시에 신청을 열었습니다. 방문에는 재방문과 시험 접속이 포함됩니다.</p>
+</section>
+<div class="pair" id="costs">
+ <div class="panel">
+  <div class="row"><h2>지원 항목</h2><div class="toggle" id="unit"><button aria-pressed="true">금액</button><button aria-pressed="false">건수</button></div></div>
+  <div id="breakdown"></div>
+  <p class="hint">교통비가 전체 지원 금액의 83.4%를 차지했습니다.</p>
+ </div>
+ <div class="panel">
+  <h2>신청부터 송금 표시까지</h2>
+  <p>중앙값 <b class="accent">3분 46초</b> · 시간 기록이 있는 404건</p>
+  <div id="speed"></div>
+  <p class="hint">신청 후 마지막 송금 완료 표시까지 걸린 시간입니다. 각 구간은 앞 구간을 포함합니다.</p>
+ </div>
+</div>
+
+<section>
+ <h2>참여 현황</h2>
+ <table aria-label="참여와 후원 집계"><tbody>
+  <tr><td>학적 인증을 마친 학생</td><td>298명</td></tr>
+  <tr><td>두 건 이상 지원받은 학생</td><td>233명 중 126명</td></tr>
+  <tr><td>후원에 참여한 졸업생</td><td>가입자 219명 중 135명</td></tr>
+  <tr><td>두 번 이상 후원한 동문</td><td>135명 중 79명</td></tr>
+  <tr><td>두 번 이상 후원한 동문의 지원액</td><td>8,595,044원</td></tr>
+ </tbody></table>
+</section>
+<footer id="notes">
+ <h3>집계 기준</h3>
+ <p>총회 참석 인원은 689명입니다. 신청자 수는 모든 신청을 취소한 계정을 제외한 인원이며, 지원율은 그중 한 번 이상 지원받은 사람의 비율입니다.</p>
+ <p>서비스는 은행 앱에서 이뤄진 송금을 직접 확인하지 않습니다. 완료 건수는 신청별로, 송금 표시는 후원자가 완료를 표시한 횟수로 집계했습니다.</p>
+ <p>Cloudflare에서 HTTP 요청 477,728건과 전송량 13.91 GB를 기록했습니다. 요청에는 이미지 등 정적 파일이 포함됩니다. 방문 수는 순방문자 수와 다르며, 이 화면은 최종 화면 배포 이후의 방문을 포함하지 않습니다.</p>
+</footer>
+</main>
+<script>
+'use strict';
+const $ = selector => document.querySelector(selector);
+const fmt = n => n.toLocaleString('ko-KR');
+const hours = [[10,122,234],[11,118,269],[12,39,84],[13,5,5],[14,3,20],[15,2,2],[16,25,72],[17,27,138],[18,78,726],[19,31,129],[20,34,281],[21,2,48],[22,13,127],[23,24,672],[24,16,370],[25,120,2522],[26,49,841],[27,24,430],[28,7,160],[29,7,116],[30,7,127],[31,4,80],[32,8,160],[33,11,265],[34,20,352],[35,339,1109],[36,70,804],[37,18,388],[38,11,342],[39,15,381],[40,86,584],[41,10,224],[42,12,241],[43,6,176],[44,32,285],[45,22,260],[46,2,38],[47,6,80],[48,4,50],[49,20,291],[50,22,37],[51,1,24],[52,3,38],[53,489,519],[54,66,113],[57,9,169],[58,9,139],[59,11,174],[60,13,215],[61,28,332],[62,14,291],[63,34,326],[64,27,307],[65,43,837],[66,71,1854],[67,48,1126],[68,138,2240],[69,73,1358],[70,30,738],[71,54,2079],[72,34,1424],[73,69,1552],[74,197,1628],[75,119,838],[76,27,683],[77,14,458],[78,21,224],[79,21,427],[80,41,1507],[81,122,3588],[82,165,5031],[83,130,4546],[84,264,7218],[85,379,9454],[86,225,5195],[87,137,4708],[88,177,5059],[89,328,8670],[90,339,13324],[91,430,10353],[92,465,14446],[93,551,18126],[94,637,21435],[95,809,37333],[96,835,61061],[97,641,43827],[98,455,17218],[99,116,4998],[100,35,2141],[101,60,1887],[102,57,5440],[103,140,6314],[104,127,7005],[105,173,7242],[106,251,8375],[107,294,7802],[108,173,5583],[109,129,6144],[110,130,5859],[111,313,10094],[112,174,9176],[113,182,7688],[114,191,7948],[115,164,14473],[116,75,9245],[117,113,8758],[118,75,5218],[119,66,6081],[120,62,4525]];
+const costs = [[200,3739496],[150,4419037],[46,1106150],[9,515800]];
+function toggle(id, update) {
+ const buttons = Array.from($(id).querySelectorAll('button'));
+ buttons.forEach((button, i) => button.onclick = () => {
+  buttons.forEach(b => b.setAttribute('aria-pressed', String(b === button)));
+  update(i);
+ });
+ update(0);
+}
+function addRow(parent, values) {
+ const tr = parent.insertRow();
+ for (const text of values) tr.insertCell().textContent = text;
+}
+// 관측되지 않은 시각은 0으로 간주하지 않는다.
+const graph = $('#chart'), cursor = $('#cursor');
+const series = new Map(hours.map(([t,v,q]) => [t,[v,q]]));
+let metric = 0;
+function draw() {
+ const w = graph.clientWidth, h = graph.clientHeight, scale = window.devicePixelRatio || 1;
+ graph.width = w * scale;
+ graph.height = h * scale;
+ const ctx = graph.getContext('2d');
+ ctx.scale(scale,scale);
+ const t = Number(cursor.value);
+ const max = Math.max(...hours.map(row => row[metric+1]));
+ const step = w/121;
+ const height = v => v/max*(h-28);
+ for (let i=0;i<=4;i++) {
+  ctx.fillStyle='#eae8e5';
+  ctx.fillRect(0,h-1-height(max*i/4),w,1);
+ }
+ for (const [i,counts] of series) {
+  const bar = Math.max(1,height(counts[metric]));
+  ctx.fillStyle = i < 81 ? '#637789' : '#8a1434';
+  ctx.fillRect(i*step,h-bar,step*.82,bar);
+ }
+ const x = (t+.4)*step;
+ ctx.fillStyle = '#242326';
+ ctx.fillRect(x,22,1,h-22);
+ ctx.textAlign = 'center';
+ ctx.font = 'bold 14px sans-serif';
+ const counts = series.get(t);
+ ctx.fillText(counts ? fmt(counts[metric]) : '미관측',Math.max(30,Math.min(x,w-30)),15);
+ const label = '12월 '+(24+Math.floor(t/24))+'일 '+t%24+'시'+(t===120?' (30분 40초간)':'');
+ $('#readout').textContent = label+(counts?' · 방문 '+fmt(counts[0])+'회 · 요청 '+fmt(counts[1])+'건':' · 관측 기록 없음');
+ cursor.setAttribute('aria-valuetext',$('#readout').textContent);
+}
+for (let d=0;d<6;d++) {
+ const daily = hours.filter(([t])=>Math.floor(t/24)===d);
+ const sum = index => fmt(daily.reduce((total,row)=>total+row[index],0));
+ addRow($('#days'),['12월 '+(24+d)+'일',sum(1)+'회',sum(2)+'건']);
+}
+cursor.oninput = draw;
+graph.onpointerdown = graph.onpointermove = e => {
+ if (e.pointerType==='touch' && e.type==='pointermove' && !e.buttons) return;
+ cursor.value = Math.floor(e.offsetX / graph.clientWidth * 121);
+ draw();
+};
+toggle('#metric', i => {
+ metric = i;
+ $('#traffic h2').textContent = i?'시간대별 HTTP 요청':'시간대별 방문 추이';
+ $('#caption').textContent = i?'신청 개시 전 35,140건 · 이후 442,588건':'신청 개시 전 3,175회 · 이후 10,189회';
+ draw();
+});
+new ResizeObserver(draw).observe(graph);
+function bar(parent,title,value,ratio) {
+ const el = document.createElement('div');
+ el.className='item';
+ el.innerHTML='<div class="row"><span></span><b></b></div><div class="track"><i></i></div>';
+ el.querySelector('span').textContent = title;
+ el.querySelector('b').textContent = value;
+ el.querySelector('i').style.width = ratio*100+'%';
+ parent.append(el);
+}
+toggle('#unit', i => {
+ $('#breakdown').replaceChildren();
+ costs.forEach((pair,k) => {
+  const value = pair[1-i];
+  bar($('#breakdown'),['오는 길 교통비','귀가 교통비','식비','숙박비'][k],fmt(value)+(i?'건':'원'),value/(i?405:9780483));
+ });
+});
+for (const [limit,n] of [[5,239],[10,303],[30,351],[60,373]]) {
+ bar($('#speed'),limit+'분 이내',n+'건 · '+(n/404*100).toFixed(1)+'%',n/404);
+}
+</script>
+</body>
+</html>

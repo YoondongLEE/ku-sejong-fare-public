@@ -1,0 +1,143 @@
+/* 색상과 기본 글자 크기, 공통 버튼, 한글 줄바꿈 */
+:root {
+  --ku: #790019;
+  --ink: #000;
+  --paper: #fcfaf5;
+  --line: color-mix(in srgb, var(--ink) 16%, transparent);
+  --control-line: color-mix(in srgb, var(--ink) 48%, transparent);
+  --serif: "Assembly Serif", "Nanum Myeongjo", "AppleMyungjo", "Batang", serif;
+  --ui-font: var(--serif);
+  font-family: var(--ui-font);
+  color: var(--ink);
+  letter-spacing: -0.025em;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+}
+.wrap {
+  width: min(100% - 64px, 1140px);
+  margin: auto;
+}
+main.wrap:not(.front) {
+  max-width: 740px;
+}
+main {
+  padding-block: 38px 28px;
+}
+.between,
+.brand,
+button,
+.btn,
+.switch,
+.bell,
+.upload,
+.agree {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+}
+.between {
+  justify-content: space-between;
+}
+h1,
+h2 {
+  font-family: var(--serif);
+  font-weight: 800;
+  letter-spacing: -0.052em;
+}
+h2,
+.heading h1 {
+  font-size: 21px;
+  line-height: 1.45;
+}
+h3 {
+  font-weight: 700;
+  color: var(--ku);
+  margin-top: 6px;
+}
+button,
+.btn,
+.upload {
+  cursor: pointer;
+  border: 1px solid var(--control-line);
+  border-radius: 4px;
+  padding: 10px 16px;
+  min-height: 46px;
+  font-weight: 650;
+  font-size: 15px;
+  background: var(--paper);
+  transition:
+    color 0.18s,
+    background-color 0.18s,
+    border-color 0.18s;
+}
+.primary {
+  background: var(--ku);
+  color: var(--paper);
+  border-color: var(--ku);
+}
+:focus-visible,
+.upload:focus-within {
+  outline: 3px solid var(--ku);
+  outline-offset: 3px;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+p,
+small {
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.7;
+}
+/* Keep short Korean labels together and avoid a single word on the last line. */
+h1,
+h2,
+h3,
+.note,
+.agree span,
+.intro,
+.invitation > small {
+  text-wrap: balance;
+}
+p,
+small,
+dd,
+li {
+  text-wrap: pretty;
+}
+.keep,
+.agree a,
+.schedule b {
+  white-space: nowrap;
+}
+.note,
+.agree span {
+  line-height: 1.7;
+}
+.note.between,
+.agree span,
+.between > * {
+  min-width: 0;
+}
+.agree input,
+.between button,
+.actions svg,
+summary svg {
+  flex-shrink: 0;
+}
+strong,
+p a,
+.agree a {
+  color: var(--ku);
+}
+p a,
+.agree a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

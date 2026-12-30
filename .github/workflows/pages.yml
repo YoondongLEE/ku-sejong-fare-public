@@ -1,0 +1,79 @@
+name: Mobile prototype
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/pages.yml"
+      - "docs/dashboard/index.html"
+      - "docs/flow/**"
+      - "docs/phones/**"
+      - "docs/screenshots/report.png"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prototype-pages
+  cancel-in-progress: false
+
+jobs:
+  package:
+    if: github.ref == 'refs/heads/main' && github.event.repository.visibility == 'public'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      enabled: ${{ steps.pages.outputs.enabled }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      # 프로토타입에서 참조하는 화면만 포함하고 상위 폴더 참조를 사이트 안으로 옮긴다.
+      - name: Package the prototype and public dashboard
+        shell: bash
+        run: |
+          set -euo pipefail
+          site="$RUNNER_TEMP/prototype"
+          mkdir -p "$site"/{dashboard,phones,screenshots}
+          cp docs/dashboard/index.html "$site/dashboard/"
+          cp docs/flow/signup.png "$site/"
+          cp docs/phones/{alumni,mobile}.png "$site/phones/"
+          cp docs/screenshots/report.png "$site/screenshots/"
+          sed -e 's|\.\./phones/|phones/|g' -e 's|\.\./screenshots/|screenshots/|g' -e 's|\.\./dashboard/|dashboard/|g' docs/flow/index.html > "$site/index.html"
+          test -s "$site/index.html"
+          test "$(find "$site" -type f -size +0c | wc -l)" -eq 6
+
+      # 새 저장소는 관리자가 한 번 Pages를 활성화한 뒤 배포한다.
+      - name: Check Pages activation
+        id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          enabled=$(gh api "repos/$GITHUB_REPOSITORY" --jq .has_pages)
+          echo "enabled=$enabled" >> "$GITHUB_OUTPUT"
+          if [ "$enabled" != true ]; then
+            echo "::notice::Enable Pages with GitHub Actions in Settings > Pages, then run Mobile prototype. Or run bash tools/enable-pages.sh locally."
+          fi
+
+      - uses: actions/upload-pages-artifact@v4
+        if: steps.pages.outputs.enabled == 'true'
+        with:
+          path: ${{ runner.temp }}/prototype
+
+  deploy:
+    needs: package
+    if: needs.package.outputs.enabled == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy the prototype
+        id: deployment
+        uses: actions/deploy-pages@v4

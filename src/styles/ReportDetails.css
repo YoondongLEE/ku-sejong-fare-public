@@ -1,0 +1,51 @@
+/* 신청 메시지의 줄바꿈과 신고 상세 정보 */
+.application-message {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.trip-line {
+  overflow-wrap: anywhere;
+}
+.applicant-info {
+  margin-block: 12px;
+}
+@media print {
+  .applicant-info {
+    display: none;
+  }
+}
+.dispute-info {
+  border-left: 3px solid var(--ku);
+  background: color-mix(in srgb, var(--ku) 4%, var(--paper));
+  padding: 14px;
+  font-size: 15px;
+}
+.dispute-info b {
+  color: var(--ku);
+}
+.dispute-info dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 14px;
+  margin: 10px 0;
+}
+.dispute-info dt {
+  font-weight: 600;
+}
+.dispute-info dd {
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.dispute-info small {
+  display: block;
+  line-height: 1.55;
+}
+@media (max-width: 480px) {
+  .dispute-info dl {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+  .dispute-info dt:not(:first-child) {
+    margin-top: 6px;
+  }
+}

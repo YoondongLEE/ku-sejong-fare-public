@@ -116,6 +116,16 @@ try {
     }
     ctx.putImageData(im, 0, 0);
     const noisy = await encodeUpload(await capture("image/jpeg"), true);
+    const fieldPhoto = await encodeUpload(await capture("image/jpeg"));
+    // Full-colour, high-entropy PNG above the old 12 MB input limit.
+    const bytes = new Uint8Array(im.data.buffer);
+    for (let i = 0; i < bytes.length; i += 65536)
+      crypto.getRandomValues(bytes.subarray(i, i + 65536));
+    for (let i = 3; i < bytes.length; i += 4) bytes[i] = 255;
+    ctx.putImageData(im, 0, 0);
+    const original = await capture();
+    const largeReceipt = await encodeUpload(original);
+    if (original.size <= 12000000) throw Error("fixture too small");
     c.width = 700;
     c.height = 900;
     const small = await encodeUpload(await capture(), true);
@@ -124,15 +134,21 @@ try {
       graduate,
       cert,
       receipt,
+      fieldPhoto,
+      largeReceipt,
       noisy,
       small,
       student,
       square,
       ...extra,
     };
-  }, moduleUrl("encodeUpload"));
+  }, moduleUrl("shared/encodeUpload"));
   assert.equal(images.cert.height, 2500);
   assert.equal(images.receipt.height, 1500);
+  for (const img of [images.fieldPhoto, images.largeReceipt]) {
+    assert(img.width >= 960 && img.width <= 1500);
+    assert(img.url.length <= 920000);
+  }
   assert.equal(images.small.height, 900);
   assert(images.noisy.height < 2500 && images.noisy.height >= 1200);
   for (const [key, img] of Object.entries(images)) {
@@ -152,12 +168,13 @@ try {
         "import {decode} from " +
           JSON.stringify(handler) +
           "; const data=decode(await new Response(Deno.stdin.readable).text()," +
-          (key !== "receipt") +
+          !["receipt", "fieldPhoto", "largeReceipt"].includes(key) +
           "); await new Response(data).body.pipeTo(Deno.stdout.writable,{preventClose:true});",
       ],
       { input: img.url, cwd: tmpdir(), maxBuffer: 2000000 },
     );
     assert.equal(test.status, 0, test.stderr.toString().slice(-500));
+    assert(test.stdout.length <= 850000);
     console.log(key, img.width, img.height, img.size, "=>", test.stdout.length);
     if (
       process.env.CHECK_OCR === "1" &&
@@ -176,13 +193,13 @@ try {
         [
           "-B",
           "-c",
-          "from worker.service import read_jpeg; import sys,json; print(json.dumps(read_jpeg(sys.stdin.buffer.read(),True)))",
+          "from services.worker.service import read_jpeg; import sys,json; print(json.dumps(read_jpeg(sys.stdin.buffer.read(),True)))",
         ],
         { input: test.stdout },
       );
       assert.equal(result.status, 0, result.stderr.toString());
       const scan = JSON.parse(result.stdout);
-      const { screen } = await import(moduleUrl("screen"));
+      const { screen } = await import("../src/screen.ts");
       const decide = (name) =>
         screen(
           {

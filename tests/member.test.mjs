@@ -308,3 +308,116 @@ test("KUPID 학번 불일치, 미판독, 중복 및 정상 승인 분리", async
     await db.close();
   }
 });
+
+test("동일 증빙은 같은 관리자가 원본 열람 후 명시적으로 승인할 때만 허용", async () => {
+  const db = new PGlite();
+  const uuid = () => crypto.randomUUID();
+  const call = async (who, op, b = {}) =>
+    (
+      await db.query("select public.fare_guard($1,$1,$2,$3,$4) as result", [
+        who,
+        op,
+        { key: uuid(), ...b },
+        who.startsWith("admin"),
+      ])
+    ).rows[0].result;
+  const migration = (name) => read("supabase/migrations/" + name, "utf8");
+  const patch = migration("202612240038_manual_duplicate.sql");
+  try {
+    await db.exec(
+      "create role anon; create role authenticated; create role service_role;",
+    );
+    for (const name of readdirSync("supabase/migrations")
+      .filter((n) => n.endsWith(".sql") && n < "202612240037")
+      .sort())
+      await db.exec(migration(name));
+    await db.exec(`update fare.events set starts=now(),deadline=now()+interval '5 days',purge=now()+interval '12 days',intake=true,booking=true,sharing=true,cap=200000,venue='v',notice='n',policy='p',contact='test' where id=1;
+      insert into fare.profiles(uid,email_key,role) values ('admin1','admin1','admin'),('admin2','admin2','admin');
+      insert into fare.seen_images(obj,digest) values(gen_random_uuid(),'seen');`);
+    async function submit(uid, member, digest = "seen") {
+      const obj = uuid();
+      await call(uid, "join", { role: "student" });
+      await call(uid, "batch", { items: [{ obj, digest, size: 100 }] });
+      await call(uid, "verify", {
+        files: [obj],
+        member,
+        details: { name: "가상인", department: "경영", proof: "kupid" },
+      });
+      const row = (await call("admin1", "me")).queue.find((v) =>
+        v.files.includes(obj),
+      );
+      assert.equal(row.duplicate, digest === "seen");
+      return {
+        kind: "verify",
+        ref: row.ref,
+        created: row.created,
+        obj,
+        kupid_reviewed: true,
+        approve: true,
+        reason: "MANUAL_DUPLICATE_V1",
+      };
+    }
+    const b = await submit("student", "unique");
+    await db.exec(patch);
+    await db.exec(patch);
+    assert.equal((await call("admin1", "me")).manualDuplicateVersion, 1);
+    assert.equal((await call("student", "me")).verification, "REVIEW");
+    const approve = (overrides = {}) =>
+      call("admin1", "review", { ...b, ...overrides });
+    await assert.rejects(approve(), /409/);
+    await call("admin2", "file", { obj: b.obj });
+    await assert.rejects(approve(), /409/);
+    await call("admin1", "file", { obj: b.obj });
+    await assert.rejects(call("student", "review", b));
+    for (const invalid of [
+      { reason: "" },
+      { reason: undefined },
+      { reason: "AUTO_OCR_V2", check_member: "unique" },
+      { check_member: "unique" },
+      { obj: undefined },
+      { obj: uuid() },
+      { created: "2000-01-01T00:00:00Z" },
+      { kupid_reviewed: false },
+    ])
+      await assert.rejects(approve(invalid));
+    await approve();
+    await assert.rejects(approve());
+    assert.equal((await call("student", "me")).verification, "APPROVED");
+    assert.deepEqual(
+      (
+        await db.query(
+          "select actor,target from fare.audit_log where action='manual_kupid_duplicate'",
+        )
+      ).rows,
+      [{ actor: "admin1", target: b.ref }],
+    );
+    assert.deepEqual(
+      (
+        await db.query(
+          "select v.reason,p.member from fare.verifications v join fare.profiles p on v.owner=p.uid where p.uid='student'",
+        )
+      ).rows,
+      [{ reason: null, member: "unique" }],
+    );
+    for (const [uid, member, issue] of [
+      ["other", "unique"],
+      ["grad", "m2", "대학원 과정 확인"],
+      ["privacy", "m3", "주민등록번호 항목 확인"],
+    ]) {
+      const candidate = await submit(uid, member);
+      if (issue)
+        await db.query(
+          "insert into fare.scan_work(obj,tries,issue) values($1,1,$2)",
+          [candidate.obj, issue],
+        );
+      await call("admin1", "file", { obj: candidate.obj });
+      await assert.rejects(approve(candidate), /409/);
+    }
+    const normal = await submit("normal", "m4", "first");
+    await call("admin1", "file", { obj: normal.obj });
+    await assert.rejects(approve(normal), /409/);
+    await approve({ ...normal, reason: "" });
+  } finally {
+    await db.close();
+  }
+});

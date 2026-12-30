@@ -5,5 +5,29 @@ dist
 .DS_Store
 *.local
 .supabase
+/.wrangler/
+/tmp/
+# 로컬 화면 검증 자료는 공개 파일과 분리한다.
+/previews/
+/R2-test.png
+
+# 로컬 로그, 키 내보내기 및 DB 백업
+*.log
+*.pem
+*.key
+*.p12
+*.pfx
+*.dump
+*.sql.gz
+*.sql.bak
+*.sqlite*
+*firebase-adminsdk*.json
+service-account*.json
+serviceAccount*.json
+credentials.json
+/.npmrc
+__pycache__/
+*.pyc
 
 /public/ocr/
+/public/heif/

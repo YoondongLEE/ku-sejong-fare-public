@@ -1,0 +1,361 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2324 1730" width="2324" height="1730" role="img" aria-labelledby="t d"><title id="t">학생총회 참석 비용 지원 데이터 모델</title><desc id="d">기존 테이블 32개와 비용 항목 분리 제안 1개. 실선은 외래 키, 점선은 코드상 연결, 파선은 신규 제안이다.</desc>
+<rect x="0" y="0" width="2324" height="1730" stroke="black" stroke-width="0" fill="white" />
+<text x="54.00" y="45" textLength="451.50" lengthAdjust="spacingAndGlyphs" fill="black" font-size="21" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="800" xml:space="preserve">KU   /   SEJONG      +      DATABASE DESIGN</text>
+<text x="54.00" y="105" textLength="803.07" lengthAdjust="spacingAndGlyphs" fill="black" font-size="43" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="800" xml:space="preserve">학생총회 참석 비용 지원  ·  전체 데이터 모델</text>
+<text x="1948.30" y="48" textLength="321.70" lengthAdjust="spacingAndGlyphs" fill="black" font-size="23" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">비용 항목 분리안     /     운영 미적용</text>
+<text x="1730.66" y="104" textLength="539.34" lengthAdjust="spacingAndGlyphs" fill="black" font-size="29" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="800" xml:space="preserve">기존 테이블 32개     +     비용 항목 제안 1개</text>
+<polyline points="54,138 2270,138" stroke="black" stroke-width="3" fill="none" />
+<rect x="522" y="460" width="344" height="148" stroke="black" stroke-width="2.0" fill="white" />
+<rect x="522" y="460" width="344" height="50" stroke="black" stroke-width="0" fill="black" />
+<text x="538.00" y="494" textLength="104.60" lengthAdjust="spacingAndGlyphs" fill="white" font-size="26" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="800" xml:space="preserve">profiles</text>
+<text x="813.49" y="493" textLength="37.51" lengthAdjust="spacingAndGlyphs" fill="white" font-size="21" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">회원</text>
+<text x="538.00" y="538" textLength="70.79" lengthAdjust="spacingAndGlyphs" fill="black" font-size="21" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">PK   uid</text>
+<text x="538.00" y="566" textLength="140.43" lengthAdjust="spacingAndGlyphs" fill="black" font-size="21" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">role  ·  회원 유형</text>
+<text x="538.00" y="594" textLength="195.96" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="400" xml:space="preserve">member  ·  학번 대조 키</text>
+<rect x="990" y="460" width="344" height="148" stroke="black" stroke-width="2.0" fill="white" />
+<rect x="990" y="460" width="344" height="50" stroke="black" stroke-width="0" fill="black" />
+<text x="1006.00" y="494" textLength="191.80" lengthAdjust="spacingAndGlyphs" fill="white" font-size="26" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="800" xml:space="preserve">fare_requests</text>
+<text x="1239.49" y="493" textLength="79.51" lengthAdjust="spacingAndGlyphs" fill="white" font-size="21" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">비용 신청</text>
+<text x="1006.00" y="538" textLength="58.67" lengthAdjust="spacingAndGlyphs" fill="black" font-size="21" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">PK   id</text>
+<text x="1006.00" y="566" textLength="100.32" lengthAdjust="spacingAndGlyphs" fill="black" font-size="21" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">FK   owner</text>
+<text x="1006.00" y="594" textLength="168.40" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="400" xml:space="preserve">amount  ·  신청 총액</text>
+<rect x="1458" y="460" width="344" height="148" stroke="black" stroke-width="2.0" fill="white" />
+<rect x="1458" y="460" width="344" height="50" stroke="black" stroke-width="0" fill="black" />
+<text x="1474.00" y="494" textLength="172.67" lengthAdjust="spacingAndGlyphs" fill="white" font-size="26" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="800" xml:space="preserve">reservations</text>
+<text x="1707.49" y="493" textLength="79.51" lengthAdjust="spacingAndGlyphs" fill="white" font-size="21" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">후원 예약</text>
+<text x="1474.00" y="538" textLength="58.67" lengthAdjust="spacingAndGlyphs" fill="black" font-size="21" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">PK   id</text>
+<text x="1474.00" y="566" textLength="194.65" lengthAdjust="spacingAndGlyphs" fill="black" font-size="21" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">FK   req?  ·  sponsor?</text>
+<text x="1474.00" y="594" textLength="234.22" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="400" xml:space="preserve">portion  ·  sent_at  ·  active</text>
+<rect x="959" y="245" width="406" height="144" stroke="black" stroke-width="2.0" fill="white" />
+<text x="974.00" y="277" textLength="260.18" lengthAdjust="spacingAndGlyphs" fill="black" font-size="24" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="800" xml:space="preserve">refund_acceptances</text>
+<text x="974.00" y="309" textLength="121.51" lengthAdjust="spacingAndGlyphs" fill="black" font-size="21" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">반환 조건 동의</text>
+<text x="1165.30" y="309" textLength="184.70" lengthAdjust="spacingAndGlyphs" fill="black" font-size="19" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">PK  actor, action_key</text>
+<polyline points="973,322 1351,322" stroke="black" stroke-width="1" fill="none" />
+<text x="974.00" y="348" textLength="280.98" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="400" xml:space="preserve">FK   actor  ·  req  ·  rid?  ·  version</text>
+<text x="974.00" y="374" textLength="205.96" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="400" xml:space="preserve">amount  ·  accepted_at</text>
+<rect x="1463" y="256" width="339" height="118" stroke="black" stroke-width="2.0" fill="white" />
+<text x="1478.00" y="288" textLength="171.41" lengthAdjust="spacingAndGlyphs" fill="black" font-size="24" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="800" xml:space="preserve">refund_terms</text>
+<text x="1478.00" y="320" textLength="79.51" lengthAdjust="spacingAndGlyphs" fill="black" font-size="21" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">반환 조건</text>
+<text x="1689.43" y="320" textLength="97.56" lengthAdjust="spacingAndGlyphs" fill="black" font-size="19" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">PK  version</text>
+<polyline points="1477,333 1788,333" stroke="black" stroke-width="1" fill="none" />
+<text x="1478.00" y="359" textLength="255.96" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="400" xml:space="preserve">wording  ·  expense_wording</text>
+<rect x="54" y="195" width="344" height="118" stroke="black" stroke-width="2.0" fill="white" />
+<text x="69.00" y="227" textLength="159.34" lengthAdjust="spacingAndGlyphs" fill="black" font-size="24" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="800" xml:space="preserve">verifications</text>
+<text x="69.00" y="259" textLength="79.51" lengthAdjust="spacingAndGlyphs" fill="black" font-size="21" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">학적 심사</text>
+<text x="295.01" y="259" textLength="87.99" lengthAdjust="spacingAndGlyphs" fill="black" font-size="19" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">PK  owner</text>
+<polyline points="68,272 384,272" stroke="black" stroke-width="1" fill="none" />
+<text x="69.00" y="298" textLength="198.36" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="400" xml:space="preserve">FK   owner     ·     status</text>
+<rect x="54" y="357" width="344" height="118" stroke="black" stroke-width="2.0" fill="white" />
+<text x="69.00" y="389" textLength="144.86" lengthAdjust="spacingAndGlyphs" fill="black" font-size="24" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="800" xml:space="preserve">attendance</text>
+<text x="69.00" y="421" textLength="79.51" lengthAdjust="spacingAndGlyphs" fill="black" font-size="21" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">참석 심사</text>
+<text x="295.01" y="421" textLength="87.99" lengthAdjust="spacingAndGlyphs" fill="black" font-size="19" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">PK  owner</text>
+<polyline points="68,434 384,434" stroke="black" stroke-width="1" fill="none" />
+<text x="69.00" y="460" textLength="198.36" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="400" xml:space="preserve">FK   owner     ·     status</text>
+<rect x="54" y="519" width="344" height="118" stroke="black" stroke-width="2.0" fill="white" />
+<text x="69.00" y="551" textLength="160.68" lengthAdjust="spacingAndGlyphs" fill="black" font-size="24" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="800" xml:space="preserve">notifications</text>
+<text x="69.00" y="583" textLength="79.51" lengthAdjust="spacingAndGlyphs" fill="black" font-size="21" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">회원 알림</text>
+<text x="295.01" y="583" textLength="87.99" lengthAdjust="spacingAndGlyphs" fill="black" font-size="19" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">PK  owner</text>
+<polyline points="68,596 384,596" stroke="black" stroke-width="1" fill="none" />
+<text x="69.00" y="622" textLength="222.34" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="400" xml:space="preserve">FK   owner     ·     message</text>
+<rect x="54" y="681" width="344" height="118" stroke="black" stroke-width="2.0" fill="white" />
+<text x="69.00" y="713" textLength="108.86" lengthAdjust="spacingAndGlyphs" fill="black" font-size="24" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="800" xml:space="preserve">carpools</text>
+<text x="69.00" y="745" textLength="79.51" lengthAdjust="spacingAndGlyphs" fill="black" font-size="21" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">카풀 모집</text>
+<text x="333.98" y="745" textLength="49.02" lengthAdjust="spacingAndGlyphs" fill="black" font-size="19" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">PK  id</text>
+<polyline points="68,758 384,758" stroke="black" stroke-width="1" fill="none" />
+<text x="69.00" y="784" textLength="232.04" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="400" xml:space="preserve">FK   owner     ·     departure</text>
+<rect x="1926" y="195" width="344" height="118" stroke="black" stroke-width="2.0" fill="white" />
+<text x="1941.00" y="227" textLength="116.98" lengthAdjust="spacingAndGlyphs" fill="black" font-size="24" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="800" xml:space="preserve">consents</text>
+<text x="1941.00" y="259" textLength="121.51" lengthAdjust="spacingAndGlyphs" fill="black" font-size="21" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">계좌 제공 동의</text>
+<text x="2198.51" y="259" textLength="56.49" lengthAdjust="spacingAndGlyphs" fill="black" font-size="19" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">PK  rid</text>
+<polyline points="1940,272 2256,272" stroke="black" stroke-width="1" fill="none" />
+<text x="1941.00" y="298" textLength="178.60" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="400" xml:space="preserve">FK   rid     ·     created</text>
+<rect x="1926" y="402" width="344" height="118" stroke="black" stroke-width="2.0" fill="white" />
+<text x="1941.00" y="434" textLength="109.94" lengthAdjust="spacingAndGlyphs" fill="black" font-size="24" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="800" xml:space="preserve">disputes</text>
+<text x="1941.00" y="466" textLength="79.51" lengthAdjust="spacingAndGlyphs" fill="black" font-size="21" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">송금 신고</text>
+<text x="2198.51" y="466" textLength="56.49" lengthAdjust="spacingAndGlyphs" fill="black" font-size="19" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">PK  rid</text>
+<polyline points="1940,479 2256,479" stroke="black" stroke-width="1" fill="none" />
+<text x="1941.00" y="505" textLength="186.08" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="400" xml:space="preserve">FK   rid     ·     resolved</text>
+<rect x="1926" y="609" width="344" height="118" stroke="black" stroke-width="2.0" fill="white" />
+<text x="1941.00" y="641" textLength="167.69" lengthAdjust="spacingAndGlyphs" fill="black" font-size="24" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="800" xml:space="preserve">account_mail</text>
+<text x="1941.00" y="673" textLength="121.51" lengthAdjust="spacingAndGlyphs" fill="black" font-size="21" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">계좌 수정 안내</text>
+<text x="2198.51" y="673" textLength="56.49" lengthAdjust="spacingAndGlyphs" fill="black" font-size="19" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">PK  rid</text>
+<polyline points="1940,686 2256,686" stroke="black" stroke-width="1" fill="none" />
+<text x="1941.00" y="712" textLength="248.78" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="400" xml:space="preserve">FK   rid     ·     due  ·  attempts</text>
+<rect x="677" y="693" width="344" height="118" stroke="black" stroke-width="2.0" fill="white" />
+<text x="692.00" y="725" textLength="204.24" lengthAdjust="spacingAndGlyphs" fill="black" font-size="24" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="800" xml:space="preserve">request_reports</text>
+<text x="692.00" y="757" textLength="79.51" lengthAdjust="spacingAndGlyphs" fill="black" font-size="21" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">신청 신고</text>
+<text x="956.98" y="757" textLength="49.02" lengthAdjust="spacingAndGlyphs" fill="black" font-size="19" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">PK  id</text>
+<polyline points="691,770 1007,770" stroke="black" stroke-width="1" fill="none" />
+<text x="692.00" y="796" textLength="165.00" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="400" xml:space="preserve">FK   reporter  ·  req</text>
+<rect x="522" y="874" width="344" height="118" stroke="black" stroke-width="2.0" fill="white" />
+<text x="537.00" y="906" textLength="115.63" lengthAdjust="spacingAndGlyphs" fill="black" font-size="24" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="800" xml:space="preserve">evidence</text>
+<text x="537.00" y="938" textLength="79.51" lengthAdjust="spacingAndGlyphs" fill="black" font-size="21" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">증빙 파일</text>
+<text x="790.77" y="938" textLength="60.23" lengthAdjust="spacingAndGlyphs" fill="black" font-size="19" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">PK  obj</text>
+<polyline points="536,951 852,951" stroke="black" stroke-width="1" fill="none" />
+<text x="537.00" y="977" textLength="283.32" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="400" xml:space="preserve">FK   owner?     ·     req? (코드 연결)</text>
+<rect x="926" y="1038" width="344" height="118" stroke="black" stroke-width="2.0" fill="white" />
+<text x="941.00" y="1070" textLength="165.10" lengthAdjust="spacingAndGlyphs" fill="black" font-size="24" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="800" xml:space="preserve">seen_images</text>
+<text x="941.00" y="1102" textLength="98.26" lengthAdjust="spacingAndGlyphs" fill="black" font-size="21" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">이미지 이력</text>
+<text x="1194.77" y="1102" textLength="60.23" lengthAdjust="spacingAndGlyphs" fill="black" font-size="19" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">PK  obj</text>
+<polyline points="940,1115 1256,1115" stroke="black" stroke-width="1" fill="none" />
+<text x="941.00" y="1141" textLength="151.40" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="400" xml:space="preserve">FK   receipt_req?</text>
+<rect x="522" y="1205" width="344" height="118" stroke="black" stroke-width="2.0" fill="white" />
+<text x="537.00" y="1237" textLength="148.18" lengthAdjust="spacingAndGlyphs" fill="black" font-size="24" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="800" xml:space="preserve">taxi_groups</text>
+<text x="537.00" y="1269" textLength="79.51" lengthAdjust="spacingAndGlyphs" fill="black" font-size="21" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">동승 그룹</text>
+<text x="755.68" y="1269" textLength="95.32" lengthAdjust="spacingAndGlyphs" fill="black" font-size="19" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">PK  receipt</text>
+<polyline points="536,1282 852,1282" stroke="black" stroke-width="1" fill="none" />
+<text x="537.00" y="1308" textLength="187.86" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="400" xml:space="preserve">digest  ·  code  ·  total</text>
+<rect x="926" y="1205" width="344" height="118" stroke="black" stroke-width="2.0" fill="white" />
+<text x="941.00" y="1237" textLength="144.82" lengthAdjust="spacingAndGlyphs" fill="black" font-size="24" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="800" xml:space="preserve">taxi_shares</text>
+<text x="941.00" y="1269" textLength="117.01" lengthAdjust="spacingAndGlyphs" fill="black" font-size="21" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">동승자별 배분</text>
+<text x="1192.74" y="1269" textLength="62.26" lengthAdjust="spacingAndGlyphs" fill="black" font-size="19" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">PK  req</text>
+<polyline points="940,1282 1256,1282" stroke="black" stroke-width="1" fill="none" />
+<text x="941.00" y="1308" textLength="153.10" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="400" xml:space="preserve">FK   receipt  ·  req</text>
+<rect x="54" y="871" width="344" height="118" stroke="black" stroke-width="2.0" fill="white" />
+<text x="69.00" y="903" textLength="136.03" lengthAdjust="spacingAndGlyphs" fill="black" font-size="24" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="800" xml:space="preserve">scan_work</text>
+<text x="69.00" y="935" textLength="79.51" lengthAdjust="spacingAndGlyphs" fill="black" font-size="21" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">판독 작업</text>
+<text x="322.77" y="935" textLength="60.23" lengthAdjust="spacingAndGlyphs" fill="black" font-size="19" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">PK  obj</text>
+<polyline points="68,948 384,948" stroke="black" stroke-width="1" fill="none" />
+<text x="69.00" y="974" textLength="222.16" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="400" xml:space="preserve">FK   obj     ·     lease  ·  tries</text>
+<rect x="54" y="1038" width="344" height="118" stroke="black" stroke-width="2.0" fill="white" />
+<text x="69.00" y="1070" textLength="190.54" lengthAdjust="spacingAndGlyphs" fill="black" font-size="24" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="800" xml:space="preserve">vision_consent</text>
+<text x="69.00" y="1102" textLength="121.51" lengthAdjust="spacingAndGlyphs" fill="black" font-size="21" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">외부 판독 동의</text>
+<text x="322.77" y="1102" textLength="60.23" lengthAdjust="spacingAndGlyphs" fill="black" font-size="19" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">PK  obj</text>
+<polyline points="68,1115 384,1115" stroke="black" stroke-width="1" fill="none" />
+<text x="69.00" y="1141" textLength="253.46" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="400" xml:space="preserve">FK   obj     ·     version  ·  ticket</text>
+<rect x="54" y="1205" width="344" height="118" stroke="black" stroke-width="2.0" fill="white" />
+<text x="69.00" y="1237" textLength="170.71" lengthAdjust="spacingAndGlyphs" fill="black" font-size="24" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="800" xml:space="preserve">deletion_jobs</text>
+<text x="69.00" y="1269" textLength="121.51" lengthAdjust="spacingAndGlyphs" fill="black" font-size="21" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">증빙 삭제 대기</text>
+<text x="322.77" y="1269" textLength="60.23" lengthAdjust="spacingAndGlyphs" fill="black" font-size="19" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">PK  obj</text>
+<polyline points="68,1282 384,1282" stroke="black" stroke-width="1" fill="none" />
+<text x="69.00" y="1308" textLength="123.30" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="400" xml:space="preserve">due  ·  failures</text>
+<rect x="1458" y="693" width="344" height="118" stroke="black" stroke-width="3.2" fill="white" stroke-dasharray="13 7"/>
+<text x="1473.00" y="725" textLength="181.82" lengthAdjust="spacingAndGlyphs" fill="black" font-size="24" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="800" xml:space="preserve">request_items</text>
+<text x="1473.00" y="757" textLength="121.51" lengthAdjust="spacingAndGlyphs" fill="black" font-size="21" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">비용 항목 제안</text>
+<text x="1684.80" y="757" textLength="102.20" lengthAdjust="spacingAndGlyphs" fill="black" font-size="19" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">PK  req, seq</text>
+<polyline points="1472,770 1788,770" stroke="black" stroke-width="1" fill="none" />
+<text x="1473.00" y="796" textLength="246.14" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="400" xml:space="preserve">FK   req     ·     method  ·  won</text>
+<rect x="1458" y="864" width="344" height="118" stroke="black" stroke-width="2.0" fill="white" />
+<text x="1473.00" y="896" textLength="217.58" lengthAdjust="spacingAndGlyphs" fill="black" font-size="24" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="800" xml:space="preserve">payout_accounts</text>
+<text x="1473.00" y="928" textLength="98.26" lengthAdjust="spacingAndGlyphs" fill="black" font-size="21" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">송금용 계좌</text>
+<text x="1724.74" y="928" textLength="62.26" lengthAdjust="spacingAndGlyphs" fill="black" font-size="19" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">PK  req</text>
+<polyline points="1472,941 1788,941" stroke="black" stroke-width="1" fill="none" />
+<text x="1473.00" y="967" textLength="171.34" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="400" xml:space="preserve">FK   req     ·     cipher</text>
+<rect x="1458" y="1035" width="344" height="118" stroke="black" stroke-width="2.0" fill="white" />
+<text x="1473.00" y="1067" textLength="225.74" lengthAdjust="spacingAndGlyphs" fill="black" font-size="24" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="800" xml:space="preserve">dispute_accounts</text>
+<text x="1473.00" y="1099" textLength="98.26" lengthAdjust="spacingAndGlyphs" fill="black" font-size="21" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">신고용 계좌</text>
+<text x="1724.74" y="1099" textLength="62.26" lengthAdjust="spacingAndGlyphs" fill="black" font-size="19" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">PK  req</text>
+<polyline points="1472,1112 1788,1112" stroke="black" stroke-width="1" fill="none" />
+<text x="1473.00" y="1138" textLength="258.82" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="400" xml:space="preserve">FK   req     ·     cipher  ·  expires</text>
+<rect x="1458" y="1206" width="344" height="118" stroke="black" stroke-width="2.0" fill="white" />
+<text x="1473.00" y="1238" textLength="164.16" lengthAdjust="spacingAndGlyphs" fill="black" font-size="24" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="800" xml:space="preserve">taxi_receipts</text>
+<text x="1473.00" y="1270" textLength="98.26" lengthAdjust="spacingAndGlyphs" fill="black" font-size="21" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">택시 영수증</text>
+<text x="1660.76" y="1270" textLength="126.24" lengthAdjust="spacingAndGlyphs" fill="black" font-size="19" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">PK  digest, req</text>
+<polyline points="1472,1283 1788,1283" stroke="black" stroke-width="1" fill="none" />
+<text x="1473.00" y="1309" textLength="171.36" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="400" xml:space="preserve">FK   req     ·     digest</text>
+<polyline points="866,534 990,534" stroke="black" stroke-width="2.6" fill="none" />
+<circle cx="866" cy="534" r="4.7"/>
+<polyline points="976.0,540.0 990,534 976.0,528.0" stroke="black" stroke-width="1" fill="black" />
+<rect x="902.82" y="519" width="50.36" height="28" stroke="black" stroke-width="0" fill="white" />
+<text x="909.82" y="540" textLength="36.36" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">0..N</text>
+<polyline points="1334,534 1458,534" stroke="black" stroke-width="2.6" fill="none" />
+<circle cx="1334" cy="534" r="4.7"/>
+<polyline points="1444.0,540.0 1458,534 1444.0,528.0" stroke="black" stroke-width="1" fill="black" />
+<rect x="1370.82" y="519" width="50.36" height="28" stroke="black" stroke-width="0" fill="white" />
+<text x="1377.82" y="540" textLength="36.36" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">0..N</text>
+<polyline points="568,460 568,192 1817,192 1817,418 1764,418 1764,460" stroke="black" stroke-width="2.6" fill="none" />
+<circle cx="568" cy="460" r="4.7"/>
+<polyline points="1758.0,446.0 1764,460 1770.0,446.0" stroke="black" stroke-width="1" fill="black" />
+<rect x="1075.68" y="177" width="174.64000000000001" height="28" stroke="black" stroke-width="0" fill="white" />
+<text x="1082.68" y="198" textLength="160.64" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">후원자별 예약   0..N</text>
+<polyline points="731,460 731,317 959,317" stroke="black" stroke-width="2.6" fill="none" />
+<circle cx="731" cy="460" r="4.7"/>
+<polyline points="945.0,323.0 959,317 945.0,311.0" stroke="black" stroke-width="1" fill="black" />
+<rect x="785.61" y="302" width="116.78" height="28" stroke="black" stroke-width="0" fill="white" />
+<text x="792.61" y="323" textLength="102.78" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">동의자   0..N</text>
+<polyline points="1463,317 1365,317" stroke="black" stroke-width="2.6" fill="none" />
+<circle cx="1463" cy="317" r="4.7"/>
+<polyline points="1379.0,311.0 1365,317 1379.0,323.0" stroke="black" stroke-width="1" fill="black" />
+<rect x="1388.82" y="302" width="50.36" height="28" stroke="black" stroke-width="0" fill="white" />
+<text x="1395.82" y="323" textLength="36.36" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">0..N</text>
+<polyline points="1086,460 1086,389" stroke="black" stroke-width="2.6" fill="none" />
+<circle cx="1086" cy="460" r="4.7"/>
+<polyline points="1092.0,403.0 1086,389 1080.0,403.0" stroke="black" stroke-width="1" fill="black" />
+<rect x="1060.82" y="409" width="50.36" height="28" stroke="black" stroke-width="0" fill="white" />
+<text x="1067.82" y="430" textLength="36.36" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">0..N</text>
+<polyline points="1550,460 1550,421 1260,421 1260,389" stroke="black" stroke-width="2.6" fill="none" />
+<circle cx="1550" cy="460" r="4.7"/>
+<polyline points="1266.0,403.0 1260,389 1254.0,403.0" stroke="black" stroke-width="1" fill="black" />
+<rect x="1322.95" y="406" width="154.1" height="28" stroke="black" stroke-width="0" fill="white" />
+<text x="1329.95" y="427" textLength="140.10" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">예약별 동의   0..1</text>
+<polyline points="522,534 486,534 486,254 398,254" stroke="black" stroke-width="2.6" fill="none" />
+<circle cx="522" cy="534" r="4.7"/>
+<polyline points="412.0,248.0 398,254 412.0,260.0" stroke="black" stroke-width="1" fill="black" />
+<rect x="421.16" y="239" width="47.68" height="28" stroke="black" stroke-width="0" fill="white" />
+<text x="428.16" y="260" textLength="33.68" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">0..1</text>
+<polyline points="522,534 486,534 486,416 398,416" stroke="black" stroke-width="2.6" fill="none" />
+<circle cx="522" cy="534" r="4.7"/>
+<polyline points="412.0,410.0 398,416 412.0,422.0" stroke="black" stroke-width="1" fill="black" />
+<rect x="421.16" y="401" width="47.68" height="28" stroke="black" stroke-width="0" fill="white" />
+<text x="428.16" y="422" textLength="33.68" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">0..1</text>
+<polyline points="522,534 486,534 486,578 398,578" stroke="black" stroke-width="2.6" fill="none" />
+<circle cx="522" cy="534" r="4.7"/>
+<polyline points="412.0,572.0 398,578 412.0,584.0" stroke="black" stroke-width="1" fill="black" />
+<rect x="421.16" y="563" width="47.68" height="28" stroke="black" stroke-width="0" fill="white" />
+<text x="428.16" y="584" textLength="33.68" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">0..1</text>
+<polyline points="522,534 486,534 486,740 398,740" stroke="black" stroke-width="2.6" fill="none" />
+<circle cx="522" cy="534" r="4.7"/>
+<polyline points="412.0,734.0 398,740 412.0,746.0" stroke="black" stroke-width="1" fill="black" />
+<rect x="419.82" y="725" width="50.36" height="28" stroke="black" stroke-width="0" fill="white" />
+<text x="426.82" y="746" textLength="36.36" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">0..N</text>
+<polyline points="1802,534 1837,534 1837,254 1926,254" stroke="black" stroke-width="2.6" fill="none" />
+<circle cx="1802" cy="534" r="4.7"/>
+<polyline points="1912.0,260.0 1926,254 1912.0,248.0" stroke="black" stroke-width="1" fill="black" />
+<rect x="1850.16" y="239" width="47.68" height="28" stroke="black" stroke-width="0" fill="white" />
+<text x="1857.16" y="260" textLength="33.68" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">0..1</text>
+<polyline points="1802,534 1837,534 1837,461 1926,461" stroke="black" stroke-width="2.6" fill="none" />
+<circle cx="1802" cy="534" r="4.7"/>
+<polyline points="1912.0,467.0 1926,461 1912.0,455.0" stroke="black" stroke-width="1" fill="black" />
+<rect x="1850.16" y="446" width="47.68" height="28" stroke="black" stroke-width="0" fill="white" />
+<text x="1857.16" y="467" textLength="33.68" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">0..1</text>
+<polyline points="1802,534 1837,534 1837,668 1926,668" stroke="black" stroke-width="2.6" fill="none" />
+<circle cx="1802" cy="534" r="4.7"/>
+<polyline points="1912.0,674.0 1926,668 1912.0,662.0" stroke="black" stroke-width="1" fill="black" />
+<rect x="1850.16" y="653" width="47.68" height="28" stroke="black" stroke-width="0" fill="white" />
+<text x="1857.16" y="674" textLength="33.68" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">0..1</text>
+<polyline points="773,608 773,693" stroke="black" stroke-width="2.6" fill="none" />
+<circle cx="773" cy="608" r="4.7"/>
+<polyline points="767.0,679.0 773,693 779.0,679.0" stroke="black" stroke-width="1" fill="black" />
+<rect x="747.82" y="635" width="50.36" height="28" stroke="black" stroke-width="0" fill="white" />
+<text x="754.82" y="656" textLength="36.36" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">0..N</text>
+<polyline points="1057,608 1057,752 1021,752" stroke="black" stroke-width="2.6" fill="none" />
+<circle cx="1057" cy="608" r="4.7"/>
+<polyline points="1035.0,746.0 1021,752 1035.0,758.0" stroke="black" stroke-width="1" fill="black" />
+<rect x="1031.82" y="666" width="50.36" height="28" stroke="black" stroke-width="0" fill="white" />
+<text x="1038.82" y="687" textLength="36.36" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">0..N</text>
+<polyline points="582,608 582,874" stroke="black" stroke-width="2.6" fill="none" />
+<circle cx="582" cy="608" r="4.7"/>
+<polyline points="576.0,860.0 582,874 588.0,860.0" stroke="black" stroke-width="1" fill="black" />
+<rect x="556.82" y="738" width="50.36" height="28" stroke="black" stroke-width="0" fill="white" />
+<text x="563.82" y="759" textLength="36.36" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">0..N</text>
+<polyline points="1119,608 1119,933 866,933" stroke="black" stroke-width="3" fill="none" stroke-dasharray="3 6"/>
+<circle cx="1119" cy="608" r="4.7"/>
+<polyline points="880.0,927.0 866,933 880.0,939.0" stroke="black" stroke-width="1" fill="black" />
+<polyline points="1174,608 1174,1038" stroke="black" stroke-width="2.6" fill="none" />
+<circle cx="1174" cy="608" r="4.7"/>
+<polyline points="1168.0,1024.0 1174,1038 1180.0,1024.0" stroke="black" stroke-width="1" fill="black" />
+<rect x="1148.82" y="967" width="50.36" height="28" stroke="black" stroke-width="0" fill="white" />
+<text x="1155.82" y="988" textLength="36.36" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">0..N</text>
+<polyline points="1236,608 1236,1000 1303,1000 1303,1175 1214,1175 1214,1205" stroke="black" stroke-width="2.6" fill="none" />
+<circle cx="1236" cy="608" r="4.7"/>
+<polyline points="1208.0,1191.0 1214,1205 1220.0,1191.0" stroke="black" stroke-width="1" fill="black" />
+<rect x="1212.16" y="828" width="47.68" height="28" stroke="black" stroke-width="0" fill="white" />
+<text x="1219.16" y="849" textLength="33.68" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">0..1</text>
+<polyline points="808,992 808,1097 926,1097" stroke="black" stroke-width="3" fill="none" stroke-dasharray="3 6"/>
+<circle cx="808" cy="992" r="4.7"/>
+<polyline points="912.0,1103.0 926,1097 912.0,1091.0" stroke="black" stroke-width="1" fill="black" />
+<polyline points="609,992 609,1205" stroke="black" stroke-width="3" fill="none" stroke-dasharray="3 6"/>
+<circle cx="609" cy="992" r="4.7"/>
+<polyline points="603.0,1191.0 609,1205 615.0,1191.0" stroke="black" stroke-width="1" fill="black" />
+<polyline points="866,1264 926,1264" stroke="black" stroke-width="2.6" fill="none" />
+<circle cx="866" cy="1264" r="4.7"/>
+<polyline points="912.0,1270.0 926,1264 912.0,1258.0" stroke="black" stroke-width="1" fill="black" />
+<rect x="870.82" y="1224" width="50.36" height="28" stroke="black" stroke-width="0" fill="white" />
+<text x="877.82" y="1245" textLength="36.36" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">0..N</text>
+<polyline points="522,930 398,930" stroke="black" stroke-width="2.6" fill="none" />
+<circle cx="522" cy="930" r="4.7"/>
+<polyline points="412.0,924.0 398,930 412.0,936.0" stroke="black" stroke-width="1" fill="black" />
+<rect x="436.16" y="915" width="47.68" height="28" stroke="black" stroke-width="0" fill="white" />
+<text x="443.16" y="936" textLength="33.68" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">0..1</text>
+<polyline points="522,961 472,961 472,1097 398,1097" stroke="black" stroke-width="2.6" fill="none" />
+<circle cx="522" cy="961" r="4.7"/>
+<polyline points="412.0,1091.0 398,1097 412.0,1103.0" stroke="black" stroke-width="1" fill="black" />
+<rect x="448.16" y="1015" width="47.68" height="28" stroke="black" stroke-width="0" fill="white" />
+<text x="455.16" y="1036" textLength="33.68" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">0..1</text>
+<polyline points="545,992 545,1136 472,1136 472,1264 398,1264" stroke="black" stroke-width="3" fill="none" stroke-dasharray="3 6"/>
+<circle cx="545" cy="992" r="4.7"/>
+<polyline points="412.0,1258.0 398,1264 412.0,1270.0" stroke="black" stroke-width="1" fill="black" />
+<polyline points="1334,572 1371,572 1371,752 1458,752" stroke="black" stroke-width="3" fill="none" stroke-dasharray="13 7"/>
+<circle cx="1334" cy="572" r="4.7"/>
+<polyline points="1444.0,758.0 1458,752 1444.0,746.0" stroke="black" stroke-width="1" fill="black" />
+<rect x="1381.16" y="719" width="47.68" height="28" stroke="black" stroke-width="0" fill="white" />
+<text x="1388.16" y="740" textLength="33.68" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">0..3</text>
+<polyline points="1334,572 1371,572 1371,923 1458,923" stroke="black" stroke-width="2.6" fill="none" />
+<circle cx="1334" cy="572" r="4.7"/>
+<polyline points="1444.0,929.0 1458,923 1444.0,917.0" stroke="black" stroke-width="1" fill="black" />
+<rect x="1381.16" y="908" width="47.68" height="28" stroke="black" stroke-width="0" fill="white" />
+<text x="1388.16" y="929" textLength="33.68" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">0..1</text>
+<polyline points="1334,572 1371,572 1371,1094 1458,1094" stroke="black" stroke-width="2.6" fill="none" />
+<circle cx="1334" cy="572" r="4.7"/>
+<polyline points="1444.0,1100.0 1458,1094 1444.0,1088.0" stroke="black" stroke-width="1" fill="black" />
+<rect x="1381.16" y="1079" width="47.68" height="28" stroke="black" stroke-width="0" fill="white" />
+<text x="1388.16" y="1100" textLength="33.68" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">0..1</text>
+<polyline points="1334,572 1371,572 1371,1265 1458,1265" stroke="black" stroke-width="2.6" fill="none" />
+<circle cx="1334" cy="572" r="4.7"/>
+<polyline points="1444.0,1271.0 1458,1265 1444.0,1259.0" stroke="black" stroke-width="1" fill="black" />
+<rect x="1379.82" y="1250" width="50.36" height="28" stroke="black" stroke-width="0" fill="white" />
+<text x="1386.82" y="1271" textLength="36.36" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">0..N</text>
+<polyline points="1926,817 2270,817" stroke="black" stroke-width="3" fill="none" />
+<text x="1926.00" y="864" textLength="109.08" lengthAdjust="spacingAndGlyphs" fill="black" font-size="27" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="800" xml:space="preserve">관계 읽기</text>
+<polyline points="1929,917 2019,917" stroke="black" stroke-width="2.8" fill="none" />
+<circle cx="1929" cy="917" r="4.7"/>
+<polyline points="2005,911 2019,917 2005,923" stroke="black" stroke-width="1" fill="black" />
+<text x="2040.00" y="924" textLength="113.44" lengthAdjust="spacingAndGlyphs" fill="black" font-size="21" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">외래 키  25개</text>
+<polyline points="1929,972 2019,972" stroke="black" stroke-width="2.8" fill="none" stroke-dasharray="3 6"/>
+<circle cx="1929" cy="972" r="4.7"/>
+<polyline points="2005,966 2019,972 2005,978" stroke="black" stroke-width="1" fill="black" />
+<text x="2040.00" y="979" textLength="161.72" lengthAdjust="spacingAndGlyphs" fill="black" font-size="21" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">증빙 코드 연결  4개</text>
+<polyline points="1929,1027 2019,1027" stroke="black" stroke-width="2.8" fill="none" stroke-dasharray="13 7"/>
+<circle cx="1929" cy="1027" r="4.7"/>
+<polyline points="2005,1021 2019,1027 2005,1033" stroke="black" stroke-width="1" fill="black" />
+<text x="2040.00" y="1034" textLength="184.97" lengthAdjust="spacingAndGlyphs" fill="black" font-size="21" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">신규 외래 키 제안  1개</text>
+<polyline points="1926,1062 2270,1062" stroke="black" stroke-width="1.3" fill="none" />
+<text x="1926.00" y="1108" textLength="318.34" lengthAdjust="spacingAndGlyphs" fill="black" font-size="21" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="400" xml:space="preserve">부모에서 자식으로 화살표가 향합니다.</text>
+<text x="1926.00" y="1142" textLength="313.07" lengthAdjust="spacingAndGlyphs" fill="black" font-size="21" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="400" xml:space="preserve">숫자는 부모 한 건당 자식 행 수입니다.</text>
+<text x="1926.00" y="1176" textLength="339.19" lengthAdjust="spacingAndGlyphs" fill="black" font-size="21" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="400" xml:space="preserve">열 이름 뒤의 ?는 NULL 허용을 뜻합니다.</text>
+<text x="1926.00" y="1210" textLength="0.00" lengthAdjust="spacingAndGlyphs" fill="black" font-size="21" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="400" xml:space="preserve"></text>
+<text x="1926.00" y="1244" textLength="308.57" lengthAdjust="spacingAndGlyphs" fill="black" font-size="21" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="400" xml:space="preserve">신청별 활성 예약은 최대 한 건입니다.</text>
+<text x="1926.00" y="1278" textLength="261.68" lengthAdjust="spacingAndGlyphs" fill="black" font-size="21" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="400" xml:space="preserve">비용 항목은 접수 시 1~3개이며</text>
+<text x="1926.00" y="1312" textLength="237.05" lengthAdjust="spacingAndGlyphs" fill="black" font-size="21" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="400" xml:space="preserve">상세 삭제 후에는 0개입니다.</text>
+<polyline points="54,1371 2270,1371" stroke="black" stroke-width="3" fill="none" />
+<text x="54.00" y="1421" textLength="358.67" lengthAdjust="spacingAndGlyphs" fill="black" font-size="29" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="800" xml:space="preserve">외래 키 없이 관리하는 테이블</text>
+<text x="1704.81" y="1421" textLength="565.19" lengthAdjust="spacingAndGlyphs" fill="black" font-size="21" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">기본 키와 용도만 표시     /     직접 참조가 없는 작업·집계 관계는 생략</text>
+<text x="57.00" y="1494" textLength="86.33" lengthAdjust="spacingAndGlyphs" fill="black" font-size="24" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="800" xml:space="preserve">events</text>
+<text x="354.00" y="1494" textLength="83.29" lengthAdjust="spacingAndGlyphs" fill="black" font-size="22" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">행사 설정</text>
+<text x="702.12" y="1494" textLength="55.88" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">PK   id</text>
+<polyline points="54,1514 762,1514" stroke="black" stroke-width="1.5" fill="none" />
+<text x="811.00" y="1494" textLength="138.58" lengthAdjust="spacingAndGlyphs" fill="black" font-size="24" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="800" xml:space="preserve">scan_state</text>
+<text x="1108.00" y="1494" textLength="102.94" lengthAdjust="spacingAndGlyphs" fill="black" font-size="22" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">판독기 상태</text>
+<text x="1456.12" y="1494" textLength="55.88" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">PK   id</text>
+<polyline points="808,1514 1516,1514" stroke="black" stroke-width="1.5" fill="none" />
+<text x="1565.00" y="1494" textLength="99.41" lengthAdjust="spacingAndGlyphs" fill="black" font-size="24" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="800" xml:space="preserve">r2_daily</text>
+<text x="1862.00" y="1494" textLength="102.94" lengthAdjust="spacingAndGlyphs" fill="black" font-size="22" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">일별 사용량</text>
+<text x="2193.40" y="1494" textLength="72.60" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">PK   day</text>
+<polyline points="1562,1514 2270,1514" stroke="black" stroke-width="1.5" fill="none" />
+<text x="57.00" y="1566" textLength="146.88" lengthAdjust="spacingAndGlyphs" fill="black" font-size="24" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="800" xml:space="preserve">final_report</text>
+<text x="354.00" y="1566" textLength="83.29" lengthAdjust="spacingAndGlyphs" fill="black" font-size="22" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">확정 통계</text>
+<text x="702.12" y="1566" textLength="55.88" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">PK   id</text>
+<polyline points="54,1586 762,1586" stroke="black" stroke-width="1.5" fill="none" />
+<text x="811.00" y="1566" textLength="177.79" lengthAdjust="spacingAndGlyphs" fill="black" font-size="24" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="800" xml:space="preserve">vision_control</text>
+<text x="1108.00" y="1566" textLength="127.29" lengthAdjust="spacingAndGlyphs" fill="black" font-size="22" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">외부 판독 설정</text>
+<text x="1456.12" y="1566" textLength="55.88" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">PK   id</text>
+<polyline points="808,1586 1516,1586" stroke="black" stroke-width="1.5" fill="none" />
+<text x="1565.00" y="1566" textLength="108.84" lengthAdjust="spacingAndGlyphs" fill="black" font-size="24" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="800" xml:space="preserve">r2_limits</text>
+<text x="1862.00" y="1566" textLength="102.94" lengthAdjust="spacingAndGlyphs" fill="black" font-size="22" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">저장소 한도</text>
+<text x="2166.90" y="1566" textLength="99.10" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">PK   metric</text>
+<polyline points="1562,1586 2270,1586" stroke="black" stroke-width="1.5" fill="none" />
+<text x="57.00" y="1638" textLength="116.16" lengthAdjust="spacingAndGlyphs" fill="black" font-size="24" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="800" xml:space="preserve">audit_log</text>
+<text x="354.00" y="1638" textLength="83.29" lengthAdjust="spacingAndGlyphs" fill="black" font-size="22" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">작업 이력</text>
+<text x="649.38" y="1638" textLength="108.62" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">PK   actor, k</text>
+<polyline points="54,1658 762,1658" stroke="black" stroke-width="1.5" fill="none" />
+<text x="811.00" y="1638" textLength="175.06" lengthAdjust="spacingAndGlyphs" fill="black" font-size="24" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="800" xml:space="preserve">vision_counts</text>
+<text x="1108.00" y="1638" textLength="102.94" lengthAdjust="spacingAndGlyphs" fill="black" font-size="22" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">월별 판독량</text>
+<text x="1359.78" y="1638" textLength="152.22" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">PK   zone, period</text>
+<polyline points="808,1658 1516,1658" stroke="black" stroke-width="1.5" fill="none" />
+<text x="1565.00" y="1638" textLength="203.14" lengthAdjust="spacingAndGlyphs" fill="black" font-size="24" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="800" xml:space="preserve">assembly_posts</text>
+<text x="1862.00" y="1638" textLength="102.94" lengthAdjust="spacingAndGlyphs" fill="black" font-size="22" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">총회 이야기</text>
+<text x="2210.12" y="1638" textLength="55.88" lengthAdjust="spacingAndGlyphs" fill="black" font-size="20" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="650" xml:space="preserve">PK   id</text>
+<polyline points="1562,1658 2270,1658" stroke="black" stroke-width="1.5" fill="none" />
+<text x="54.00" y="1708" textLength="1045.02" lengthAdjust="spacingAndGlyphs" fill="black" font-size="19" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="400" xml:space="preserve">마이그레이션 45개 기준     /     카드에는 주요 열만 표시했습니다. 동승 코드는 기존 데이터 구조에 포함되며 신규 신청 경로는 닫혀 있습니다.</text>
+<text x="2043.13" y="1708" textLength="226.87" lengthAdjust="spacingAndGlyphs" fill="black" font-size="18" font-family="Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-weight="800" xml:space="preserve">KU    /    DATABASE     33</text>
+</svg>

@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 560">
+  <title>겨울 하늘 아래 피켓과 깃발을 든 학우들</title>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#789cb9"/><stop offset=".57" stop-color="#ffebce"/><stop offset="1" stop-color="#f6a06f"/>
+    </linearGradient>
+    <pattern id="windows" width="32" height="41" patternUnits="userSpaceOnUse">
+      <path fill="#67677c" d="M5 33V7h22v26z"/><path fill="#f6dbbc" d="M7 31V10h6v21zm9 0V10h9v21z"/>
+    </pattern>
+    <g id="coat">
+      <path fill="#231e30" d="M-26-43q-4-37 25-38 34-2 28 37l-5 24h-46z"/>
+      <path fill="currentColor" d="M-42-15q-8-27 38-25 55-1 44 25 27 7 31 32l8 68H-79l8-68q5-25 29-32"/>
+      <path fill="#161126" opacity=".33" d="M-43-15q49-16 84 0L22 16q-26 15-48 0zM-62 14l3 61h-12zm124 0 9 61H59z"/>
+      <path stroke="#ffe9ca" stroke-width="3" fill="none" opacity=".48" d="M-42-15q-8-27 38-25m-66 57q0-23 28-31"/>
+    </g>
+    <g id="row">
+      <use href="#coat" color="#774353"/><use href="#coat" x="109" y="-14" color="#38364e"/>
+      <use href="#coat" x="204" y="3" color="#b53546"/><use href="#coat" x="328" y="-6" color="#5f5263"/>
+      <use href="#coat" x="432" y="8" color="#352d48"/><use href="#coat" x="539" y="-2" color="#cb7967"/>
+      <use href="#coat" x="628" y="10" color="#413649"/><use href="#coat" x="743" y="-15" color="#8c1833"/>
+    </g>
+    <g id="sign">
+      <rect width="120" height="66" fill="#9a1233"/><path stroke="#ffe3ac" stroke-width="3" d="M16 16h88m-88 34h88"/>
+      <path stroke="#fff2d9" stroke-width="13" d="M21 33h78"/>
+    </g>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h800v560H0z"/>
+  <circle fill="#fff8df" cx="224" cy="243" r="67"/>
+  <path fill="#fdf6db" opacity=".64" d="M0 111l152 15-58 5 257 10H0zm800 83-132 10 49 6-168 7h251z"/>
+  <path fill="#9c8790" d="M0 248q95-46 194 26t273-20q99-94 204 4l129-36v212H0z"/>
+  <path fill="#ca9587" d="M0 271h253v142H0zm560 3h240v144H560z"/>
+  <path fill="url(#windows)" d="M0 288h246v103H0zm566 0h234v103H566z"/>
+  <path fill="#6a5162" d="M0 266h259v10H0zm548 4h252v10H548z"/>
+  <g fill="#342b46">
+    <path d="M131 386 77 185l4-1 54 202zm544-7 41-245h4l-40 245zM437 419 372 58l6-1 66 362z"/>
+  </g>
+  <path fill="#98223f" d="M80 186q63-43 121-21l-14 25 26 24q-65-17-120 25zM715 136q-41 20-105 4l18 26-32 23q60 16 111 1z"/>
+  <path fill="#a30a31" d="M378 58C461 5 503 96 622 36l-39 74 54 54c-102 70-170-26-236 26z"/>
+  <path fill="#760e2b" d="M444 45q50 4 74 13l26 128q-39-1-75-12z"/>
+  <text x="455" y="144" font-size="76" font-family="serif" font-weight="bold" fill="#fff6dc" transform="rotate(-3 455 144)">KU</text>
+  <g transform="translate(0 369) scale(.48)"><use href="#row"/><use href="#row" x="850"/><use href="#row" x="1640"/></g>
+  <g transform="translate(37 420) scale(.78)">
+    <use href="#row"/><use href="#row" x="850"/>
+    <use href="#sign" transform="translate(24 -138) rotate(-9)"/><use href="#sign" transform="translate(330 -123) rotate(6)"/>
+    <use href="#sign" transform="translate(760 -144) rotate(-7)"/>
+  </g>
+  <use href="#row" x="22" y="466"/>
+  <g transform="translate(0 528) scale(1.45)">
+    <use href="#coat" color="#483547"/><use href="#coat" x="114" y="-9" color="#ae163b"/>
+    <use href="#coat" x="396" y="6" color="#2f273e"/><use href="#coat" x="525" y="-17" color="#8f1232"/>
+    <path d="M223 43Q141-18 161-117l23-3 70 114m42 41q89-68 70-152l-25-1-67 112" fill="#29263a"/>
+    <g transform="translate(163 -178) rotate(3)"><rect width="195" height="84" fill="#ffeed1"/>
+      <rect x="4" y="4" width="187" height="76" fill="none" stroke="#98102e" stroke-width="2"/>
+      <text x="97" y="55" font-size="38" text-anchor="middle" font-family="serif" font-weight="bold" fill="#86132e">학생총회</text>
+      <g fill="#413950"><rect x="-7" y="46" width="22" height="42" rx="10"/><rect x="180" y="46" width="22" height="42" rx="10"/></g>
+    </g>
+    <use href="#coat" x="262" y="-7" color="#373245"/>
+  </g>
+</svg>

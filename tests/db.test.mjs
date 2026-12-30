@@ -1,12 +1,9 @@
 import { PGlite } from "@electric-sql/pglite";
-import { setup } from "../demo/server.mjs";
+import { setup } from "../tools/demo/server.mjs";
 import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
-import pg from "pg";
-const real =
-  /^\/private\/tmp\/ku-fare\.[a-zA-Z0-9]+$/.test(process.env.PGHOST || "") &&
-  process.env.PGPORT === "55037";
-const db = real ? new pg.Pool({ user: process.env.USER }) : new PGlite();
+import { real, testPool } from "./postgres.mjs";
+const db = real ? testPool() : new PGlite();
 before(async () => {
   if (real) await db.query(setup);
   else await db.exec(setup);
@@ -18,6 +15,8 @@ after(async () => {
 const publication = {
   publication: "direct-v2",
   accountConsent: "matched-account-v1",
+  disputeConsent: "dispute-account-v2",
+  disputeCipher: "synthetic-copy",
   department: "경영학부",
   cohort: "26",
 };
@@ -40,6 +39,10 @@ async function file(who) {
   return obj;
 }
 const summary = () => call(null, "summary");
+const disputeFor = async (id) =>
+  (await call("op", "me", { disputeContacts: true })).queue.find(
+    (q) => q.id === id,
+  )?.details.dispute;
 async function review(kind, approve = true) {
   const q = (await call("op", "me")).queue.find((x) => x.kind === kind);
   await call("op", "review", {
@@ -231,7 +234,7 @@ test("신청 마감 미지정 시 후원 종료 전까지 수동 접수 가능",
   assert.equal(status.registration, true);
   assert.equal((await call("op", "me")).role, "admin");
 });
-test("서버 금액 계산, 순서 무관, 방향별 중복 차단, 멱등성", async () => {
+test("서버 금액 계산, 순서 무관, 같은 방향 추가 접수, 멱등성", async () => {
   const request = async (direction, won, key = uuid()) =>
     call("s1", "request", {
       ...acceptance,
@@ -253,13 +256,13 @@ test("서버 금액 계산, 순서 무관, 방향별 중복 차단, 멱등성", 
   const k = uuid();
   for (const v of [-1, 0, 0.5, "1200"])
     await assert.rejects(request("귀가", [v]));
-  await request("귀가", [180000, 6000], k);
-  await request("귀가", [180000, 6000], k);
-  await assert.rejects(request("귀가", [100]));
+  await request("귀가", [210000, 6000], k);
+  await request("귀가", [210000, 6000], k);
+  await request("귀가", [100]);
   await request("오는 길", [13800, 1500]);
   assert.deepEqual(
     (await call("s1", "me")).rows.map((x) => x.amount),
-    [14000, 186000],
+    [15300, 100, 216000],
   );
 });
 const identity = { department: "경영학부", cohort: "09", name: "홍길동" };
@@ -287,6 +290,23 @@ test("동시 예약 · 신청과 동문 각각 하나, 동의 철회 및 만료"
     await db.query("select sponsor,id from fare.reservations where active")
   ).rows[0];
   const b = { id: 85, rid: first.id };
+  const checkOffer = async (id, state) => {
+    const offers = await call("d3", "offers", { id });
+    assert.deepEqual(offers.offerAvailability, { id, state });
+    assert.equal(
+      offers.rows.some((r) => r.id === id),
+      state === "OPEN",
+    );
+  };
+  await checkOffer(85, "IN_PROGRESS");
+  await checkOffer(84, "COMPLETED");
+  await checkOffer(9999, "UNAVAILABLE");
+  assert.equal((await call("d3", "offers")).offerAvailability, undefined);
+  assert.equal(
+    (await call("d3", "me", { id: 85 })).offerAvailability,
+    undefined,
+  );
+  await assert.rejects(call("s1", "offers", { id: 85 }), /403/);
   await assert.rejects(call(first.sponsor, "reveal", b));
   await call(first.sponsor, "sponsorPost", {
     ...b,
@@ -295,6 +315,7 @@ test("동시 예약 · 신청과 동문 각각 하나, 동의 철회 및 만료"
   });
   await call("test85", "consent", b);
   await call("test85", "cancel", b);
+  await checkOffer(85, "OPEN");
   await cleared(b.rid);
   await assert.rejects(
     call(first.sponsor, "sponsorPost", { ...b, ...optIn }),
@@ -366,9 +387,14 @@ test("열람 후 잠금, 타인 차단, 송금 미집계, 수령 1회", async ()
   assert.equal((await summary()).total, start.total);
   assert(!(await summary()).publicLists.completed.some((x) => x.id === 87));
   await call("test87", "dispute", row);
+  const legacy = await disputeFor(87);
+  assert.deepEqual(legacy.identity, identity);
+  assert.equal(legacy.reportedBy, "student");
+  assert(legacy.sentAt && legacy.reportedAt);
   await assert.rejects(call("d2", "reserve", { ...acceptance, id: 87 }));
   const key = uuid();
   await call("test87", "receive", { ...row, key });
+  assert.equal(await disputeFor(87), undefined);
   await call("test87", "receive", { ...row, key });
   assert.equal((await summary()).total, start.total + row.amount);
   const publicPost = async () =>
@@ -456,6 +482,20 @@ test("사전 동의는 해당 신청에만 적용, 즉시 완료·감사 인사�
     assert(!other.consent);
     await assert.rejects(call("d2", "dispute", b));
     await call(owner, "dispute", b);
+    const incident = await disputeFor(id);
+    assert.equal(incident.reportedBy, "student");
+    assert.equal(incident.identity, null);
+    assert.deepEqual(incident.contactRef, { uid: "d3", key: "d3" });
+    assert(Date.parse(incident.sentAt) <= Date.parse(incident.reportedAt));
+    for (const who of [owner, "d2", "d3"]) {
+      assert(
+        !JSON.stringify(
+          await call(who, "me", { disputeContacts: true }),
+        ).includes("contactRef"),
+      );
+    }
+    assert(!JSON.stringify(await summary()).includes("contactRef"));
+    assert(!JSON.stringify(await call("op", "me")).includes("contactRef"));
     assert.equal((await summary()).total, start.total);
     assert(!(await displayed(id)));
     assert.equal((await find(owner, id)).status, "DISPUTED");
@@ -610,8 +650,12 @@ test("중지 스위치, 신고 해제, 최종 파기와 고아 파일", async ()
   await call("d1", "reveal", r);
   await call("d1", "sponsorPost", { ...r, ...optIn });
   await call("op", "dispute", r);
+  const opened = await disputeFor(90);
+  assert.equal(opened.reportedBy, "admin");
+  assert.equal(opened.sentAt, null);
   await assert.rejects(call("op", "unpaid", r));
   await call("op", "unpaid", { ...r, both: true });
+  assert.equal(await disputeFor(90), undefined);
   await cleared(r.rid);
   await call("d2", "reserve", { ...acceptance, id: 90 });
   await assert.rejects(call("d1", "reveal", r));
@@ -891,6 +935,11 @@ test("신청자 동의·즉시 게시, 증빙 권한, 신고, 예약 및 메시�
       { ...acceptance, termsVersion: "stale" },
       { ...acceptance, accountConsent: undefined },
       { ...acceptance, accountConsent: true },
+      { ...acceptance, disputeConsent: undefined },
+      { ...acceptance, disputeConsent: "dispute-account-v1" },
+      { ...acceptance, disputeConsent: true },
+      { ...acceptance, disputeCipher: "" },
+      { ...acceptance, disputeCipher: undefined },
     ];
     for (const b of invalid)
       await assert.rejects(rpc("s1", "request", { ...request, ...b }), /422/);
@@ -995,6 +1044,8 @@ test("신청자 동의·즉시 게시, 증빙 권한, 신고, 예약 및 메시�
     );
     const retry = {
       ...request,
+      id,
+      created: (await rpc("s1", "me")).rows[0].revisionVersion,
       key: uuid(),
       files: [await file(), await file()],
       ...acceptance,
@@ -1033,14 +1084,15 @@ test("신청자 동의·즉시 게시, 증빙 권한, 신고, 예약 및 메시�
       "안전하게 다녀오세요",
     );
     await assert.rejects(rpc("d1", "proof", { id, slot: 0 }));
-    await rpc("d2", "report", report);
-    assert(!(await posted()).completed.find((x) => x.id === id).studentPost);
-    assert(!(await posted()).completed.find((x) => x.id === id).sponsorPost);
-    await rpc("op", "resolveReport", {
-      id,
-      reportId: (await problem()).reportId,
-      resolution: "remove",
-    });
+    const completed = (await posted()).completed.find((x) => x.id === id);
+    assert.equal(completed.studentPost.message, "고맙습니다");
+    for (const actor of ["d1", "d2", "test1"])
+      await assert.rejects(rpc(actor, "report", report), /409/);
+    assert.equal(await problem(), undefined);
+    assert.deepEqual(
+      (await posted()).completed.find((x) => x.id === id),
+      completed,
+    );
     assert.equal((await rpc("s1", "me")).rows[0].status, "RECEIVED");
     const logs = await records();
     assert.deepEqual(
@@ -1068,6 +1120,381 @@ test("신청자 동의·즉시 게시, 증빙 권한, 신고, 예약 및 메시�
       (await x.query("select * from fare.request_reports")).rows.length,
       0,
     );
+  } finally {
+    await x.close();
+  }
+});
+
+test("본인 대기 신청만 취소, 증빙·계좌 차단, 재신청은 새 번호로 실비 전액 접수", async () => {
+  const x = new PGlite();
+  const rpc = async (who, op, b = {}) =>
+    (
+      await x.query("select public.fare_guard($1,$2,$3,$4,$5) as v", [
+        who,
+        who,
+        op,
+        JSON.stringify({ key: uuid(), ...b }),
+        who === "op" || !who,
+      ])
+    ).rows[0].v;
+  try {
+    await x.exec(setup);
+    const apply = async (direction, won) => {
+      const files = [uuid(), uuid()];
+      await rpc("s1", "batch", {
+        items: files.map((obj) => ({ obj, size: 5000 })),
+      });
+      await rpc("s1", "request", {
+        ...publication,
+        ...acceptance,
+        direction,
+        cipher: "test",
+        files,
+        legs: [
+          {
+            route: "서울 → 세종",
+            method: "기차",
+            paidAt: "2026-12-23T20:00",
+            won,
+          },
+        ],
+      });
+      return (await rpc("s1", "me")).rows.find(
+        (row) => row.direction === direction,
+      );
+    };
+    const before = await rpc(null, "summary");
+    const applicants = (await rpc("op", "me")).stats.applicants;
+    const first = await apply("오는 길", 190000);
+    const id = first.id;
+    const cancel = { id, kind: "request", created: first.cancelVersion };
+    assert.ok(cancel.created);
+    assert.equal(
+      (await rpc("d3", "offers")).rows.find((r) => r.id === id).cancelVersion,
+      null,
+    );
+    for (const who of ["d1", "op", "test1"])
+      await assert.rejects(rpc(who, "cancel", cancel), /403/);
+    for (const patch of [
+      { created: null },
+      { created: "stale" },
+      { rid: uuid() },
+    ]) {
+      await assert.rejects(rpc("s1", "cancel", { ...cancel, ...patch }), /409/);
+    }
+    await rpc("d1", "reserve", { id });
+    const booked = (await rpc("s1", "me")).rows[0];
+    assert.equal(booked.cancelVersion, null);
+    await assert.rejects(rpc("s1", "cancel", cancel), /409/);
+    await rpc("d1", "cancel", { id, rid: booked.rid });
+    assert.equal((await rpc(null, "summary")).waiting, before.waiting + 1);
+    const key = uuid();
+    assert.deepEqual(await rpc("s1", "cancel", { ...cancel, key }), {
+      cancelled: true,
+    });
+    assert.deepEqual(await rpc("s1", "cancel", { ...cancel, key }), {
+      repeat: true,
+    });
+    assert.equal((await rpc("op", "me")).stats.applicants, applicants);
+    assert.deepEqual((await rpc("s1", "me")).rows, []);
+    const after = await rpc(null, "summary");
+    assert.equal(after.waiting, before.waiting);
+    assert.equal(after.total, before.total);
+    assert(!after.publicLists.waiting.some((row) => row.id === id));
+    await assert.rejects(rpc("d1", "proof", { id, slot: 0 }), /409/);
+    const state = (
+      await x.query(
+        `select status,posting,legs,
+      exists(select from fare.payout_accounts where req=$1) as has_account,
+      (select count(*)::int from fare.evidence join fare.deletion_jobs using(obj) where req=$1 and blocked) as queued
+      from fare.fare_requests where id=$1`,
+        [id],
+      )
+    ).rows[0];
+    assert.deepEqual(state, {
+      status: "CANCELLED",
+      posting: null,
+      legs: null,
+      has_account: false,
+      queued: 2,
+    });
+    assert.equal((await apply("귀가", 140000)).amount, 140000);
+    const next = await apply("오는 길", 95000);
+    assert.notEqual(next.id, id);
+    assert.equal(next.amount, 95000);
+    await assert.rejects(rpc("s1", "cancel", cancel), /409/);
+    await assert.rejects(rpc("d1", "reserve", { id }), /409/);
+    await rpc("d1", "report", { id: next.id, category: "route" });
+    await assert.rejects(
+      rpc("s1", "cancel", {
+        ...cancel,
+        id: next.id,
+        created: next.cancelVersion,
+      }),
+      /409/,
+    );
+    assert.equal(
+      (await rpc("s1", "me")).rows.find((r) => r.id === next.id).cancelVersion,
+      null,
+    );
+  } finally {
+    await x.close();
+  }
+});
+
+test("자차는 운행일과 주유비로 즉시 게시하고 대기 중에만 주행 이력을 제공한다", async () => {
+  const x = new PGlite();
+  const rpc = async (who, op, b = {}) =>
+    (
+      await x.query("select public.fare_guard($1,$2,$3,$4,$5) as v", [
+        who,
+        who,
+        op,
+        JSON.stringify({ key: uuid(), ...b }),
+        !who,
+      ])
+    ).rows[0].v;
+  try {
+    await x.exec(setup);
+    const files = [uuid(), uuid()];
+    await rpc("s1", "batch", {
+      items: files.map((obj) => ({ obj, size: 5000 })),
+    });
+    const apply = (paidAt, attachments = files) =>
+      rpc("s1", "request", {
+        ...publication,
+        ...acceptance,
+        direction: "오는 길",
+        cipher: "test",
+        files: attachments,
+        legs: [{ route: "서울 → 세종", method: "자차", paidAt, won: 17000 }],
+      });
+    for (const day of ["25", "29"])
+      await assert.rejects(apply(`2026-12-${day}T00:00`), /422/);
+    const date = "2026-12-26T00:00";
+    await assert.rejects(apply(date, [files[0]]), /409/);
+    await apply(date);
+    const [row] = (await rpc("s1", "me")).rows;
+    assert.equal(row.status, "OPEN");
+    assert.equal(row.amount, 17000);
+    const id = row.id;
+    const listing = (await rpc(null, "summary")).publicLists.waiting.find(
+      (r) => r.id === id,
+    );
+    assert.equal(listing.methods, "자차");
+    assert.equal(listing.legs, undefined);
+    await assert.rejects(rpc("s2", "proof", { id, slot: 1 }));
+    assert.equal(await rpc("d3", "proof", { id, slot: 1 }), files[1]);
+    await rpc("d3", "reserve", { id });
+    await assert.rejects(rpc("d3", "proof", { id, slot: 1 }));
+  } finally {
+    await x.close();
+  }
+});
+
+test("귀가 택시는 구간별 인원만 표시하고 금액과 공개 범위를 유지한다", async () => {
+  const x = new PGlite();
+  try {
+    await x.exec(setup);
+    const api = async (who, op, b = {}) =>
+      (
+        await x.query("select public.fare_guard($1,$1,$2,$3,$4) as d", [
+          who,
+          op,
+          JSON.stringify({ key: uuid(), ...b }),
+          !who,
+        ])
+      ).rows[0].d;
+    const lists = async () => (await api(null, "summary")).publicLists;
+    assert.equal(
+      (await lists()).waiting.find((r) => r.id === 91).methods,
+      "택시",
+    );
+    const files = [uuid(), uuid(), uuid(), uuid()];
+    await api("s1", "batch", {
+      items: files.map((obj) => ({ obj, size: 5000 })),
+    });
+    const taxi = {
+      method: "택시",
+      paidAt: "2026-12-26T00:00",
+      route: "학교 → 역",
+      won: 8000,
+    };
+    const bus = {
+      ...taxi,
+      method: "시내버스",
+      route: "역 → 터미널",
+      won: 1500,
+    };
+    const apply = (first) =>
+      api("s1", "request", {
+        ...publication,
+        ...acceptance,
+        direction: "귀가",
+        cipher: "test",
+        files,
+        legs: [first, bus, { ...taxi, route: "터미널 → 집", passengers: 1 }],
+      });
+    for (const passengers of [undefined, null, 0, 1.5, "3", 100])
+      await assert.rejects(apply({ ...taxi, passengers }), /422/);
+    await assert.rejects(apply({ ...bus, passengers: 2 }), /422/);
+    await apply({ ...taxi, passengers: 3 });
+    const [mine] = (await api("s1", "me")).rows;
+    const methods = "택시 3명 · 시내버스 · 택시 1명";
+    assert.equal(mine.methods, methods);
+    const offer = (await api("d1", "offers")).rows.find(
+      (r) => r.id === mine.id,
+    );
+    assert.deepEqual(
+      offer.legs.map((l) => l.passengers),
+      [3, undefined, 1],
+    );
+    const check = (rows) => {
+      const row = rows.find((r) => r.id === mine.id);
+      assert.equal(row.methods, methods);
+      assert.equal(row.amount, 17500);
+      assert.equal(row.legs, undefined);
+      assert(!JSON.stringify(row).includes(taxi.route));
+    };
+    check((await lists()).waiting);
+    await api("d1", "reserve", { id: mine.id });
+    const [reserved] = (await api("d1", "me")).rows;
+    await api("d1", "reveal", reserved);
+    await api("d1", "sent", reserved);
+    check((await lists()).completed);
+  } finally {
+    await x.close();
+  }
+});
+
+test("계좌 정정은 해당 매칭만 잠그고 교체된 계좌 재열람 후 한 번만 완료된다", async () => {
+  const x = new PGlite();
+  try {
+    await x.exec(setup);
+    await x.exec(
+      "update fare.refund_acceptances set account_consent='matched-account-v1' where req=96",
+    );
+    const api = async (w, op, b = {}) =>
+      (
+        await x.query("select public.fare_guard($1,$1,$2,$3,false) as d", [
+          w,
+          op,
+          JSON.stringify({ key: uuid(), ...b }),
+        ])
+      ).rows[0].d;
+    const row = async (w) => (await api(w, "me")).rows.find((q) => q.id === 96);
+    const initial = await row("test96");
+    const edit = {
+      id: 96,
+      created: initial.cancelVersion,
+      accountVersion: 0,
+      accountConsent: "matched-account-v1",
+      disputeConsent: "dispute-account-v2",
+      disputeCipher: "synthetic-copy",
+      cipher: "new1",
+    };
+    await assert.rejects(api("test95", "changeAccount", edit), /403/);
+    await api("test96", "changeAccount", edit);
+    await assert.rejects(api("test96", "changeAccount", edit), /409/);
+    await api("d1", "reserve", { id: 96 });
+    const { rid } = await row("d1");
+    const ref = { id: 96, rid, accountVersion: 1 };
+    const ask = { ...ref, reason: "number", unpaid: true };
+    const change = { ...edit, ...ref, cipher: "new2" };
+    await assert.rejects(api("test96", "changeAccount", change), /409/);
+    assert.equal((await api("d1", "reveal", ref)).cipher, "new1");
+    await assert.rejects(api("test96", "changeAccount", change), /409/);
+    await assert.rejects(api("d2", "requestAccountFix", ask), /403/);
+    await assert.rejects(
+      api("d1", "requestAccountFix", { ...ask, unpaid: false }),
+      /422/,
+    );
+    const mail = async (action, job = null) =>
+      (
+        await x.query("select public.fare_account_mail($1,$2) as d", [
+          action,
+          job,
+        ])
+      ).rows[0].d;
+    assert.deepEqual(await mail("claim"), {});
+    for (const role of ["anon", "authenticated", "service_role"]) {
+      const allowed = (
+        await x.query(
+          "select has_function_privilege($1,'public.fare_account_mail(text,uuid)','execute') as allow",
+          [role],
+        )
+      ).rows[0].allow;
+      assert.equal(allowed, role === "service_role");
+    }
+    await api("d1", "requestAccountFix", ask);
+    const notice = await mail("claim");
+    assert.deepEqual(notice, {
+      delivery: notice.delivery,
+      uid: "test96",
+      key: "test96",
+    });
+    assert.deepEqual(await mail("claim"), {});
+    assert.deepEqual(await mail("check", notice.delivery), {
+      delivery: notice.delivery,
+    });
+    await x.exec("update fare.account_mail set due=now()-interval '1 minute'");
+    assert.deepEqual(await mail("claim"), notice);
+    assert.equal((await row("test96")).fixReason, "number");
+    assert.match((await api("test96", "me")).message, /수령 계좌/);
+    assert(!(await api("d2", "offers")).rows.some((q) => q.id === 96));
+    await api("d2", "reserve", { id: 95 });
+    for (const op of ["reveal", "sent", "requestAccountFix"])
+      await assert.rejects(api("d1", op, ask), /409/);
+    await assert.rejects(api("test95", "changeAccount", change), /403/);
+    await assert.rejects(
+      api("test96", "changeAccount", { ...change, accountConsent: null }),
+      /422/,
+    );
+    await api("test96", "changeAccount", change);
+    assert.deepEqual(await mail("check", notice.delivery), {});
+    assert.match((await api("d1", "me")).message, /수정/);
+    const after = await row("d1");
+    assert.equal(after.rid, rid);
+    assert.equal(after.amount, initial.amount);
+    assert.deepEqual(after.legs, initial.legs);
+    assert.equal(after.revealKey, undefined);
+    assert(after.corrected);
+    await assert.rejects(api("d1", "sent", ref), /409/);
+    await assert.rejects(api("d1", "requestAccountFix", ask), /409/);
+    const first = await api("d1", "reveal", ref);
+    assert.equal(first.cipher, "new2");
+    assert(first.revealKey);
+    await api("d1", "requestAccountFix", { ...ask, accountVersion: 2 });
+    await mail("ack", notice.delivery);
+    const nextNotice = await mail("claim");
+    assert.ok(nextNotice.delivery && nextNotice.delivery !== notice.delivery);
+    await mail("ack", nextNotice.delivery);
+    assert.deepEqual(await mail("check", nextNotice.delivery), {});
+    await api("test96", "changeAccount", {
+      ...change,
+      accountVersion: 2,
+      cipher: "new3",
+    });
+    await assert.rejects(
+      api("d1", "sent", { ...ref, revealKey: first.revealKey }),
+      /409/,
+    );
+    const second = await api("d1", "reveal", ref);
+    assert.equal(second.cipher, "new3");
+    await api("d1", "sent", { ...ref, revealKey: second.revealKey });
+    assert.equal((await row("test96")).status, "RECEIVED");
+    assert.equal(
+      (
+        await x.query(
+          "select count(*)::int n from fare.payout_accounts where req=96",
+        )
+      ).rows[0].n,
+      0,
+    );
+    await assert.rejects(
+      api("d1", "requestAccountFix", { ...ask, accountVersion: 3 }),
+    );
+    await assert.rejects(api("test96", "changeAccount", change));
   } finally {
     await x.close();
   }

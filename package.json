@@ -5,19 +5,33 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "vue-tsc --noEmit && vite build",
-    "test": "node --test reference/*.test.mjs tests/*.test.mjs",
-    "ui": "node tests/ui.mjs"
+    "test": "node --test tools/reference/*.test.mjs tests/*.test.mjs",
+    "ui": "node tests/ui.mjs",
+    "test:node": "node --experimental-test-coverage --test-coverage-include='src/**' --test-coverage-include='tools/reference/*.mjs' --test-coverage-exclude='**/*.test.mjs' --test --test-concurrency=2 tools/reference/*.test.mjs tests/*.test.mjs",
+    "test:db": "node tools/database/generate.mjs --check && node tools/database/check-lifecycle.mjs && node tools/database/study/check.mjs",
+    "test:edge": "deno check --no-config --node-modules-dir=none supabase/functions/fare/index.ts && deno test --no-config --node-modules-dir=none --allow-env tests/edge.ts tests/story-edge.ts tests/commands.ts",
+    "test:worker": "python3 -B -m unittest discover -s tests -p 'test_*.py'",
+    "test:pg": "sh tests/pg.sh",
+    "test:ui": "npm run ui && node tests/admin-transfers-ui.mjs && node tests/expenses-ui.mjs && node tests/funding-ui.mjs && node tests/guestbook-pages.mjs && node tests/pull-refresh-ui.mjs && node tests/repeat-ui.mjs && node tests/stories-ui.mjs",
+    "build:ci": "vue-tsc --noEmit && node tools/build-ci.mjs",
+    "test:closing": "TEST_ORIGIN=https://fare.example.invalid RELEASE_DIR=tmp/ci-build node tests/closing-release.mjs",
+    "verify": "npm run verify:core && npm run test:pg && npm run verify:ui",
+    "verify:ui": "npm run build:ci && npm run test:closing && npm run test:ui",
+    "verify:core": "npm run test:node && npm run test:db && npm run test:edge && npm run test:worker"
   },
   "dependencies": {
     "@fontsource/nanum-myeongjo": "^5.3.1",
+    "@fontsource/nanum-pen-script": "^6.0.0",
     "@tesseract.js-data/kor": "^1.0.0",
-    "fflate": "^0.8.2",
-    "firebase": "^12.19.0",
+    "fflate": "^0.8.4",
+    "heic-to": "1.6.7",
     "lucide-vue-next": "^1.0.0",
     "pretendard": "^1.3.9",
     "tesseract.js": "^6.0.1",
     "vue": "^3.5.48",
-    "vue-router": "^4.6.5"
+    "vue-router": "^4.6.5",
+    "@firebase/app": "0.16.2",
+    "@firebase/auth": "1.13.6"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.4",

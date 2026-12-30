@@ -1,5 +1,8 @@
+// 학적 증빙의 JPEG 구조와 크기를 검사한다.
 // Keep the compressed pixels from canvas. Accept a single baseline scan and
 // copy only JPEG coding segments, never EXIF, thumbnails, comments or trailers.
+
+// 판독기로 보낼 수 있는 JPEG 형식과 크기인지 확인한다.
 export function certificateJpeg(input: Uint8Array) {
   if (input.length > 850000 || input[0] !== 255 || input[1] !== 216)
     throw Error();
