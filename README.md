@@ -2,7 +2,7 @@
 
 ![재학생이 증빙과 비용을 올리고 졸업생이 전액 또는 일부를 은행 앱으로 송금한 뒤 서로 응원과 감사를 나누는 흐름](docs/overview/service.png)
 
-**[서비스 흐름 보기](https://yoondonglee.github.io/ku-sejong-fare-public/)** · **[운영 대시보드 열기](https://yoondonglee.github.io/ku-sejong-fare-public/dashboard/)** · [운영 사이트](https://ku-sejong-fare.pages.dev/) · [운영 성과](#서비스-운영-성과) · [모바일 서비스 흐름](#모바일-서비스-흐름) · [프로젝트 구조](#프로젝트-구조) · [기술 문서](#기술-문서) · [로컬 실행](#로컬에서-보기) · [검사와 빌드](#검사와-빌드) · [권리 안내](#공개-범위와-권리)
+**[서비스 흐름 보기](https://yoondonglee.github.io/ku-sejong-fare-public/)** · **[운영 대시보드 열기](https://yoondonglee.github.io/ku-sejong-fare-public/dashboard/)** · [운영 사이트](https://ku-sejong-fare.pages.dev/) · [운영 성과](#서비스-운영-성과) · [선후배가 나눈 마음](#선후배가-나눈-마음) · [모바일 서비스 흐름](#모바일-서비스-흐름) · [프로젝트 구조](#프로젝트-구조) · [기술 문서](#기술-문서) · [로컬 실행](#로컬에서-보기) · [검사와 빌드](#검사와-빌드) · [권리 안내](#공개-범위와-권리)
 
 학생총회에 참석한 후배의 교통비·식비·숙박비를 동문이 지원하는 비공식 서비스입니다. 한 신청에 여러 선배가 차례로 후원할 수 있습니다. 송금은 은행 앱에서 직접 하고, 서비스는 송금 완료 표시와 신고 처리 결과를 바탕으로 집계합니다.
 
@@ -25,6 +25,29 @@
 **12월 28일 0시부터 한 시간** 동안 방문 835회, HTTP 요청 61,061건을 기록했습니다. 분당 요청은 0시 45분에 1,913건으로 가장 많았습니다.
 
 > 트래픽은 2026년 12월 24일 0시부터 최종 화면을 배포한 29일 0시 30분 40초까지의 Cloudflare 집계입니다. 27일 오전 9시에 신청을 열었습니다. 방문 횟수에는 재방문과 시험 접속이 포함되며, 운영 사이트 하단의 누적 방문 수는 집계 종료 후에도 늘어납니다.
+
+## 선후배가 나눈 마음
+
+후배의 신청 글과 선배의 응원을 신청번호별로 모아 보여줍니다. 후배가 감사 인사를 남기면 마지막에 이어집니다. 아래는 2026년 12월 29일 [운영 사이트](https://ku-sejong-fare.pages.dev/)에서 캡처한 모바일 화면입니다. 휴대폰 프레임을 씌운 화면을 누르면 캡처 원본을 볼 수 있습니다.
+
+**교통비 #371 · 식비 #357 · 숙박비 #368**
+
+<p align="center">
+<a href="docs/screenshots/support-371.png"><img src="docs/phones/support-371.png" width="260" align="top" alt="교통비 #371 · 오는 길 고속버스·기차 · 20,200원"></a>
+<a href="docs/screenshots/support-357.png"><img src="docs/phones/support-357.png" width="260" align="top" alt="식비 #357 · 총회 다음 날 아침 식사 · 7,800원"></a>
+<a href="docs/screenshots/support-368.png"><img src="docs/phones/support-368.png" width="260" align="top" alt="숙박비 #368 · 총회 전날 숙박 · 50,000원"></a>
+</p>
+
+<details>
+<summary>교통비 #430 · 식비 #350 · 숙박비 #330 더 보기</summary>
+
+<p align="center">
+<a href="docs/screenshots/support-430.png"><img src="docs/phones/support-430.png" width="260" align="top" alt="교통비 #430 · 귀가 기차 · 34,200원"></a>
+<a href="docs/screenshots/support-350.png"><img src="docs/phones/support-350.png" width="260" align="top" alt="식비 #350 · 총회 후 식사 · 32,900원"></a>
+<a href="docs/screenshots/support-330.png"><img src="docs/phones/support-330.png" width="260" align="top" alt="숙박비 #330 · 숙박 지원에 대한 감사와 응원 · 66,000원"></a>
+</p>
+
+</details>
 
 ## 모바일 서비스 흐름
 

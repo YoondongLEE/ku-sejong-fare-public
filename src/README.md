@@ -676,7 +676,12 @@
 | --- | --- |
 | [alumni.png](../docs/phones/alumni.png) | 졸업생 이메일 확인과 후원 예약 |
 | [mobile.png](../docs/phones/mobile.png) | 모바일 종료 화면과 하단 메뉴 |
+| [support-330.png](../docs/phones/support-330.png) | 숙박비 #330 · 숙박 지원에 대한 감사와 응원 · 66,000원 |
+| [support-350.png](../docs/phones/support-350.png) | 식비 #350 · 총회 후 식사 · 32,900원 |
+| [support-357.png](../docs/phones/support-357.png) | 식비 #357 · 총회 다음 날 아침 식사 · 7,800원 |
+| [support-368.png](../docs/phones/support-368.png) | 숙박비 #368 · 총회 전날 숙박 · 50,000원 |
 | [support-371.png](../docs/phones/support-371.png) | 11단계에 표시하는 #371 대화 화면 |
+| [support-430.png](../docs/phones/support-430.png) | 교통비 #430 · 귀가 기차 · 34,200원 |
 
 </details>
 
@@ -689,6 +694,11 @@
 | [desktop.png](../docs/screenshots/desktop.png) | 데스크톱 종료 화면 |
 | [report.png](../docs/screenshots/report.png) | 운영 결과 보고서 모바일 화면 |
 | [mobile.png](../docs/screenshots/mobile.png) | 모바일 종료 화면과 하단 메뉴 |
+| [support-330.png](../docs/screenshots/support-330.png) | 숙박비 #330 · 숙박 지원에 대한 감사와 응원 · 66,000원 |
+| [support-350.png](../docs/screenshots/support-350.png) | 식비 #350 · 총회 후 식사 · 32,900원 |
+| [support-357.png](../docs/screenshots/support-357.png) | 식비 #357 · 총회 다음 날 아침 식사 · 7,800원 |
+| [support-368.png](../docs/screenshots/support-368.png) | 숙박비 #368 · 총회 전날 숙박 · 50,000원 |
 | [support-371.png](../docs/screenshots/support-371.png) | #371 신청 글, 응원과 감사 인사 원본 |
+| [support-430.png](../docs/screenshots/support-430.png) | 교통비 #430 · 귀가 기차 · 34,200원 |
 
 </details>
