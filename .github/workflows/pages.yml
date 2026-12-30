@@ -9,6 +9,7 @@ on:
       - "docs/flow/**"
       - "docs/phones/**"
       - "docs/screenshots/report.png"
+      - "docs/screenshots/support-371.png"
   workflow_dispatch:
 
 permissions:
@@ -38,12 +39,12 @@ jobs:
           site="$RUNNER_TEMP/prototype"
           mkdir -p "$site"/{dashboard,phones,screenshots}
           cp docs/dashboard/index.html "$site/dashboard/"
-          cp docs/flow/signup.png "$site/"
-          cp docs/phones/{alumni,mobile}.png "$site/phones/"
-          cp docs/screenshots/report.png "$site/screenshots/"
+          cp docs/flow/{signup,verify,request,wait,choose,reserve,transfer,received,thanks}.png "$site/"
+          cp docs/phones/{alumni,mobile,support-371}.png "$site/phones/"
+          cp docs/screenshots/{report,support-371}.png "$site/screenshots/"
           sed -e 's|\.\./phones/|phones/|g' -e 's|\.\./screenshots/|screenshots/|g' -e 's|\.\./dashboard/|dashboard/|g' docs/flow/index.html > "$site/index.html"
           test -s "$site/index.html"
-          test "$(find "$site" -type f -size +0c | wc -l)" -eq 6
+          test "$(find "$site" -type f -size +0c | wc -l)" -eq 16
 
       # 새 저장소는 관리자가 한 번 Pages를 활성화한 뒤 배포한다.
       - name: Check Pages activation

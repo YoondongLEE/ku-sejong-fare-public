@@ -28,17 +28,13 @@
 
 ## 모바일 서비스 흐름
 
-[![학적 인증부터 신청과 후원 예약, 분할 후원, 완료까지의 처리 흐름](docs/overview/service-flow.png)](https://yoondonglee.github.io/ku-sejong-fare-public/)
+**[12단계 프로토타입 열기](https://yoondonglee.github.io/ku-sejong-fare-public/)** · [흐름도 크게 보기](docs/flow/overview.png) · [선후배 대화 원본 보기](docs/screenshots/support-371.png)
 
-**[단계별로 살펴보기](https://yoondonglee.github.io/ku-sejong-fare-public/)** · 재학생의 비용 신청부터 졸업생의 송금, 후배의 감사 인사까지 12단계로 정리했습니다. 신청자가 분할 후원에 동의하면 남은 금액을 다음 후원자가 이어서 지원할 수 있습니다.
+교통비 신청 **#371 · 20,200원**이 후원과 감사 인사로 이어지는 과정을 담았습니다. 원하는 단계부터 시작해 휴대폰 화면을 누르거나 키보드 방향키로 이동할 수 있습니다. 8단계에서 잔액이 남는 경로를 선택하면 다음 후원자의 금액 선택 화면으로 돌아갑니다.
 
-<p align="center">
-<a href="docs/flow/signup.png"><img width="255" src="docs/flow/signup.png" alt="서비스 코드로 실행한 회원가입"></a>
-<a href="docs/screenshots/alumni.png"><img width="255" src="docs/phones/alumni.png" alt="졸업생 이용 안내"></a>
-<a href="docs/screenshots/mobile.png"><img width="255" src="docs/phones/mobile.png" alt="서비스 종료 홈"></a>
-</p>
+[![재학생의 가입과 비용 신청, 졸업생의 후원 예약과 송금, 입금 확인과 감사 인사를 담은 모바일 화면 12개와 분할 후원 경로](docs/flow/overview.png)](https://yoondonglee.github.io/ku-sejong-fare-public/)
 
-가입 화면은 로컬에서 실행한 화면입니다. 졸업생 이용 안내와 종료 홈은 12월 29일 운영 화면입니다. 이용자의 신청·응원·감사 글과 개별 후원 기록은 공개 자료에서 제외했습니다.
+5·11·12단계는 운영 사이트에서 캡처했습니다. 11단계에는 참여자의 공개 동의를 받은 신청 글과 응원, 감사 인사가 담겨 있습니다. 나머지 단계는 실제 서비스 코드를 로컬에서 실행해 재현했습니다. 분할 후원 경로는 기능 설명용이며 프로토타입에서 신청이나 송금이 실행되지는 않습니다.
 
 ## 서비스 종료 화면
 
@@ -143,7 +139,7 @@ npm run verify:ui       # Vue 타입 검사, 가상 설정 빌드, 마감 전환
 
 ### GitHub Pages 배포
 
-[Pages 배포 워크플로](.github/workflows/pages.yml)는 공개 저장소의 `main`에서 화면이나 배포 설정이 바뀌면 단계별 안내와 화면 4장, [공개용 대시보드](docs/dashboard/index.html)를 배포합니다. 대시보드는 집계 시점의 정적 자료로, HTML 파일 하나만 저장해 오프라인에서도 열 수 있습니다. 별도 서버나 서비스 인증 정보가 필요하지 않습니다.
+[Pages 배포 워크플로](.github/workflows/pages.yml)는 공개 저장소의 `main`에서 화면이나 배포 설정이 바뀌면 12단계 프로토타입과 대화 원본, 운영 결과 보고서, [공개용 대시보드](docs/dashboard/index.html)를 배포합니다. 대시보드는 집계 시점의 정적 자료로, HTML 파일 하나만 저장해 오프라인에서도 열 수 있습니다. 별도 서버나 서비스 인증 정보가 필요하지 않습니다.
 
 처음에는 `YoondongLEE/ku-sejong-fare-public`에 공개본을 올린 뒤, 관리자 계정으로 GitHub CLI에 로그인한 상태에서 `bash tools/enable-pages.sh`를 실행하면 Pages가 활성화되고 첫 배포가 시작됩니다. 웹에서 설정하려면 **Settings → Pages → Source → GitHub Actions**를 선택한 뒤 **Actions → Mobile prototype → Run workflow**를 실행하세요.
 

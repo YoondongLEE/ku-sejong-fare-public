@@ -489,7 +489,7 @@
 | 파일 | 역할 |
 | --- | --- |
 | [ci.yml](../.github/workflows/ci.yml) | 코드, DB와 브라우저 자동 검사 |
-| [pages.yml](../.github/workflows/pages.yml) | 모바일 서비스 흐름과 화면 4장, 공개용 운영 대시보드를 GitHub Pages로 배포 |
+| [pages.yml](../.github/workflows/pages.yml) | 12단계 프로토타입과 대화 원본, 운영 결과 보고서, 공개용 운영 대시보드를 GitHub Pages로 배포 |
 
 </details>
 
@@ -630,8 +630,17 @@
 
 | 파일 | 역할 |
 | --- | --- |
+| [choose.png](../docs/flow/choose.png) | 후원 대상 선택 |
 | [index.html](../docs/flow/index.html) | 클릭으로 화면을 이동하는 프로토타입 |
+| [overview.png](../docs/flow/overview.png) | 전체 서비스 흐름도 |
+| [received.png](../docs/flow/received.png) | 지원받은 신청 확인 |
+| [request.png](../docs/flow/request.png) | 비용 신청 |
+| [reserve.png](../docs/flow/reserve.png) | 후원 예약 |
 | [signup.png](../docs/flow/signup.png) | 회원가입 |
+| [thanks.png](../docs/flow/thanks.png) | 감사 인사 |
+| [transfer.png](../docs/flow/transfer.png) | 송금 안내 |
+| [verify.png](../docs/flow/verify.png) | 학적 확인 |
+| [wait.png](../docs/flow/wait.png) | 후원 대기 |
 
 </details>
 
@@ -667,6 +676,7 @@
 | --- | --- |
 | [alumni.png](../docs/phones/alumni.png) | 졸업생 이메일 확인과 후원 예약 |
 | [mobile.png](../docs/phones/mobile.png) | 모바일 종료 화면과 하단 메뉴 |
+| [support-371.png](../docs/phones/support-371.png) | 11단계에 표시하는 #371 대화 화면 |
 
 </details>
 
@@ -679,5 +689,6 @@
 | [desktop.png](../docs/screenshots/desktop.png) | 데스크톱 종료 화면 |
 | [report.png](../docs/screenshots/report.png) | 운영 결과 보고서 모바일 화면 |
 | [mobile.png](../docs/screenshots/mobile.png) | 모바일 종료 화면과 하단 메뉴 |
+| [support-371.png](../docs/screenshots/support-371.png) | #371 신청 글, 응원과 감사 인사 원본 |
 
 </details>
