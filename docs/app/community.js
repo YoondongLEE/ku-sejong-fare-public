@@ -82,26 +82,59 @@ function createCommunity({ icon, bubble, cash, esc }) {
     </article>`;
   }
 
-  // 실제 방명록의 문장 장식을 사용하고, 같은 학과와 학번도 별도 응원 글로 둔다.
+  // 운영 방명록과 같은 문장 장식을 사용한다.
   const laurel = `<svg viewBox="0 0 76 40" fill="currentColor">
     <path d="M75 37Q44 36 17 9" fill="none" stroke="currentColor" stroke-width="1.1"/>
     <path d="M24 16Q14 14 8 1Q20 4 24 16M34 23Q27 14 30 5Q38 14 34 23M43 28Q38 16 43 11Q48 20 43 28M54 33Q50 23 55 17Q60 27 54 33M65 35Q62 27 69 21Q71 30 65 35M34 23Q22 27 13 20Q23 17 34 23M44 29Q33 35 24 29Q32 26 44 29M55 33Q45 41 36 37Q44 32 55 33M65 35Q59 41 50 40Q56 35 65 35"/>
   </svg>`;
-  const perPage = 3;
-  const pages = Math.ceil(conversations.length / perPage);
+  // 운영 방명록의 한 서명 아래 함께 실린 응원만 공개 신청번호로 연결한다.
+  // 학과와 학번만 같은 다른 선배나 체험 중에 작성한 글은 합치지 않는다.
+  const verifiedGroups = [[330, 350, 368, 371]];
 
-  function page(n) {
-    const offset = n * perPage;
+  function groupGifts(gifts) {
+    const groups = new Map();
+    for (const gift of [...gifts].sort((a, b) => a.id - b.id)) {
+      const shared = verifiedGroups.find((ids) => ids.includes(gift.id));
+      const key = (shared?.[0] ?? gift.id) + ":" + gift.sponsor;
+      if (!groups.has(key)) groups.set(key, { sponsor: gift.sponsor, count: 0, messages: [] });
+      const group = groups.get(key);
+      group.count++;
+      if (gift.message?.trim()) group.messages.push(gift.message);
+    }
+    // 모두 학과·학번과 응원을 공개한 사례여서 횟수가 같으면 첫 신청번호 순을 유지한다.
+    return [...groups.values()].sort((a, b) => b.count - a.count);
+  }
+
+  // 한 선배님의 응원이 두 쪽에 흩어지지 않도록 서명 단위로 쪽을 나눈다.
+  const leaves = [[]];
+  let rows = 0;
+  groupGifts(conversations).forEach((group, index) => {
+    const size = Math.max(1, group.messages.length);
+    if (rows && rows + size > 4) {
+      leaves.push([]);
+      rows = 0;
+    }
+    leaves.at(-1).push({ ...group, number: index + 1 });
+    rows += size;
+  });
+
+  function signature({ number, sponsor, count, messages }) {
+    return `<li>
+      <div class="signature">
+        <i aria-hidden="true">${String(number).padStart(3, "0")}</i>
+        <b>${esc(sponsor)} 선배님</b>
+        <span class="frequency">${count}회 후원</span>
+      </div>
+      <div class="messages${messages.length > 1 ? " multiple" : ""}">
+        ${messages.map((message) => `<p>${esc(message)}</p>`).join("")}
+      </div>
+    </li>`;
+  }
+
+  function page(groups, n) {
     return `<div class="book-page" role="group" aria-label="방명록 ${n + 1}쪽" ${n ? "hidden" : ""}>
-     <ol start="${offset + 1}">${conversations
-       .slice(offset, offset + perPage)
-       .map(
-         (c, i) => `<li>
-       <div class="signature"><i>${String(offset + i + 1).padStart(3, "0")}</i>${esc(c.sponsor)} 선배님</div>
-       <p>${esc(c.message)}</p></li>`,
-       )
-       .join("")}</ol>
-     <span class="folio" aria-hidden="true">${n + 1}</span></div>`;
+      <ol start="${groups[0].number}">${groups.map(signature).join("")}</ol>
+      <span class="folio" aria-hidden="true">${n + 1}</span></div>`;
   }
 
   function guestbook() {
@@ -111,29 +144,29 @@ function createCommunity({ icon, bubble, cash, esc }) {
       <p>후배들의 발걸음에 마음을 보태 주셔서 감사합니다.</p>
       <div class="binding">
         <div class="bookmark" aria-hidden="true">✦</div>
-        <div class="book-paper">${Array.from({ length: pages }, (_, n) => page(n)).join("")}</div>
+        <div class="book-paper">${leaves.map(page).join("")}</div>
       </div>
-      <div class="book-pager">
+      <div class="book-pager" ${leaves.length === 1 ? "hidden" : ""}>
         <button data-turn="-1" aria-label="방명록 이전 쪽" aria-disabled="true">${icon("left", 18)}</button>
-        <span aria-live="polite" aria-atomic="true">1 / ${pages}쪽</span>
+        <span aria-live="polite" aria-atomic="true">1 / ${leaves.length}쪽</span>
         <button data-turn="1" aria-label="방명록 다음 쪽" aria-disabled="false">${icon("right", 18)}</button>
       </div>
-      <p class="selection">공개 대화 여섯 건에 담긴 선배님들의 응원입니다.</p>
+      <p class="selection">후원 횟수는 체험판에 공개된 6건을 기준으로 합니다.</p>
     </section>`;
   }
 
   function turn(step) {
     const book = document.querySelector("#guestbook");
     if (!book) return;
-    const leaves = [...book.querySelectorAll(".book-page")];
-    const next = leaves.findIndex((el) => !el.hidden) + step;
-    if (next < 0 || next >= leaves.length) return;
-    leaves.forEach((el, n) => {
+    const pages = [...book.querySelectorAll(".book-page")];
+    const next = pages.findIndex((el) => !el.hidden) + step;
+    if (next < 0 || next >= pages.length) return;
+    pages.forEach((el, n) => {
       el.hidden = n !== next;
     });
-    book.querySelector(".book-pager span").textContent = `${next + 1} / ${pages}쪽`;
+    book.querySelector(".book-pager span").textContent = `${next + 1} / ${pages.length}쪽`;
     book.querySelector('[data-turn="-1"]').setAttribute("aria-disabled", String(next === 0));
-    book.querySelector('[data-turn="1"]').setAttribute("aria-disabled", String(next === pages - 1));
+    book.querySelector('[data-turn="1"]').setAttribute("aria-disabled", String(next === pages.length - 1));
   }
   function jump() {
     const book = document.querySelector("#guestbook");

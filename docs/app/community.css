@@ -13,8 +13,7 @@
 .book-link,
 .crest,
 .book-pager,
-.folio,
-.signature {
+.folio {
   display: flex;
   align-items: center;
 }
@@ -217,7 +216,6 @@
 }
 .book-page ol {
   display: grid;
-  grid-template-rows: repeat(3, auto);
   padding: 0;
   margin: 0;
   text-align: left;
@@ -234,10 +232,29 @@
   border-top: 1px dashed #d8cab1;
 }
 .signature {
+  display: grid;
+  grid-template-columns: 23px minmax(0, max-content) max-content;
+  align-items: baseline;
   font: 800 14px/1.5 var(--serif);
   color: var(--wine);
   letter-spacing: -0.042em;
   gap: 6px;
+}
+.book-page li:first-child .signature {
+  padding-right: 13px;
+}
+.signature b {
+  font-weight: 800;
+  text-wrap: balance;
+}
+.signature .frequency {
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: #8200200d;
+  font: 650 12px/1.35 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  letter-spacing: -0.025em;
 }
 .signature i {
   color: #957041;
@@ -247,8 +264,31 @@
   min-width: 23px;
   letter-spacing: 0.03em;
 }
+.book-page .messages {
+  display: grid;
+  align-content: space-evenly;
+  margin-left: 29px;
+}
+.book-page .multiple {
+  flex-grow: 1;
+  gap: 6px;
+}
+.book-page .multiple p {
+  position: relative;
+  padding-left: 12px;
+}
+.book-page .multiple p::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.47em;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #b79155;
+}
 .book-page p {
-  margin: 0 0 0 29px;
+  margin: 0;
   font:
     400 20px/1.17 AssemblyInk,
     AssemblyLetters,
@@ -316,6 +356,14 @@
   }
   .signature {
     font-size: 13px;
+    gap: 4px;
+  }
+  .signature .frequency {
+    font-size: 11px;
+    padding-inline: 4px;
+  }
+  .book-page .messages {
+    margin-left: 27px;
   }
   .book-page p {
     font-size: 18px;
@@ -331,7 +379,7 @@ main {
 }
 @container (max-height: 600px) {
   #guestbook {
-    padding-top: 12px;
+    padding-top: 8px;
   }
   #guestbook h2 {
     margin: 4px 0;
@@ -340,7 +388,7 @@ main {
     margin: 10px -3px;
   }
   .book-page {
-    min-height: 311px;
+    min-height: 299px;
     padding-block: 6px 30px;
   }
   .book-page li {
@@ -350,7 +398,7 @@ main {
     font-size: 18px;
   }
   .book-pager {
-    margin: 13px 0 8px;
+    margin: 10px 0 4px;
   }
 }
 @container (max-height: 495px) {
@@ -362,7 +410,7 @@ main {
     display: none;
   }
   .book-page {
-    min-height: 290px;
+    min-height: 275px;
     padding-block: 5px 26px;
   }
   .book-page li {
@@ -376,7 +424,7 @@ main {
     font-size: 17px;
   }
   .book-pager {
-    margin: 10px 0 6px;
+    margin: 8px 0 3px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

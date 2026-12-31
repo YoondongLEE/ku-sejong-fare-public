@@ -632,7 +632,7 @@
 | --- | --- |
 | [index.html](../docs/app/index.html) | 휴대폰 틀, 메뉴와 대화상자, 외부 통신을 막는 정책 |
 | [app.css](../docs/app/app.css) | 기기 크기에 맞춘 화면과 서비스 서체, 전환 효과 |
-| [community.js](../docs/app/community.js) | 공개 대화 여섯 건을 한 화면에 이어서 표시하고 선배의 응원으로 방명록 구성 |
+| [community.js](../docs/app/community.js) | 공개 대화 여섯 건을 이어서 표시하고, 운영 방명록에서 확인한 선배님별로 후원 횟수와 응원 글을 묶어 표시 |
 | [community.css](../docs/app/community.css) | 대화 말풍선과 방명록 지면, 쪽 넘김 동작의 화면 구성 |
 | [letters.woff2](../docs/app/letters.woff2) · [ink.woff2](../docs/app/ink.woff2) | 대화와 방명록에 쓰는 일부 글자를 추린 [나눔명조](../public/nanum-myeongjo-license.txt)와 [나눔손글씨 펜](../public/nanum-pen-script-license.txt) |
 | [app.js](../docs/app/app.js) | 체험용 증빙, 신청, 후원 예약, 잔액, 응원과 감사 인사를 현재 탭에서만 처리 |
