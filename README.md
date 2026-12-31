@@ -1,8 +1,15 @@
 # 고려대학교 세종캠퍼스 학생총회 참석 비용 지원
 
-**[모바일 체험판 열기](https://yoondonglee.github.io/ku-sejong-fare-public/app/)** · [12단계 서비스 흐름 보기](https://yoondonglee.github.io/ku-sejong-fare-public/) · [운영 대시보드 열기](https://yoondonglee.github.io/ku-sejong-fare-public/dashboard/) · [운영 사이트](https://ku-sejong-fare.pages.dev/)
+<p align="center">
+  <a href="https://yoondonglee.github.io/ku-sejong-fare-public/app/"><img src="docs/overview/mobile-demo.gif" width="320" alt="모바일 체험판 열기. 붓글씨로 시작해 교통비 18,000원을 신청하고 두 선배가 9,000원씩 후원한 뒤 감사 인사와 방명록을 보는 30초 녹화입니다."></a>
+</p>
 
-[![재학생이 증빙과 비용을 올리고 졸업생이 전액 또는 일부를 은행 앱으로 송금한 뒤 서로 응원과 감사를 나누는 흐름. 누르면 모바일 체험판이 열립니다.](docs/overview/service.png)](https://yoondonglee.github.io/ku-sejong-fare-public/app/)
+<p align="center">
+  <a href="https://yoondonglee.github.io/ku-sejong-fare-public/app/"><strong>모바일 체험판 열기</strong></a><br>
+  <a href="https://yoondonglee.github.io/ku-sejong-fare-public/">12단계 흐름</a> ·
+  <a href="https://yoondonglee.github.io/ku-sejong-fare-public/dashboard/">운영 대시보드</a> ·
+  <a href="https://ku-sejong-fare.pages.dev/">운영 사이트</a>
+</p>
 
 [기획 배경](#기획-배경) · [운영 성과](#서비스-운영-성과) · [업무 자동화](#업무-자동화) · [선후배가 나눈 마음](#선후배가-나눈-마음) · [모바일 서비스 흐름](#모바일-서비스-흐름) · [프로젝트 구조](#프로젝트-구조) · [기술 문서](#기술-문서) · [로컬 실행](#로컬에서-보기) · [검사와 빌드](#검사와-빌드) · [권리 안내](#공개-범위와-권리)
 
@@ -80,6 +87,8 @@
 </p>
 
 ## 모바일 서비스 흐름
+
+[![재학생이 증빙과 비용을 올리고 졸업생이 전액 또는 일부를 은행 앱으로 송금한 뒤 서로 응원과 감사를 나누는 흐름. 누르면 모바일 체험판이 열립니다.](docs/overview/service.png)](https://yoondonglee.github.io/ku-sejong-fare-public/app/)
 
 ### [모바일 체험판 열기](https://yoondonglee.github.io/ku-sejong-fare-public/app/)
 

@@ -686,6 +686,7 @@ npm exec --offline -- esbuild src/home/brush.ts --bundle --format=iife --global-
 | [catalog.png](../docs/overview/catalog.png) | 테이블 명세 안내 |
 | [code.png](../docs/overview/code.png) | 화면, 서버와 검사 파일을 읽는 순서 |
 | [data.png](../docs/overview/data.png) | DB 구성 |
+| [mobile-demo.gif](../docs/overview/mobile-demo.gif) | 모바일 체험판에서 신청, 분할 후원, 감사 인사와 방명록을 녹화한 30초 미리보기 |
 | [service-flow.png](../docs/overview/service-flow.png) | 서비스 진행 흐름 |
 | [service.png](../docs/overview/service.png) | 서비스 개요 |
 | [timeline-mobile.png](../docs/overview/timeline-mobile.png) | 학생총회 준비 일정 · 모바일 |
