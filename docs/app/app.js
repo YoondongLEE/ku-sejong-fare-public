@@ -151,6 +151,23 @@ adjust();
 $("aside").innerHTML = `<button data-act="help"><span class="icon">${icon("help")}</span>체험 안내</button>
 <button data-act="reset"><span class="icon">${icon("reset")}</span>처음부터</button>
 <a href="${presentation}"><span class="icon">${icon("stack")}</span>12단계 보기</a>`;
+// 홈을 벗어나거나 다시 쓸 때는 이전 캔버스에 예약된 프레임을 취소한다.
+const motion = matchMedia("(prefers-reduced-motion: reduce)");
+let cancelBrush;
+function writeInscription() {
+  cancelBrush?.();
+  cancelBrush = undefined;
+  const canvas = $(".inscription canvas");
+  if (!canvas) return;
+  const stamp = $(".inscription .stamp");
+  stamp.setAttribute("hidden", "");
+  $(".replay").hidden = motion.matches;
+  cancelBrush = AssemblyBrush.writePicket(canvas, motion.matches, () => {
+    stamp.removeAttribute("hidden");
+  });
+}
+motion.addEventListener("change", writeInscription);
+
 function render() {
   const role = activeRole();
   $("header").innerHTML =
@@ -165,6 +182,7 @@ function render() {
     )
     .join("");
   main.innerHTML = `<div class="enter">${views[state.page]()}</div>`;
+  writeInscription();
   main.scrollTop = 0;
   main.focus({ preventScroll: true });
   extra();
@@ -220,9 +238,29 @@ function fail(t) {
 function home() {
   const post = state.post;
   return `<div class="hero">
-    <div class="year">2026. 12. 27　학생총회</div>
+    <div class="inscription" role="img" aria-label="고대의 기개와 세종의 지혜로">
+      <canvas width="1900" height="825" aria-hidden="true">고대의 氣槪와 세종의 智慧로</canvas>
+      <svg
+        hidden
+        class="stamp"
+        aria-hidden="true"
+        viewBox="0 0 36 66"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2.6"
+        stroke-linejoin="round"
+      >
+        <path d="M3 3L32 2L33 62L4 64Z" />
+        <path
+          d="M8 9H28M17 5L19 9M12 13H24V17H12ZM9 30V21H27V30H24M14 25H21V29H14ZM8 43L28 42M18 35Q19 50 8 57M18 44Q20 52 28 57"
+        />
+      </svg>
+    </div>
+    <div class="row hero-info">
+      <div class="year">2026. 12. 27　학생총회</div>
+      <button class="replay" data-act="rewrite" aria-label="붓글씨 다시 쓰기">${icon("reset", 15)}다시 쓰기</button>
+    </div>
     <h1>세종캠퍼스 학생총회<br><em>참석 비용 지원</em></h1>
-    <img src="../../public/campus.svg" alt="">
   </div>
   <dl class="meta"><dt>총회 일시</dt><dd>2026년 12월 27일(일) 13시</dd><dt>장소</dt><dd>고려대학교 세종캠퍼스 테니스장</dd><dt>지원 내용</dt><dd>교통비 · 식비 · 숙박비</dd></dl>
   <div class="pair"><button class="entry primary" data-act="student"><span class="row">재학생 ${icon("arrow", 18)}</span>${post ? "내 요청 보기" : "지원 신청하기"}</button>
@@ -516,6 +554,8 @@ function run(id) {
   if (p?.hold && !p.hold.open && Date.now() >= p.hold.until) return tick();
   const [cmd, arg] = id.split(":");
   switch (cmd) {
+    case "rewrite":
+      return writeInscription();
     case "home":
     case "guide":
     case "mine":

@@ -7,6 +7,7 @@ on:
       - ".github/workflows/pages.yml"
       - "docs/app/index.html"
       - "docs/app/app.css"
+      - "docs/app/brush.js"
       - "docs/app/app.js"
       - "docs/app/community.js"
       - "docs/app/community.css"
@@ -24,7 +25,6 @@ on:
       - "docs/screenshots/support-371.png"
       - "docs/screenshots/support-430.png"
       - "public/korea-university.png"
-      - "public/campus.svg"
       - "public/nanum-myeongjo-license.txt"
       - "public/home-fonts/home-700.woff2"
       - "public/home-fonts/home-800.woff2"
@@ -56,10 +56,10 @@ jobs:
           set -euo pipefail
           site="$RUNNER_TEMP/prototype"
           mkdir -p "$site"/{app,dashboard,phones,public/home-fonts,screenshots}
-          cp public/{korea-university.png,campus.svg,nanum-myeongjo-license.txt,nanum-pen-script-license.txt} "$site/public/"
+          cp public/{korea-university.png,nanum-myeongjo-license.txt,nanum-pen-script-license.txt} "$site/public/"
           cp public/home-fonts/home-{700,800}.woff2 "$site/public/home-fonts/"
           cp docs/app/{letters,ink}.woff2 "$site/app/"
-          for file in index.html app.css app.js community.css community.js; do
+          for file in index.html app.css brush.js app.js community.css community.js; do
             sed -e 's|\.\./\.\./public/|../public/|g' -e 's|\.\./flow/index\.html|../index.html|g' "docs/app/$file" > "$site/app/$file"
           done
           cp docs/dashboard/index.html "$site/dashboard/"

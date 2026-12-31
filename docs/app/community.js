@@ -105,23 +105,13 @@ function createCommunity({ icon, bubble, cash, esc }) {
     return [...groups.values()].sort((a, b) => b.count - a.count);
   }
 
-  // 한 선배님의 응원이 두 쪽에 흩어지지 않도록 서명 단위로 쪽을 나눈다.
-  const leaves = [[]];
-  let rows = 0;
-  groupGifts(conversations).forEach((group, index) => {
-    const size = Math.max(1, group.messages.length);
-    if (rows && rows + size > 4) {
-      leaves.push([]);
-      rows = 0;
-    }
-    leaves.at(-1).push({ ...group, number: index + 1 });
-    rows += size;
-  });
+  // 공개한 세 분의 글은 한 장에 모두 펼친다. 페이지 안에 스크롤을 따로 만들지 않는다.
+  const signatures = groupGifts(conversations);
 
-  function signature({ number, sponsor, count, messages }) {
+  function signature({ sponsor, count, messages }, index) {
     return `<li>
       <div class="signature">
-        <i aria-hidden="true">${String(number).padStart(3, "0")}</i>
+        <i aria-hidden="true">${String(index + 1).padStart(3, "0")}</i>
         <b>${esc(sponsor)} 선배님</b>
         <span class="frequency">${count}회 후원</span>
       </div>
@@ -131,12 +121,6 @@ function createCommunity({ icon, bubble, cash, esc }) {
     </li>`;
   }
 
-  function page(groups, n) {
-    return `<div class="book-page" role="group" aria-label="방명록 ${n + 1}쪽" ${n ? "hidden" : ""}>
-      <ol start="${groups[0].number}">${groups.map(signature).join("")}</ol>
-      <span class="folio" aria-hidden="true">${n + 1}</span></div>`;
-  }
-
   function guestbook() {
     return `<section id="guestbook" aria-labelledby="book-title" tabindex="-1">
       <div class="crest" aria-hidden="true">${laurel}<img src="../../public/korea-university.png" width="25" alt="">${laurel}</div>
@@ -144,30 +128,14 @@ function createCommunity({ icon, bubble, cash, esc }) {
       <p>후배들의 발걸음에 마음을 보태 주셔서 감사합니다.</p>
       <div class="binding">
         <div class="bookmark" aria-hidden="true">✦</div>
-        <div class="book-paper">${leaves.map(page).join("")}</div>
-      </div>
-      <div class="book-pager" ${leaves.length === 1 ? "hidden" : ""}>
-        <button data-turn="-1" aria-label="방명록 이전 쪽" aria-disabled="true">${icon("left", 18)}</button>
-        <span aria-live="polite" aria-atomic="true">1 / ${leaves.length}쪽</span>
-        <button data-turn="1" aria-label="방명록 다음 쪽" aria-disabled="false">${icon("right", 18)}</button>
+        <div class="book-page">
+          <ol>${signatures.map(signature).join("")}</ol>
+        </div>
       </div>
       <p class="selection">후원 횟수는 체험판에 공개된 6건을 기준으로 합니다.</p>
     </section>`;
   }
 
-  function turn(step) {
-    const book = document.querySelector("#guestbook");
-    if (!book) return;
-    const pages = [...book.querySelectorAll(".book-page")];
-    const next = pages.findIndex((el) => !el.hidden) + step;
-    if (next < 0 || next >= pages.length) return;
-    pages.forEach((el, n) => {
-      el.hidden = n !== next;
-    });
-    book.querySelector(".book-pager span").textContent = `${next + 1} / ${pages.length}쪽`;
-    book.querySelector('[data-turn="-1"]').setAttribute("aria-disabled", String(next === 0));
-    book.querySelector('[data-turn="1"]').setAttribute("aria-disabled", String(next === pages.length - 1));
-  }
   function jump() {
     const book = document.querySelector("#guestbook");
     if (!book) return;
@@ -177,40 +145,6 @@ function createCommunity({ icon, bubble, cash, esc }) {
       behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
     });
   }
-
-  // 쪽 이동은 방명록 안에서만 처리한다. 대화 영역의 세로 스크롤은 그대로 둔다.
-  let start;
-  document.addEventListener(
-    "touchstart",
-    (e) => {
-      start = e.touches.length === 1 && e.target.closest(".binding") ? e.touches[0] : null;
-    },
-    { passive: true },
-  );
-  document.addEventListener("touchcancel", () => {
-    start = null;
-  });
-  document.addEventListener(
-    "touchend",
-    (e) => {
-      if (!start) return;
-      const dx = e.changedTouches[0].clientX - start.clientX;
-      const dy = e.changedTouches[0].clientY - start.clientY;
-      start = null;
-      if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.5) turn(dx < 0 ? 1 : -1);
-    },
-    { passive: true },
-  );
-  document.addEventListener("keydown", (e) => {
-    if (e.target.closest("#guestbook") && ["ArrowLeft", "ArrowRight"].includes(e.key)) {
-      e.preventDefault();
-      turn(e.key === "ArrowRight" ? 1 : -1);
-    }
-  });
-  document.addEventListener("click", (e) => {
-    const control = e.target.closest("[data-turn]");
-    if (control) turn(Number(control.dataset.turn));
-  });
 
   function feed(atHome, local = "") {
     const heading = atHome ? "h2" : "h1";

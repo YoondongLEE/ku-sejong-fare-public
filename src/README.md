@@ -632,10 +632,17 @@
 | --- | --- |
 | [index.html](../docs/app/index.html) | 휴대폰 틀, 메뉴와 대화상자, 외부 통신을 막는 정책 |
 | [app.css](../docs/app/app.css) | 기기 크기에 맞춘 화면과 서비스 서체, 전환 효과 |
+| [brush.js](../docs/app/brush.js) | 운영 화면의 [획 좌표](home/picketStrokes.ts)와 [붓글씨 재생 코드](home/brush.ts)를 브라우저에서 바로 실행할 수 있도록 묶은 파일 |
 | [community.js](../docs/app/community.js) | 공개 대화 여섯 건을 이어서 표시하고, 운영 방명록에서 확인한 선배님별로 후원 횟수와 응원 글을 묶어 표시 |
-| [community.css](../docs/app/community.css) | 대화 말풍선과 방명록 지면, 쪽 넘김 동작의 화면 구성 |
+| [community.css](../docs/app/community.css) | 대화 말풍선과 선배님 세 분의 응원을 한 장에 담은 방명록의 화면 구성 |
 | [letters.woff2](../docs/app/letters.woff2) · [ink.woff2](../docs/app/ink.woff2) | 대화와 방명록에 쓰는 일부 글자를 추린 [나눔명조](../public/nanum-myeongjo-license.txt)와 [나눔손글씨 펜](../public/nanum-pen-script-license.txt) |
 | [app.js](../docs/app/app.js) | 체험용 증빙, 신청, 후원 예약, 잔액, 응원과 감사 인사를 현재 탭에서만 처리 |
+
+붓글씨 원본을 수정하면 저장소 최상위 폴더에서 `npm ci`로 의존성을 설치한 후 아래 명령으로 체험판 파일을 갱신합니다. 완성된 체험판을 보는 데는 빌드가 필요 없습니다.
+
+```sh
+npm exec --offline -- esbuild src/home/brush.ts --bundle --format=iife --global-name=AssemblyBrush --charset=utf8 --target=es2020 --outfile=docs/app/brush.js --banner:js="// src/home/brush.ts와 picketStrokes.ts를 정적 체험판용으로 묶었다. 다시 만드는 방법은 src/README.md 참고."
+```
 
 </details>
 

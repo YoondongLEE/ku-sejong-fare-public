@@ -11,9 +11,7 @@
 }
 .feed-title,
 .book-link,
-.crest,
-.book-pager,
-.folio {
+.crest {
   display: flex;
   align-items: center;
 }
@@ -133,7 +131,7 @@
   }
 }
 
-/* 방명록은 두 쪽의 높이를 맞추되, 큰 글꼴에서는 가장 긴 쪽에 맞게 둘 다 늘린다. */
+/* 한 장의 방명록은 글자 크기와 줄 수에 맞춰 아래로 늘어난다. */
 #guestbook {
   border-top: 1px solid #d8cdbd;
   margin: 9px 0 19px;
@@ -174,48 +172,18 @@
     0 2px 1px #420b18,
     0 14px 20px -10px #4d2f174d,
     0 3px 6px #60392d22;
-  touch-action: pan-y pinch-zoom;
 }
-.book-paper {
-  background: #fffdf6;
+.book-page {
+  padding: 9px 21px 11px 6%;
   border-radius: 4px;
+  background: linear-gradient(90deg, #ad976d54, transparent 4%, transparent 98%, #ad976d26), #fffdf6;
   box-shadow:
     0 1px #c8b394,
     0 3px #ede1c9,
     0 4px #bfab8b,
     0 6px #efe3c8;
-  display: grid;
-}
-.book-page {
-  grid-area: 1/1;
-  position: relative;
-  display: grid;
-  min-width: 0;
-  min-height: 353px;
-  padding: 11px 21px 36px 6%;
-  border-radius: 4px;
-  background: linear-gradient(90deg, #ad976d54, transparent 4%, transparent 98%, #ad976d26);
-}
-.book-page[hidden] {
-  display: grid !important;
-  visibility: hidden;
-  pointer-events: none;
-}
-.book-page:not([hidden]) {
-  animation: page-in 0.25s ease-out;
-}
-@keyframes page-in {
-  from {
-    opacity: 0.5;
-    transform: translateX(3px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
 }
 .book-page ol {
-  display: grid;
   padding: 0;
   margin: 0;
   text-align: left;
@@ -224,8 +192,7 @@
 .book-page li {
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  padding: 10px 0;
+  padding: 12px 0;
   gap: 5px;
 }
 .book-page li + li {
@@ -266,12 +233,10 @@
 }
 .book-page .messages {
   display: grid;
-  align-content: space-evenly;
   margin-left: 29px;
 }
 .book-page .multiple {
-  flex-grow: 1;
-  gap: 6px;
+  gap: 8px;
 }
 .book-page .multiple p {
   position: relative;
@@ -310,43 +275,6 @@
   color: #f3d396;
   font: 13px/33px serif;
 }
-.folio {
-  position: absolute;
-  bottom: 12px;
-  inset-inline: 0;
-  gap: 10px;
-  justify-content: center;
-  font:
-    italic 14px/1 Georgia,
-    serif;
-  color: #957041;
-}
-.folio:before,
-.folio:after {
-  content: "";
-  width: 22px;
-  height: 1px;
-  background: #c7ad7b;
-}
-.book-pager {
-  justify-content: center;
-  gap: 16px;
-  font-size: 14px;
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-  margin: 19px 0 9px;
-}
-.book-pager button {
-  color: var(--wine);
-  width: 42px;
-  height: 42px;
-  border-radius: 50%;
-  border: 1px solid #bcb2a9;
-}
-.book-pager button[aria-disabled="true"] {
-  opacity: 0.35;
-  cursor: default;
-}
 #guestbook .selection {
   font-size: 12px;
 }
@@ -373,62 +301,54 @@
     padding-right: 16px;
   }
 }
-/* 실제 스크롤 영역 높이에 맞춰 상하 여백을 조정한다. */
+/* 짧은 화면에서는 장식과 행간 여백만 줄이고 본문은 그대로 노출한다. */
 main {
   container-type: size;
 }
-@container (max-height: 600px) {
+@container (max-height: 630px) {
   #guestbook {
-    padding-top: 8px;
+    padding-top: 5px;
+    scroll-margin-top: 0;
   }
   #guestbook h2 {
     margin: 4px 0;
   }
   .binding {
-    margin: 10px -3px;
+    margin: 10px -3px 13px;
   }
   .book-page {
-    min-height: 299px;
-    padding-block: 6px 30px;
+    padding-block: 5px;
   }
   .book-page li {
-    padding-block: 6px;
+    padding-block: 7px;
+  }
+  .book-page .multiple {
+    gap: 5px;
   }
   .book-page p {
     font-size: 18px;
   }
-  .book-pager {
-    margin: 10px 0 4px;
-  }
 }
 @container (max-height: 495px) {
   #guestbook {
-    padding-top: 5px;
+    scroll-margin-top: -5px;
+    padding-top: 3px;
+  }
+  .binding {
+    margin: 6px -3px 10px;
+  }
+  .book-page .multiple {
+    gap: 3px;
   }
   #guestbook .crest,
   #guestbook > p:not(.selection) {
     display: none;
   }
-  .book-page {
-    min-height: 275px;
-    padding-block: 5px 26px;
-  }
   .book-page li {
     gap: 2px;
-    padding-block: 5px;
-  }
-  .folio {
-    bottom: 7px;
+    padding-block: 4px;
   }
   .book-page p {
     font-size: 17px;
-  }
-  .book-pager {
-    margin: 8px 0 3px;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .book-page:not([hidden]) {
-    animation: none;
   }
 }
