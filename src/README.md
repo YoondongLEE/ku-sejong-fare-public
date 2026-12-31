@@ -660,11 +660,15 @@
 | --- | --- |
 | [account-flow.png](../docs/overview/account-flow.png) | 계정 관련 흐름 |
 | [api.png](../docs/overview/api.png) | API 구성 |
+| [automation-mobile.png](../docs/overview/automation-mobile.png) | 학적 심사 자동화와 판독기 집계 · 모바일 |
+| [automation.png](../docs/overview/automation.png) | 학적 심사 자동화 전후의 판독 흐름과 누적 집계 |
 | [catalog.png](../docs/overview/catalog.png) | 테이블 명세 안내 |
 | [code.png](../docs/overview/code.png) | 화면, 서버와 검사 파일을 읽는 순서 |
 | [data.png](../docs/overview/data.png) | DB 구성 |
 | [service-flow.png](../docs/overview/service-flow.png) | 서비스 진행 흐름 |
 | [service.png](../docs/overview/service.png) | 서비스 개요 |
+| [timeline-mobile.png](../docs/overview/timeline-mobile.png) | 학생총회 준비 일정 · 모바일 |
+| [timeline.png](../docs/overview/timeline.png) | 첫 구현부터 학생총회 개회까지의 준비 일정 |
 | [traffic.png](../docs/overview/traffic.png) | 사전 가입부터 최종 화면 배포까지의 시간대별 방문 그래프 |
 
 </details>
