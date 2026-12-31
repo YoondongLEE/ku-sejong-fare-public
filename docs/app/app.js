@@ -65,14 +65,7 @@ const samples = [
     message: "멀리서 출발해 전날 학교 근처에서 묵었습니다. 덕분에 여유 있게 참석했습니다.",
   },
 ];
-const archive = [
-  [371, 0, 20200],
-  [357, 1, 7800],
-  [368, 2, 50000],
-  [430, 0, 34200],
-  [350, 1, 32900],
-  [330, 2, 66000],
-];
+const community = createCommunity({ icon, bubble, cash, esc });
 const group = (label, text) => `<div class="group">${label}${text}</div>`;
 const row = (act, ico, name, tip = "") =>
   `<button class="item" data-act="${act}">${icon(ico)}<span>${name}${tip ? `<small>${tip}</small>` : ""}</span>${icon("right", 17)}</button>`;
@@ -146,7 +139,6 @@ const views = {
   transfer,
   sent,
   thanks: thankForm,
-  thread,
   stories,
 };
 const isTouchLayout = matchMedia("(max-width:660px),(max-height:560px)");
@@ -165,14 +157,7 @@ function render() {
     `<button class="brand" data-act="home"><img src="../../public/korea-university.png" alt="">고대 총회 지원</button>
   <button class="context" data-act="menu">${role === "체험판" ? role : role + " 체험"}${icon("down", 15)}</button>
   <button class="bell" data-act="alerts" aria-label="알림">${icon("bell", 22)}${state.unread ? '<i class="dot"></i>' : ""}</button>`;
-  const on =
-    role === "졸업생"
-      ? "support"
-      : role === "재학생"
-        ? "mine"
-        : state.page === "thread"
-          ? "stories"
-          : state.page;
+  const on = role === "졸업생" ? "support" : role === "재학생" ? "mine" : state.page;
   $("nav").innerHTML = menu
     .map(
       ([id, i, t]) =>
@@ -244,7 +229,8 @@ function home() {
   <button class="entry" data-act="support"><span class="row">졸업생 ${icon("arrow", 18)}</span>${post && !left() ? "후원 내역 보기" : "동문 후원하기"}</button></div>
   <p class="homehint">모바일 체험판 · 실제 신청이나 송금은 이루어지지 않습니다.</p>
   <hr>
-  ${post ? progress() + row("mine", "my", "내 신청 이어보기", post.hold ? "후원 진행 중" : left() ? "남은 금액 " + cash(left()) : "지원 완료") : '<div class="row"><h2>선후배가 나눈 마음</h2><button data-act="stories" class="note">대화 모음 ' + icon("right", 15) + "</button></div>" + archiveList()}
+  ${post ? progress() + row("mine", "my", "내 신청 이어보기", post.hold ? "후원 진행 중" : left() ? "남은 금액 " + cash(left()) : "지원 완료") : ""}
+  ${community.feed(true)}
   ${link(dashboard, "운영 결과 보고서")}`;
 }
 function guide() {
@@ -346,7 +332,7 @@ function mine() {
       : `<div class="notice">후원자가 송금 완료를 표시했습니다. 실제 서비스에서는 본인 은행 앱에서 입금 내역을 확인합니다.</div>${act("thanks", p.reply ? "감사 인사 수정하기" : "감사 인사 남기기 (선택)")}`
   }
   ${conversation()}
-  ${!left() ? act("thread", "선후배가 나눈 마음 보기", "soft") : ""}
+  ${!left() ? act("stories", "선후배가 나눈 마음 보기", "soft") : ""}
   ${!p.hold && !paid() ? act("toggle", p.split ? "분할 후원 허용 해제" : "분할 후원 허용", "") + act("cancelPost", "신청 취소", "text") : ""}
   ${p.reply ? act("deleteReply", "감사 인사 삭제", "text") : ""}
   </div>`
@@ -427,57 +413,18 @@ function thankForm() {
   ${errorBox}${act("saveReply", "감사 인사 게시하기")}${act("mine", "내 요청으로", "text")}</div>`
   );
 }
-function thread() {
-  return (
-    title("선후배가 나눈 마음") +
-    `<div class="stack"><div class="row"><span class="tag">체험 대화 · ${item().item}</span><strong class="number">${cash(paid())}</strong></div>
-  ${conversation()}${act("stories", "실제 대화 6건 보기", "soft")}${act("reset", "다시 체험하기", "")}</div>`
-  );
-}
-function archiveList() {
-  return `<div class="list">${archive.map(([id, k, v], i) => row("capture:" + i, samples[k].kind, `#${id}　${samples[k].item} · ${cash(v)}`)).join("")}</div>`;
-}
 function stories() {
-  return (
-    title("선후배가 나눈 마음") +
-    (state.post && !left()
-      ? row("thread", "chat", "내 체험 대화", cash(paid()) + " · 이 화면에서만 보입니다.")
-      : "") +
-    `<p>총회에 참석한 후배와 동문이 실제로 주고받은 글입니다.</p>${archiveList()}
-    ${note("공개에 동의한 여섯 건의 운영 화면을 담았습니다.")}${link(dashboard, "운영 결과 보고서")}`
-  );
+  // 체험 중 작성한 글은 탭에만 남기고 공개된 여섯 건과 분리한다.
+  const local =
+    state.post && !left()
+      ? `<section class="practice stack" aria-label="내 체험 대화">
+      <div class="row"><span class="tag">내 체험 대화 · ${item().item}</span><strong class="number">${cash(paid())}</strong></div>
+      ${conversation()}
+      ${act("mine", "내 요청으로", "")}
+    </section>`
+      : "";
+  return community.feed(false, local) + link(dashboard, "운영 결과 보고서");
 }
-function capture(i) {
-  const id = archive[i][0],
-    src = `../screenshots/support-${id}.png`;
-  openSheet(
-    `실제 대화　${i + 1} / 6`,
-    `<a href="${src}" target="_blank" rel="noopener"><img alt="${samples[archive[i][1]].item} #${id} 신청과 응원 원본 크게 보기" class="capture" src="${src}"></a>
-  <div class="pair">${act("capture:" + ((i + 5) % 6), "이전", "")}${act("capture:" + ((i + 1) % 6), "다음 대화")}</div>`,
-  );
-}
-// 한 손으로 공개 대화를 넘길 수 있게 하되 세로 스크롤과 확대 동작은 보존한다.
-let touch;
-sheet.addEventListener(
-  "touchstart",
-  (e) => {
-    touch = e.touches.length === 1 && e.target.matches(".capture") ? e.touches[0] : null;
-  },
-  { passive: true },
-);
-sheet.addEventListener(
-  "touchend",
-  (e) => {
-    if (!touch || !e.target.matches(".capture")) return;
-    const dx = e.changedTouches[0].clientX - touch.clientX;
-    const dy = e.changedTouches[0].clientY - touch.clientY;
-    touch = null;
-    if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
-    if (e.cancelable) e.preventDefault();
-    sheet.querySelectorAll('[data-act^="capture:"]')[dx < 0 ? 1 : 0]?.click();
-  },
-  { passive: false },
-);
 function alerts() {
   state.unread = false;
   $(".dot")?.remove();
@@ -525,8 +472,7 @@ function sponsor() {
   if (!state.post) {
     openSheet(
       "후원할 신청 선택",
-      `<p>먼저 올라온 예시 신청을 선택하거나 재학생으로 직접 작성해 보세요.</p>
-    <div>${samples.map((s, i) => row("sample:" + i, s.kind, s.item + " · " + cash(s.total), s.route)).join("")}</div>${act("student", "직접 신청 작성하기", "soft")}`,
+      `<div>${samples.map((s, i) => row("sample:" + i, s.kind, s.item + " · " + cash(s.total), s.route)).join("")}</div>`,
     );
     return;
   }
@@ -575,7 +521,6 @@ function run(id) {
     case "mine":
     case "stories":
     case "thanks":
-    case "thread":
       return go(cmd);
     case "back":
       return back();
@@ -694,13 +639,13 @@ function run(id) {
       if (!state.thanksDraft.trim()) return fail("감사 인사를 작성해 주세요.");
       p.reply = state.thanksDraft.trim();
       log("감사 인사를 남겼습니다.");
-      return go("thread", true);
+      return go("stories", true);
     case "deleteReply":
       p.reply = "";
       state.thanksDraft = "";
       return go("mine", true);
-    case "capture":
-      return capture(Number(arg));
+    case "book":
+      return community.jump();
   }
 }
 document.addEventListener("click", (e) => {
@@ -725,9 +670,6 @@ if (location.protocol.startsWith("http")) {
   });
 }
 document.addEventListener("keydown", (e) => {
-  if (!overlay.hidden && sheet.querySelector(".capture") && ["ArrowLeft", "ArrowRight"].includes(e.key)) {
-    sheet.querySelectorAll('[data-act^="capture:"]')[e.key === "ArrowRight" ? 1 : 0].click();
-  }
   if (e.key === "Tab" && !overlay.hidden) {
     const targets = sheet.querySelectorAll("button:not(:disabled),a[href]");
     if ((document.activeElement === targets[0] || document.activeElement === sheet) && e.shiftKey) {

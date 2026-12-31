@@ -860,14 +860,6 @@ summary {
 #toast:empty {
   display: none;
 }
-.capture {
-  touch-action: pan-y pinch-zoom;
-  width: 100%;
-  display: block;
-  max-height: 65dvh;
-  object-fit: contain;
-  margin: 0 auto;
-}
 .enter {
   animation: arrive 0.22s ease-out;
 }

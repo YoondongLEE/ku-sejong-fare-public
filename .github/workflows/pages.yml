@@ -8,6 +8,11 @@ on:
       - "docs/app/index.html"
       - "docs/app/app.css"
       - "docs/app/app.js"
+      - "docs/app/community.js"
+      - "docs/app/community.css"
+      - "docs/app/letters.woff2"
+      - "docs/app/ink.woff2"
+      - "public/nanum-pen-script-license.txt"
       - "docs/dashboard/index.html"
       - "docs/flow/**"
       - "docs/phones/**"
@@ -51,9 +56,10 @@ jobs:
           set -euo pipefail
           site="$RUNNER_TEMP/prototype"
           mkdir -p "$site"/{app,dashboard,phones,public/home-fonts,screenshots}
-          cp public/{korea-university.png,campus.svg,nanum-myeongjo-license.txt} "$site/public/"
+          cp public/{korea-university.png,campus.svg,nanum-myeongjo-license.txt,nanum-pen-script-license.txt} "$site/public/"
           cp public/home-fonts/home-{700,800}.woff2 "$site/public/home-fonts/"
-          for file in index.html app.css app.js; do
+          cp docs/app/{letters,ink}.woff2 "$site/app/"
+          for file in index.html app.css app.js community.css community.js; do
             sed -e 's|\.\./\.\./public/|../public/|g' -e 's|\.\./flow/index\.html|../index.html|g' "docs/app/$file" > "$site/app/$file"
           done
           cp docs/dashboard/index.html "$site/dashboard/"
@@ -62,7 +68,7 @@ jobs:
           cp docs/screenshots/{report,support-330,support-350,support-357,support-368,support-371,support-430}.png "$site/screenshots/"
           sed -e 's|\.\./phones/|phones/|g' -e 's|\.\./screenshots/|screenshots/|g' -e 's|\.\./dashboard/|dashboard/|g' -e 's|\.\./app/|app/|g' docs/flow/index.html > "$site/index.html"
           test -s "$site/index.html"
-          test "$(find "$site" -type f -size +0c | wc -l)" -eq 29
+          test "$(find "$site" -type f -size +0c | wc -l)" -eq 34
 
       # 새 저장소는 관리자가 한 번 Pages를 활성화한 뒤 배포한다.
       - name: Check Pages activation
