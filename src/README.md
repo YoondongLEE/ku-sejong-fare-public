@@ -462,7 +462,7 @@
 
 ## 실행과 배포
 
-[로컬 실행 방법](../README.md#로컬에서-보기)을 따라 `npm run dev`를 실행하면 개발 서버가 [데모 데이터](../tools/demo/seed.sql)를 사용합니다. [GitHub Pages](../README.md#github-pages-배포)는 정적 프로토타입을 제공합니다.
+[로컬 실행 방법](../README.md#로컬에서-보기)을 따라 `npm run dev`를 실행하면 개발 서버가 [데모 데이터](../tools/demo/seed.sql)를 사용합니다. [GitHub Pages](../README.md#github-pages-배포)는 모바일 체험판과 12단계 안내, 운영 대시보드를 제공합니다.
 
 <details>
 <summary><strong>저장소 최상위</strong> · 실행 환경과 빌드 설정</summary>
@@ -489,7 +489,7 @@
 | 파일 | 역할 |
 | --- | --- |
 | [ci.yml](../.github/workflows/ci.yml) | 코드, DB와 브라우저 자동 검사 |
-| [pages.yml](../.github/workflows/pages.yml) | 12단계 프로토타입과 대화 원본, 운영 결과 보고서, 공개용 운영 대시보드를 GitHub Pages로 배포 |
+| [pages.yml](../.github/workflows/pages.yml) | 모바일 체험판, 12단계 서비스 흐름과 대화 원본, 운영 결과 보고서, 공개용 운영 대시보드를 GitHub Pages로 배포 |
 
 </details>
 
@@ -622,6 +622,17 @@
 | [proposed-erd.png](../docs/database/proposed-erd.png) | 개선안 관계도 이미지 |
 | [proposed-erd.svg](../docs/database/proposed-erd.svg) | 개선안 관계도 벡터 그림 |
 | [tables.md](../docs/database/tables.md) | 테이블, 열, 제약과 인덱스 명세 |
+
+</details>
+
+<details>
+<summary><strong>docs/app/</strong> · 한 화면에서 신청과 후원을 이어 가는 모바일 체험판</summary>
+
+| 파일 | 역할 |
+| --- | --- |
+| [index.html](../docs/app/index.html) | 휴대폰 틀, 메뉴와 대화상자, 외부 통신을 막는 정책 |
+| [app.css](../docs/app/app.css) | 기기 크기에 맞춘 화면과 서비스 서체, 전환 효과 |
+| [app.js](../docs/app/app.js) | 체험용 증빙, 신청, 후원 예약, 잔액, 응원과 감사 인사를 현재 탭에서만 처리 |
 
 </details>
 

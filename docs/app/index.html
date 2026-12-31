@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#fcfaf5" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'"
+    />
+    <title>고대 총회 지원 · 모바일 체험판</title>
+    <link rel="icon" href="../../public/korea-university.png" />
+    <link rel="stylesheet" href="app.css" />
+    <script defer src="app.js"></script>
+  </head>
+  <body>
+    <div id="stage">
+      <div class="frame">
+        <i class="side one"></i><i class="side two"></i><i class="side three"></i><i class="side power"></i>
+        <div class="rim">
+          <div class="screen">
+            <div class="status" aria-hidden="true">
+              <time>9:41</time><span class="island"></span>
+              <svg width="76" height="16" viewBox="0 0 76 16" fill="currentColor">
+                <rect x="0" y="9" width="3.3" height="5" rx="1.1" />
+                <rect x="4.7" y="6.8" width="3.3" height="7.2" rx="1.1" />
+                <rect x="9.4" y="4.5" width="3.3" height="9.5" rx="1.1" />
+                <rect x="14.1" y="2" width="3.3" height="12" rx="1.1" />
+                <path
+                  d="M23 5Q32 -3 41 5L39 7Q32 1 25 7ZM26.5 8.5Q32 3.5 37.5 8.5L35.5 10.6Q32 7.7 28.5 10.6ZM30 12Q32 10 34 12L32 14.5Z"
+                />
+                <rect
+                  x="47"
+                  y="2"
+                  width="24"
+                  height="12"
+                  fill="none"
+                  stroke="currentColor"
+                  opacity=".54"
+                  rx="3.6"
+                />
+                <rect x="48.6" y="3.6" width="20.6" height="8.8" rx="2" />
+                <path opacity=".6" d="M72.7 6Q76 8 72.7 10Z" />
+              </svg>
+            </div>
+            <div id="surface">
+              <header></header>
+              <main tabindex="-1"><noscript>체험판을 사용하려면 JavaScript를 켜 주세요.</noscript></main>
+              <nav aria-label="하단 메뉴"></nav>
+            </div>
+            <div id="overlay" hidden>
+              <section
+                id="sheet"
+                tabindex="-1"
+                aria-modal="true"
+                role="dialog"
+                aria-labelledby="caption"
+              ></section>
+            </div>
+            <div id="toast" role="status"></div>
+            <div class="homebar" aria-hidden="true"></div>
+          </div>
+        </div>
+      </div>
+      <aside aria-label="체험 도구"></aside>
+    </div>
+  </body>
+</html>

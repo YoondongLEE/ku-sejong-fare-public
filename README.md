@@ -1,8 +1,10 @@
 # 고려대학교 세종캠퍼스 학생총회 참석 비용 지원
 
-![재학생이 증빙과 비용을 올리고 졸업생이 전액 또는 일부를 은행 앱으로 송금한 뒤 서로 응원과 감사를 나누는 흐름](docs/overview/service.png)
+**[모바일 체험판 열기](https://yoondonglee.github.io/ku-sejong-fare-public/app/)** · [12단계 서비스 흐름 보기](https://yoondonglee.github.io/ku-sejong-fare-public/) · [운영 대시보드 열기](https://yoondonglee.github.io/ku-sejong-fare-public/dashboard/) · [운영 사이트](https://ku-sejong-fare.pages.dev/)
 
-**[서비스 흐름 보기](https://yoondonglee.github.io/ku-sejong-fare-public/)** · **[운영 대시보드 열기](https://yoondonglee.github.io/ku-sejong-fare-public/dashboard/)** · [운영 사이트](https://ku-sejong-fare.pages.dev/) · [기획 배경](#기획-배경) · [운영 성과](#서비스-운영-성과) · [업무 자동화](#업무-자동화) · [선후배가 나눈 마음](#선후배가-나눈-마음) · [모바일 서비스 흐름](#모바일-서비스-흐름) · [프로젝트 구조](#프로젝트-구조) · [기술 문서](#기술-문서) · [로컬 실행](#로컬에서-보기) · [검사와 빌드](#검사와-빌드) · [권리 안내](#공개-범위와-권리)
+[![재학생이 증빙과 비용을 올리고 졸업생이 전액 또는 일부를 은행 앱으로 송금한 뒤 서로 응원과 감사를 나누는 흐름. 누르면 모바일 체험판이 열립니다.](docs/overview/service.png)](https://yoondonglee.github.io/ku-sejong-fare-public/app/)
+
+[기획 배경](#기획-배경) · [운영 성과](#서비스-운영-성과) · [업무 자동화](#업무-자동화) · [선후배가 나눈 마음](#선후배가-나눈-마음) · [모바일 서비스 흐름](#모바일-서비스-흐름) · [프로젝트 구조](#프로젝트-구조) · [기술 문서](#기술-문서) · [로컬 실행](#로컬에서-보기) · [검사와 빌드](#검사와-빌드) · [권리 안내](#공개-범위와-권리)
 
 학생총회에 참석한 후배의 교통비·식비·숙박비를 동문이 지원하는 비공식 서비스입니다. 한 신청에 여러 선배가 차례로 후원할 수 있습니다. 송금은 은행 앱에서 직접 하고, 서비스는 송금 완료 표시와 신고 처리 결과를 바탕으로 집계합니다.
 
@@ -69,8 +71,7 @@
 <a href="docs/screenshots/support-368.png"><img src="docs/phones/support-368.png" width="260" align="top" alt="숙박비 #368 · 총회 전날 숙박 · 50,000원"></a>
 </p>
 
-<details>
-<summary>교통비 #430 · 식비 #350 · 숙박비 #330 더 보기</summary>
+**교통비 #430 · 식비 #350 · 숙박비 #330**
 
 <p align="center">
 <a href="docs/screenshots/support-430.png"><img src="docs/phones/support-430.png" width="260" align="top" alt="교통비 #430 · 귀가 기차 · 34,200원"></a>
@@ -78,11 +79,21 @@
 <a href="docs/screenshots/support-330.png"><img src="docs/phones/support-330.png" width="260" align="top" alt="숙박비 #330 · 숙박 지원에 대한 감사와 응원 · 66,000원"></a>
 </p>
 
-</details>
-
 ## 모바일 서비스 흐름
 
-**[12단계 프로토타입 열기](https://yoondonglee.github.io/ku-sejong-fare-public/)** · [흐름도 크게 보기](docs/flow/overview.png) · [선후배 대화 원본 보기](docs/screenshots/support-371.png)
+### [모바일 체험판 열기](https://yoondonglee.github.io/ku-sejong-fare-public/app/)
+
+2026년 12월 27일 학생총회 당일의 신청과 후원 과정을 재현했습니다. 설치나 가입 없이 한 화면에서 재학생과 졸업생 역할을 바꿔 가며 직접 참여할 수 있습니다.
+
+1. **재학생**으로 샘플 증빙과 가상 계좌를 사용해 비용을 신청합니다.
+2. **졸업생**으로 신청 글을 확인하고 전액 또는 일부 금액을 선택해 응원을 남깁니다. 분할 후원이라면 다음 졸업생이 남은 금액을 이어서 후원할 수 있습니다.
+3. 다시 **재학생**으로 전환해 감사 인사를 남깁니다. ‘선후배가 나눈 마음’에서는 실제 운영 당시의 대화 6건도 확인할 수 있습니다.
+
+체험판에서 입력한 내용은 브라우저 메모리에서만 처리하며 새로고침하면 사라집니다. 운영 서버에 연결하지 않으며 실제 인증이나 결제·송금은 이루어지지 않습니다.
+
+### [12단계 서비스 흐름 보기](https://yoondonglee.github.io/ku-sejong-fare-public/)
+
+[흐름도 크게 보기](docs/flow/overview.png) · [선후배 대화 원본 보기](docs/screenshots/support-371.png)
 
 교통비 신청 **#371 · 20,200원**이 후원과 감사 인사로 이어지는 과정을 담았습니다. 원하는 단계부터 시작해 휴대폰 화면을 누르거나 키보드 방향키로 이동할 수 있습니다. 8단계에서 잔액이 남는 경로를 선택하면 다음 후원자의 금액 선택 화면으로 돌아갑니다.
 
@@ -113,8 +124,8 @@
 | [public/](public) | 학교 로고, 글꼴, 이미지 변환기, 호스팅 규칙 | [_headers](public/_headers) · [_redirects](public/_redirects) |
 | [tools/](tools) | 로컬 데모 서버, 빌드, DB 명세 생성 | [server.mjs](tools/demo/server.mjs) · [generate.mjs](tools/database/generate.mjs) |
 | [tests/](tests) | 화면 동작, DB 제약, API와 판독기 검증 | [ui.mjs](tests/ui.mjs) · [db.test.mjs](tests/db.test.mjs) |
-| [.github/](.github/workflows) | 자동 검사와 모바일 서비스 흐름 배포 | [ci.yml](.github/workflows/ci.yml) · [pages.yml](.github/workflows/pages.yml) |
-| [docs/](docs) | 아키텍처, API, DB 명세, 모바일 서비스 흐름과 [운영 대시보드](https://yoondonglee.github.io/ku-sejong-fare-public/dashboard/) | [구조도](docs/ARCHITECTURE.md) · [화면 흐름](https://yoondonglee.github.io/ku-sejong-fare-public/) |
+| [.github/](.github/workflows) | 자동 검사와 모바일 체험판·서비스 흐름·대시보드 배포 | [ci.yml](.github/workflows/ci.yml) · [pages.yml](.github/workflows/pages.yml) |
+| [docs/](docs) | 아키텍처, API, DB 명세, 모바일 체험판, 서비스 흐름과 [운영 대시보드](https://yoondonglee.github.io/ku-sejong-fare-public/dashboard/) | [구조도](docs/ARCHITECTURE.md) · [체험판 코드](docs/app/) · [화면 흐름](https://yoondonglee.github.io/ku-sejong-fare-public/) |
 
 실행 명령과 의존성은 [package.json](package.json), 개발 서버와 빌드 설정은 [vite.config.ts](vite.config.ts), 필요한 환경 변수는 [.env.example](.env.example)에 있습니다.
 
@@ -129,6 +140,12 @@
 | [테이블 명세](docs/database/tables.md) | 열, 제약 조건, 인덱스, 접근 권한과 조회용 뷰 |
 
 ## 로컬에서 보기
+
+### 모바일 체험판만 실행하기
+
+저장소 최상위 폴더에서 `python3 -m http.server 8000 --bind 127.0.0.1`을 실행한 뒤 [모바일 체험판](http://127.0.0.1:8000/docs/app/)을 엽니다. 학교 로고와 글꼴은 `public/`에서, 대화 캡처는 `docs/screenshots/`에서 불러옵니다. 아래의 개발 서버는 따로 실행할 필요가 없습니다.
+
+### 전체 서비스 개발 서버 실행하기
 
 Node 22.22.3과 npm 기준입니다. nvm을 쓰면 프로젝트 폴더에서 다음과 같이 실행합니다.
 
@@ -193,7 +210,7 @@ npm run verify:ui       # Vue 타입 검사, 가상 설정 빌드, 마감 전환
 
 ### GitHub Pages 배포
 
-[Pages 배포 워크플로](.github/workflows/pages.yml)는 공개 저장소의 `main`에서 화면이나 배포 설정이 바뀌면 12단계 프로토타입과 대화 원본, 운영 결과 보고서, [공개용 대시보드](docs/dashboard/index.html)를 배포합니다. 대시보드는 집계 시점의 정적 자료로, HTML 파일 하나만 저장해 오프라인에서도 열 수 있습니다. 별도 서버나 서비스 인증 정보가 필요하지 않습니다.
+[Pages 배포 워크플로](.github/workflows/pages.yml)는 공개 저장소의 `main`에서 관련 화면이나 배포 설정이 바뀌면 [모바일 체험판](docs/app/index.html)을 `/app/`에, 12단계 서비스 흐름을 사이트 첫 화면에 배포합니다. 대화 원본 6건과 운영 결과 보고서, [공개용 대시보드](docs/dashboard/index.html)도 함께 배포합니다. 대시보드는 집계 시점의 정적 자료로, HTML 파일 하나만 저장해 오프라인에서도 열 수 있습니다. 별도 서버나 서비스 인증 정보가 필요하지 않습니다.
 
 처음에는 `YoondongLEE/ku-sejong-fare-public`에 공개본을 올린 뒤, 관리자 계정으로 GitHub CLI에 로그인한 상태에서 `bash tools/enable-pages.sh`를 실행하면 Pages가 활성화되고 첫 배포가 시작됩니다. 웹에서 설정하려면 **Settings → Pages → Source → GitHub Actions**를 선택한 뒤 **Actions → Mobile prototype → Run workflow**를 실행하세요.
 

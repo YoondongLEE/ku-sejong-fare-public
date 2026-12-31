@@ -15,6 +15,7 @@ nav{display:flex;position:sticky;top:0;background:white;border-bottom:1px solid 
 nav a{font-weight:650;color:var(--red);text-decoration:none}nav a:hover,.links a:hover{text-decoration:underline}
 .links{display:flex;justify-content:center;flex-wrap:wrap;gap:10px 24px;margin:16px 10px 28px;font-size:14px}.links a,#credit a{color:var(--red)}
 nav strong{font-size:16px;margin-right:auto}
+.stage-controls{display:flex;gap:inherit}
 nav button,.buttons button{border:1px solid #d6d6d5;border-radius:9px;padding:9px 16px;font-weight:600}
 nav button:hover,.buttons button:hover{background:#eee}
 button.primary{background:var(--ink);color:white;border-color:var(--ink)}
@@ -52,7 +53,9 @@ h3{font-size:32px;margin:8px 0;letter-spacing:-1px}
 .buttons .primary{flex:1}
 #branch{width:100%;color:var(--red)}
 @media(max-width:740px){
- nav a{display:none}nav{padding:10px;gap:6px;font-size:13px}nav strong{font-size:14px}nav button{padding:8px}
+ nav .dashboard{display:none}nav{padding:10px;gap:6px;font-size:13px;flex-wrap:wrap}nav strong{font-size:14px}nav button{padding:8px}
+ .stage-controls{flex-grow:1;justify-content:flex-end}
+ .stage-controls button{flex:auto}
  #sheet{margin:10px auto}
  article{flex-direction:column;gap:4px;padding:10px 16px 18px}
  #phone img{height:min(54dvh,106vw)}
@@ -66,11 +69,14 @@ h3{font-size:32px;margin:8px 0;letter-spacing:-1px}
 </head>
 <body>
 <nav aria-label="화면 탐색">
-  <strong>서비스 흐름</strong>
-  <a href="../dashboard/index.html">운영 대시보드 ↗</a>
-  <button id="size">확대</button>
-  <button id="donor">졸업생부터</button>
-  <button class="primary" id="start">처음부터 보기</button>
+  <strong>12단계 서비스 흐름</strong>
+  <a href="../app/index.html">모바일 체험판 열기 ↗</a>
+  <a class="dashboard" href="../dashboard/index.html">운영 대시보드 ↗</a>
+  <div class="stage-controls">
+    <button id="size">확대</button>
+    <button id="donor">졸업생부터</button>
+    <button class="primary" id="start">처음부터 보기</button>
+  </div>
 </nav>
 <main id="sheet">
 <div id="board">
@@ -101,6 +107,7 @@ h3{font-size:32px;margin:8px 0;letter-spacing:-1px}
 </div>
 </main>
 <div class="links">
+  <a href="../app/index.html">모바일 체험판 열기</a>
   <a href="../dashboard/index.html">운영 대시보드</a>
   <a href="../screenshots/report.png">운영 결과 보고서</a>
   <a href="../screenshots/support-371.png">대화 원본 보기</a>
